@@ -2,8 +2,6 @@ package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -27,7 +25,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.NeedEntity
 import com.example.domain.Money
-import com.example.ui.theme.ClayInkDeep
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun AddNeedDialog(
@@ -35,26 +34,34 @@ fun AddNeedDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, pricePaisa: Long?, where: String, externalUrl: String, note: String) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     var name by remember { mutableStateOf(initialNeed?.name ?: "") }
     var priceText by remember {
         mutableStateOf(
-            initialNeed?.expectedPricePaisa?.let { (it / 100.0).toString() } ?: ""
+            initialNeed?.expectedPricePaisa?.let { Money.toDecimalString(it) } ?: ""
         )
     }
     var whereToGet by remember { mutableStateOf(initialNeed?.whereToGet ?: "") }
     var externalUrl by remember { mutableStateOf(initialNeed?.externalUrl ?: "") }
     var note by remember { mutableStateOf(initialNeed?.note ?: "") }
-    var nameError by remember { mutableStateOf(false) }
+    var submitAttempted by remember { mutableStateOf(false) }
+
+    val nameError = if (submitAttempted && name.isBlank()) "Item name is required" else null
+    val urlTrimmed = externalUrl.trim()
+    val urlValid = urlTrimmed.isEmpty() || urlTrimmed.startsWith("https://", ignoreCase = true) ||
+        urlTrimmed.startsWith("http://", ignoreCase = true) || !urlTrimmed.contains(" ")
+    val urlError = if (submitAttempted && !urlValid) "Enter a valid web link without spaces" else null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
         shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = colors.surface,
         title = {
             Text(
-                text = if (initialNeed == null) "Add to What I Need" else "Edit Need",
-                style = MaterialTheme.typography.titleLarge
+                text = if (initialNeed == null) "Add to Wishlist" else "Edit Item",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink
             )
         },
         text = {
@@ -64,19 +71,17 @@ fun AddNeedDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = {
-                        name = it
-                        nameError = it.isBlank()
-                    },
+                    onValueChange = { name = it },
                     label = { Text("Item Name *") },
-                    isError = nameError,
-                    supportingText = if (nameError) { { Text("Item name is required") } } else null,
+                    isError = nameError != null,
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("need_name_input")
                 )
+                InlineErrorText(nameError)
 
                 OutlinedTextField(
                     value = priceText,
@@ -88,6 +93,7 @@ fun AddNeedDialog(
                     label = { Text("Expected Price (PKR, optional)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -99,6 +105,7 @@ fun AddNeedDialog(
                     onValueChange = { whereToGet = it },
                     label = { Text("Shop / Seller (optional)") },
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -109,18 +116,22 @@ fun AddNeedDialog(
                     value = externalUrl,
                     onValueChange = { externalUrl = it },
                     label = { Text("Online Link / URL (optional)") },
+                    isError = urlError != null,
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("need_url_input")
                 )
+                InlineErrorText(urlError)
 
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("Notes (optional)") },
                     maxLines = 3,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -131,20 +142,20 @@ fun AddNeedDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isBlank()) {
-                        nameError = true
+                    submitAttempted = true
+                    if (name.isBlank() || !urlValid) {
                         return@Button
                     }
                     val parsedPrice = Money.parsePaisa(priceText)
-                    onSave(name.trim(), parsedPrice, whereToGet.trim(), externalUrl.trim(), note.trim())
+                    onSave(name.trim(), parsedPrice, whereToGet.trim(), urlTrimmed, note.trim())
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ClayInkDeep,
-                    contentColor = androidx.compose.ui.graphics.Color.White
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = Sizes.minTouch)
                     .testTag("need_save_button")
             ) {
                 Text("Save")
@@ -154,10 +165,11 @@ fun AddNeedDialog(
             TextButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Cancel", color = MaterialTheme.colorScheme.secondary)
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
     )
 }
+

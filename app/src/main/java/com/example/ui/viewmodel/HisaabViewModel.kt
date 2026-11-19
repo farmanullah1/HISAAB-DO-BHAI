@@ -4,16 +4,34 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.backup.BackupRestoreSummary
+import com.example.core.export.StatementExporter
+import com.example.core.export.StatementFormat
+import com.example.core.finance.ComputedParticipantShare
+import com.example.core.finance.HomeDashboardConfigCodec
+import com.example.core.finance.HomeSectionItemConfig
+import com.example.core.finance.NetWorthCalculator
+import com.example.core.finance.NetWorthSnapshot
+import com.example.core.finance.SmartAlertEngine
+import com.example.core.finance.SmartAlertItem
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.AccountWithBalance
 import com.example.data.model.BudgetProgressItem
+import com.example.data.model.CategoryBudgetEntity
 import com.example.data.model.CategoryEntity
+import com.example.data.model.CategorySpendingItem
 import com.example.data.model.CategoryType
+import com.example.data.model.CharityCategory
+import com.example.data.model.CharityRecordEntity
 import com.example.data.model.DebtDirection
-import com.example.data.model.DebtEntity
-import com.example.data.model.DebtEventEntity
 import com.example.data.model.DebtWithDetails
+import com.example.data.model.GoalEntryEntity
+import com.example.data.model.KametiCadence
+import com.example.data.model.KametiContributionEntity
+import com.example.data.model.KametiEntity
+import com.example.data.model.KametiPayoutEntity
+import com.example.data.model.KarzInstallmentEntity
 import com.example.data.model.KarzSummary
 import com.example.data.model.MonthlySummary
 import com.example.data.model.NeedEntity
@@ -24,24 +42,37 @@ import com.example.data.model.ReservedAmountEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import com.example.data.model.CategoryBudgetEntity
-import com.example.data.model.CharityCategory
-import com.example.data.model.CharityRecordEntity
-import com.example.data.model.KametiCadence
-import com.example.data.model.KametiContributionEntity
-import com.example.data.model.KametiEntity
-import com.example.data.model.KametiPayoutEntity
-import com.example.data.model.KarzInstallmentEntity
+import com.example.data.model.TxnTemplateEntity
 import com.example.data.model.ZakatCalculationEntity
 import com.example.data.repository.HisaabRepository
+import com.example.domain.Money
 import com.example.ui.security.SecurityManager
+import com.example.ui.theme.AccentPreset
+import com.example.ui.theme.ThemeMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
+
+data class UiBannerMessage(
+    val id: Long,
+    val message: String,
+    val isError: Boolean,
+    val retryAction: (() -> Unit)? = null
+)
 
 class HisaabViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -51,9 +82,74 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     private var lastDeletedTransaction: TransactionEntity? = null
     private var lastDeletedNeed: NeedEntity? = null
 
+    private val bannerCounter = AtomicLong(0L)
+    private val _bannerMessage = MutableStateFlow<UiBannerMessage?>(null)
+    val bannerMessage: StateFlow<UiBannerMessage?> = _bannerMessage.asStateFlow()
+
+    private val _dismissedAlertIds = MutableStateFlow<Set<String>>(emptySet())
+
     init {
-        viewModelScope.launch {
+        launchSafe(
+            errorPrefix = "Unable to initialize local ledger",
+            retryAction = { retrySeed() }
+        ) {
             repository.seedInitialDataIfNeeded()
+        }
+    }
+
+    private fun retrySeed() {
+        launchSafe("Unable to initialize local ledger") {
+            repository.seedInitialDataIfNeeded()
+        }
+    }
+
+    fun dismissBanner() {
+        _bannerMessage.value = null
+    }
+
+    fun retryBannerAction() {
+        val action = _bannerMessage.value?.retryAction
+        _bannerMessage.value = null
+        action?.invoke()
+    }
+
+    fun reportError(message: String, retryAction: (() -> Unit)? = null) {
+        _bannerMessage.value = UiBannerMessage(
+            id = bannerCounter.incrementAndGet(),
+            message = message,
+            isError = true,
+            retryAction = retryAction
+        )
+    }
+
+    fun reportSuccess(message: String) {
+        _bannerMessage.value = UiBannerMessage(
+            id = bannerCounter.incrementAndGet(),
+            message = message,
+            isError = false,
+            retryAction = null
+        )
+    }
+
+    private fun launchSafe(
+        errorPrefix: String,
+        retryAction: (() -> Unit)? = null,
+        successMessage: String? = null,
+        block: suspend () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                block()
+                if (!successMessage.isNullOrBlank()) {
+                    reportSuccess(successMessage)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val detail = t.message?.takeIf { it.isNotBlank() }
+                val text = if (detail != null) "$errorPrefix: $detail" else errorPrefix
+                reportError(text, retryAction)
+            }
         }
     }
 
@@ -62,6 +158,52 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setPrivacyMode(enabled: Boolean) {
         repository.setPrivacyMode(enabled)
+    }
+
+    val themeMode: StateFlow<ThemeMode> = repository.themeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.LIGHT)
+
+    val amoledMode: StateFlow<Boolean> = repository.amoledMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    fun setThemeMode(mode: ThemeMode) {
+        repository.setThemeMode(mode)
+    }
+
+    fun setAmoledMode(enabled: Boolean) {
+        repository.setAmoledMode(enabled)
+    }
+
+    val accentPreset: StateFlow<AccentPreset> = repository.accentPreset
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AccentPreset.EMERALD_NOOR)
+
+    fun setAccentPreset(preset: AccentPreset) {
+        repository.setAccentPreset(preset)
+    }
+
+    val reduceMotion: StateFlow<Boolean> = repository.reduceMotion
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setReduceMotion(enabled: Boolean) {
+        repository.setReduceMotion(enabled)
+    }
+
+    val useWallpaperColors: StateFlow<Boolean> = repository.useWallpaperColors
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setUseWallpaperColors(enabled: Boolean) {
+        repository.setUseWallpaperColors(enabled)
+    }
+
+    val homeLayoutConfig: StateFlow<List<HomeSectionItemConfig>> = repository.homeLayoutConfig
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeDashboardConfigCodec.defaultConfig)
+
+    fun updateHomeLayoutConfig(items: List<HomeSectionItemConfig>) {
+        repository.updateHomeLayoutConfig(items)
+    }
+
+    fun resetHomeLayoutConfig() {
+        repository.resetHomeLayoutConfig()
     }
 
     val totalBalancePaisa: StateFlow<Long> = repository.totalBalancePaisa
@@ -107,6 +249,9 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     val budgetProgressList: StateFlow<List<BudgetProgressItem>> = repository.budgetProgressList
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val categorySpendingList: StateFlow<List<CategorySpendingItem>> = repository.categorySpendingList
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val pendingRecurringItems: StateFlow<List<PendingRecurringItem>> = repository.pendingRecurringItems
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -119,6 +264,50 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     val karzSummary: StateFlow<KarzSummary> = repository.karzSummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), KarzSummary(0L, 0L, 0, 0L, 0, 0L))
 
+    // --- Templates ---
+    val topTemplates: StateFlow<List<TxnTemplateEntity>> = repository.topTemplates
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // --- Savings Goals & Money Jars ---
+    val savingsGoals: StateFlow<List<HisaabRepository.SavingsGoalProgress>> = repository.savingsGoalsWithProgress
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val totalGoalsSavedPaisa: StateFlow<Long> = repository.totalGoalsSavedPaisa
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    // --- Kameti ---
+    val allKametis: StateFlow<List<KametiEntity>> = repository.getAllKametisFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // --- Net Worth & Smart Alerts ---
+    val netWorthSnapshot: StateFlow<NetWorthSnapshot> = combine(
+        accountsWithBalances,
+        savingsGoals,
+        debts,
+        allKametis
+    ) { accounts, goals, debtList, kametis ->
+        NetWorthCalculator.calculate(accounts, goals, debtList, kametis)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        NetWorthSnapshot(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, emptyList())
+    )
+
+    val smartAlerts: StateFlow<List<SmartAlertItem>> = combine(
+        debts,
+        pendingRecurringItems,
+        budgetProgressList,
+        savingsGoals,
+        _dismissedAlertIds
+    ) { debtList, pending, budgets, goals, dismissed ->
+        SmartAlertEngine.evaluate(debtList, pending, budgets, goals)
+            .filterNot { it.id in dismissed }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun dismissSmartAlert(id: String) {
+        _dismissedAlertIds.value = _dismissedAlertIds.value + id
+    }
+
     fun getDebtDetails(debtId: Long): Flow<DebtWithDetails?> = repository.getDebtDetailsFlow(debtId)
 
     fun recordExpense(
@@ -129,7 +318,14 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         dateEpochMs: Long,
         receiptPath: String? = null
     ) {
-        viewModelScope.launch {
+        if (amountPaisa <= 0L) {
+            reportError("Enter an amount greater than zero")
+            return
+        }
+        launchSafe(
+            errorPrefix = "Could not save expense",
+            retryAction = { recordExpense(amountPaisa, fromAccountId, categoryId, note, dateEpochMs, receiptPath) }
+        ) {
             repository.recordExpense(amountPaisa, fromAccountId, categoryId, note, dateEpochMs, receiptPath)
         }
     }
@@ -142,19 +338,37 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         dateEpochMs: Long,
         receiptPath: String? = null
     ) {
-        viewModelScope.launch {
+        if (amountPaisa <= 0L) {
+            reportError("Enter an amount greater than zero")
+            return
+        }
+        launchSafe(
+            errorPrefix = "Could not save income",
+            retryAction = { recordIncome(amountPaisa, toAccountId, categoryId, note, dateEpochMs, receiptPath) }
+        ) {
             repository.recordIncome(amountPaisa, toAccountId, categoryId, note, dateEpochMs, receiptPath)
         }
     }
 
     fun recordTransfer(amountPaisa: Long, fromAccountId: Long, toAccountId: Long, note: String, dateEpochMs: Long) {
-        viewModelScope.launch {
+        if (amountPaisa <= 0L) {
+            reportError("Enter a transfer amount greater than zero")
+            return
+        }
+        if (fromAccountId == toAccountId) {
+            reportError("Choose two different accounts for a transfer")
+            return
+        }
+        launchSafe(
+            errorPrefix = "Could not record transfer",
+            retryAction = { recordTransfer(amountPaisa, fromAccountId, toAccountId, note, dateEpochMs) }
+        ) {
             repository.recordTransfer(amountPaisa, fromAccountId, toAccountId, note, dateEpochMs)
         }
     }
 
     fun deleteTransaction(txId: Long) {
-        viewModelScope.launch {
+        launchSafe("Could not delete transaction") {
             val deleted = repository.deleteTransaction(txId)
             lastDeletedTransaction = deleted
         }
@@ -162,24 +376,201 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun undoDeleteTransaction() {
         val tx = lastDeletedTransaction ?: return
-        viewModelScope.launch {
+        launchSafe("Could not restore deleted transaction") {
             repository.restoreTransaction(tx)
             lastDeletedTransaction = null
         }
     }
 
+    fun updateTransaction(
+        txId: Long,
+        type: TransactionType,
+        amountPaisa: Long,
+        fromAccountId: Long?,
+        toAccountId: Long?,
+        categoryId: Long?,
+        note: String,
+        dateEpochMs: Long,
+        receiptPath: String?,
+        onComplete: () -> Unit = {}
+    ) {
+        if (amountPaisa <= 0L) {
+            reportError("Amount must be greater than zero")
+            return
+        }
+        launchSafe("Could not update transaction") {
+            repository.updateTransaction(
+                txId = txId,
+                type = type,
+                amountPaisa = amountPaisa,
+                fromAccountId = fromAccountId,
+                toAccountId = toAccountId,
+                categoryId = categoryId,
+                note = note,
+                dateEpochMs = dateEpochMs,
+                receiptPath = receiptPath
+            )
+            onComplete()
+        }
+    }
+
+    fun saveTemplate(
+        label: String,
+        type: TransactionType,
+        amountPaisa: Long?,
+        accountId: Long?,
+        categoryId: Long?,
+        note: String,
+        onComplete: () -> Unit = {}
+    ) {
+        if (label.isBlank()) {
+            reportError("Template name cannot be blank")
+            return
+        }
+        launchSafe("Could not save template", successMessage = "Saved \"$label\" template") {
+            repository.saveTemplate(label.trim(), type, amountPaisa, accountId, categoryId, note)
+            onComplete()
+        }
+    }
+
+    fun markTemplateUsed(templateId: Long) {
+        launchSafe("Could not update template usage") {
+            repository.markTemplateUsed(templateId)
+        }
+    }
+
+    fun archiveTemplate(templateId: Long) {
+        launchSafe("Could not remove template") {
+            repository.archiveTemplate(templateId)
+        }
+    }
+
+    fun getGoalEntries(goalId: Long): Flow<List<GoalEntryEntity>> =
+        repository.getGoalEntriesFlow(goalId)
+
+    fun createSavingsGoal(
+        name: String,
+        targetPaisa: Long,
+        targetEpochDay: Long? = null,
+        initialSavedPaisa: Long = 0L,
+        onComplete: () -> Unit = {}
+    ) {
+        if (name.isBlank() || targetPaisa <= 0L) {
+            reportError("Enter a valid goal name and target amount")
+            return
+        }
+        launchSafe("Could not create savings goal", successMessage = "Created savings jar \"$name\"") {
+            repository.createSavingsGoal(name.trim(), targetPaisa, targetEpochDay, initialSavedPaisa)
+            onComplete()
+        }
+    }
+
+    fun addGoalContribution(
+        goalId: Long,
+        amountPaisa: Long,
+        note: String = "",
+        onComplete: () -> Unit = {}
+    ) {
+        if (amountPaisa == 0L) {
+            reportError("Enter a deposit or withdrawal amount")
+            return
+        }
+        launchSafe("Could not update savings jar") {
+            repository.addGoalContribution(goalId, amountPaisa, note)
+            onComplete()
+        }
+    }
+
+    fun archiveSavingsGoal(goalId: Long) {
+        launchSafe("Could not archive savings goal", successMessage = "Savings jar archived") {
+            repository.archiveSavingsGoal(goalId)
+        }
+    }
+
+    // --- Bill Splitter ---
+    fun recordBillSplit(
+        title: String,
+        shares: List<ComputedParticipantShare>,
+        logMyShareAsExpense: Boolean,
+        accountId: Long?,
+        categoryId: Long?,
+        onComplete: () -> Unit = {}
+    ) {
+        val cleanTitle = title.ifBlank { "Shared Bill" }.trim()
+        val now = System.currentTimeMillis()
+        launchSafe(
+            errorPrefix = "Could not record split bill",
+            retryAction = { recordBillSplit(title, shares, logMyShareAsExpense, accountId, categoryId, onComplete) },
+            successMessage = "Split bill \"$cleanTitle\" saved to ledger"
+        ) {
+            if (logMyShareAsExpense && accountId != null && categoryId != null) {
+                val mySharePaisa = shares.filter { it.isSelf }.sumOf { it.sharePaisa }
+                if (mySharePaisa > 0L) {
+                    repository.recordExpense(
+                        amountPaisa = mySharePaisa,
+                        fromAccountId = accountId,
+                        categoryId = categoryId,
+                        note = "$cleanTitle (My share)",
+                        dateEpochMs = now
+                    )
+                }
+            }
+
+            shares
+                .filter { !it.isSelf && !it.markPaidAlready && it.sharePaisa > 0L }
+                .forEach { participant ->
+                    repository.createDebt(
+                        personName = participant.name,
+                        direction = DebtDirection.I_GAVE,
+                        amountPaisa = participant.sharePaisa,
+                        dateEpochMs = now,
+                        dueDateEpochMs = null,
+                        description = "Split bill: $cleanTitle",
+                        phoneNumber = "",
+                        notes = "Generated from Bill Splitter",
+                        accountId = null,
+                        recordCashMovement = false
+                    )
+                }
+            onComplete()
+        }
+    }
+
+    // --- Offline Statement Exports ---
+    suspend fun exportStatement(
+        periodLabel: String,
+        filteredTransactions: List<TransactionItem>,
+        format: StatementFormat
+    ): File {
+        val ctx = getApplication<Application>()
+        val accounts = accountsWithBalances.value
+        return when (format) {
+            StatementFormat.PDF ->
+                StatementExporter.exportPdf(ctx, periodLabel, filteredTransactions, accounts)
+            StatementFormat.CSV ->
+                StatementExporter.exportCsv(ctx, periodLabel, filteredTransactions, accounts)
+        }
+    }
+
     suspend fun saveReceiptImage(uri: Uri): String? {
-        return repository.saveReceiptImage(uri)
+        return try {
+            repository.saveReceiptImage(uri)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            reportError("Could not attach receipt image: ${t.message ?: "unsupported file"}")
+            null
+        }
     }
 
     fun confirmRecurringPayment(occurrenceId: Long) {
-        viewModelScope.launch {
+        launchSafe("Could not confirm scheduled payment", successMessage = "Payment posted to ledger") {
             repository.confirmRecurringPayment(occurrenceId)
         }
     }
 
     fun skipRecurringPayment(occurrenceId: Long) {
-        viewModelScope.launch {
+        launchSafe("Could not skip scheduled payment") {
             repository.skipRecurringPayment(occurrenceId)
         }
     }
@@ -194,37 +585,45 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         startDateEpochMs: Long,
         note: String
     ) {
-        viewModelScope.launch {
-            repository.addRecurringRule(title, type, amountPaisa, accountId, categoryId, frequency, startDateEpochMs, note)
+        if (title.isBlank() || amountPaisa <= 0L) {
+            reportError("Enter a rule title and valid amount")
+            return
+        }
+        launchSafe("Could not create recurring rule", successMessage = "Added recurring rule \"$title\"") {
+            repository.addRecurringRule(title.trim(), type, amountPaisa, accountId, categoryId, frequency, startDateEpochMs, note)
         }
     }
 
     fun deleteRecurringRule(rule: RecurringRuleEntity) {
-        viewModelScope.launch {
+        launchSafe("Could not remove recurring rule") {
             repository.deleteRecurringRule(rule)
         }
     }
 
     fun addNeed(name: String, pricePaisa: Long?, where: String, externalUrl: String, note: String) {
-        viewModelScope.launch {
-            repository.addNeed(name, pricePaisa, where, externalUrl, note)
+        if (name.isBlank()) {
+            reportError("Item name is required")
+            return
+        }
+        launchSafe("Could not save wishlist item") {
+            repository.addNeed(name.trim(), pricePaisa, where, externalUrl, note)
         }
     }
 
     fun updateNeed(need: NeedEntity) {
-        viewModelScope.launch {
+        launchSafe("Could not update wishlist item") {
             repository.updateNeed(need)
         }
     }
 
     fun toggleNeedDone(need: NeedEntity) {
-        viewModelScope.launch {
+        launchSafe("Could not update wishlist status") {
             repository.toggleNeedDone(need)
         }
     }
 
     fun deleteNeed(needId: Long) {
-        viewModelScope.launch {
+        launchSafe("Could not remove wishlist item") {
             val deleted = repository.deleteNeed(needId)
             lastDeletedNeed = deleted
         }
@@ -232,58 +631,143 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun undoDeleteNeed() {
         val need = lastDeletedNeed ?: return
-        viewModelScope.launch {
+        launchSafe("Could not restore wishlist item") {
             repository.restoreNeed(need)
             lastDeletedNeed = null
         }
     }
 
     fun clearAllDoneNeeds() {
-        viewModelScope.launch {
+        launchSafe("Could not clear completed items", successMessage = "Completed wishlist items cleared") {
             repository.clearAllDoneNeeds()
         }
     }
 
+    fun buyNeed(
+        need: NeedEntity,
+        accountId: Long,
+        actualAmountPaisa: Long,
+        categoryId: Long? = null,
+        onComplete: (Long) -> Unit = {}
+    ) {
+        if (actualAmountPaisa <= 0L) {
+            reportError("Enter a valid purchase amount")
+            return
+        }
+        launchSafe("Could not record purchase", successMessage = "Logged purchase for ${need.name}") {
+            val txId = repository.buyNeed(need, accountId, actualAmountPaisa, categoryId)
+            onComplete(txId)
+        }
+    }
+
     fun addAccount(name: String, type: AccountType, openingBalancePaisa: Long, colorHex: String) {
-        viewModelScope.launch {
-            repository.addAccount(name, type, openingBalancePaisa, colorHex)
+        if (name.isBlank()) {
+            reportError("Account name cannot be blank")
+            return
+        }
+        launchSafe("Could not create account", successMessage = "Account \"$name\" added") {
+            repository.addAccount(name.trim(), type, openingBalancePaisa, colorHex)
         }
     }
 
     fun updateAccount(account: AccountEntity) {
-        viewModelScope.launch {
+        launchSafe("Could not update account") {
             repository.updateAccount(account)
         }
     }
 
+    fun reconcileAccount(accountId: Long, diffPaisa: Long, note: String) {
+        if (diffPaisa == 0L) return
+        val trimmedNote = note.trim().ifBlank { "Account balance reconciliation" }
+        if (diffPaisa > 0L) {
+            val cat = incomeCategories.value.firstOrNull { it.name.equals("Other", ignoreCase = true) }
+                ?: incomeCategories.value.firstOrNull()
+            if (cat == null) {
+                reportError("Create an income category in Settings before posting positive reconciliation")
+                return
+            }
+            launchSafe(
+                errorPrefix = "Could not record reconciliation adjustment",
+                successMessage = "Reconciliation adjustment recorded"
+            ) {
+                repository.recordIncome(
+                    amountPaisa = diffPaisa,
+                    toAccountId = accountId,
+                    categoryId = cat.id,
+                    note = trimmedNote,
+                    dateEpochMs = System.currentTimeMillis()
+                )
+            }
+        } else {
+            val cat = expenseCategories.value.firstOrNull { it.name.equals("Other", ignoreCase = true) }
+                ?: expenseCategories.value.firstOrNull()
+            if (cat == null) {
+                reportError("Create an expense category in Settings before posting negative reconciliation")
+                return
+            }
+            launchSafe(
+                errorPrefix = "Could not record reconciliation adjustment",
+                successMessage = "Reconciliation adjustment recorded"
+            ) {
+                repository.recordExpense(
+                    amountPaisa = -diffPaisa,
+                    fromAccountId = accountId,
+                    categoryId = cat.id,
+                    note = trimmedNote,
+                    dateEpochMs = System.currentTimeMillis()
+                )
+            }
+        }
+    }
+
     fun addCategory(name: String, type: CategoryType, iconKey: String, colorHex: String, limitPaisa: Long?) {
-        viewModelScope.launch {
-            repository.addCategory(name, type, iconKey, colorHex, limitPaisa)
+        if (name.isBlank()) {
+            reportError("Category name cannot be blank")
+            return
+        }
+        launchSafe("Could not create category", successMessage = "Category \"$name\" added") {
+            repository.addCategory(name.trim(), type, iconKey, colorHex, limitPaisa)
         }
     }
 
     fun updateCategory(category: CategoryEntity) {
-        viewModelScope.launch {
+        launchSafe("Could not update category") {
             repository.updateCategory(category)
         }
     }
 
     fun addReservedAmount(title: String, amountPaisa: Long, targetDateEpochMs: Long?, note: String) {
-        viewModelScope.launch {
+        launchSafe("Could not add reserved amount") {
             repository.addReservedAmount(title, amountPaisa, targetDateEpochMs, note)
         }
     }
 
     fun toggleReservedAmountActive(reserved: ReservedAmountEntity) {
-        viewModelScope.launch {
+        launchSafe("Could not update reserved amount") {
             repository.toggleReservedAmountActive(reserved)
         }
     }
 
     fun deleteReservedAmount(reserved: ReservedAmountEntity) {
-        viewModelScope.launch {
+        launchSafe("Could not delete reserved amount") {
             repository.deleteReservedAmount(reserved)
         }
+    }
+
+    suspend fun createEncryptedBackup(passphrase: CharArray): File = withContext(Dispatchers.IO) {
+        val bytes = repository.createEncryptedBackup(passphrase)
+        val exportDir = File(getApplication<Application>().filesDir, "exports").apply { mkdirs() }
+        val timeStr = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val backupFile = File(exportDir, "hisaab_backup_$timeStr.hisaab")
+        backupFile.writeBytes(bytes)
+        backupFile
+    }
+
+    suspend fun restoreEncryptedBackup(
+        bytes: ByteArray,
+        passphrase: CharArray
+    ): Result<BackupRestoreSummary> = withContext(Dispatchers.IO) {
+        repository.restoreEncryptedBackup(bytes, passphrase)
     }
 
     suspend fun exportJsonFile(): File {
@@ -294,7 +778,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         return repository.restoreDataFromJson(jsonString)
     }
 
-    // --- Karz Actions ---
+    // --- Debts Actions ---
     fun createDebt(
         personName: String,
         direction: DebtDirection,
@@ -313,9 +797,13 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         estimatedValuePaisa: Long? = null,
         onSuccess: (Long) -> Unit = {}
     ) {
-        viewModelScope.launch {
+        if (personName.isBlank() || amountPaisa <= 0L) {
+            reportError("Enter a person name and valid amount")
+            return
+        }
+        launchSafe("Could not record debt") {
             val debtId = repository.createDebt(
-                personName = personName,
+                personName = personName.trim(),
                 direction = direction,
                 amountPaisa = amountPaisa,
                 dateEpochMs = dateEpochMs,
@@ -355,7 +843,10 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                     note = note
                 )
                 onComplete(true, null)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
+                reportError("Could not record repayment: ${e.message ?: "invalid amount"}")
                 onComplete(false, e.message)
             }
         }
@@ -381,33 +872,36 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                     note = note
                 )
                 onComplete(true, null)
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
+                reportError("Could not record additional amount: ${e.message ?: "invalid amount"}")
                 onComplete(false, e.message)
             }
         }
     }
 
     fun settleDebtWithAdjustment(debtId: Long, reason: String, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
+        launchSafe("Could not settle debt", successMessage = "Debt marked as settled") {
             repository.settleDebtWithAdjustment(debtId, reason)
             onComplete()
         }
     }
 
     fun updateDebtDueDate(debtId: Long, newDueDateEpochMs: Long?) {
-        viewModelScope.launch {
+        launchSafe("Could not update due date") {
             repository.updateDebtDueDate(debtId, newDueDateEpochMs)
         }
     }
 
     fun updateDebtDetails(debtId: Long, personName: String, notes: String, phoneNumber: String) {
-        viewModelScope.launch {
+        launchSafe("Could not update debt details") {
             repository.updateDebtDetails(debtId, personName, notes, phoneNumber)
         }
     }
 
     fun deleteDebt(debtId: Long, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
+        launchSafe("Could not delete debt record") {
             repository.deleteDebt(debtId)
             onComplete()
         }
@@ -419,17 +913,17 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         categoryName: String,
         onSuccess: (String) -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not log quick expense") {
             val accounts = activeAccounts.value
             val defaultAccount = accounts.firstOrNull { it.name.contains("Cash", ignoreCase = true) }
                 ?: accounts.firstOrNull()
-                ?: return@launch
+                ?: throw IllegalStateException("Create at least one wallet account in Settings first")
 
             val categories = expenseCategories.value
             val matchedCategory = categories.firstOrNull { it.name.contains(categoryName, ignoreCase = true) }
                 ?: categories.firstOrNull { it.name.contains("Food", ignoreCase = true) }
                 ?: categories.firstOrNull()
-                ?: return@launch
+                ?: throw IllegalStateException("Create an expense category in Settings first")
 
             repository.recordExpense(
                 amountPaisa = amountPaisa,
@@ -438,7 +932,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                 note = title,
                 dateEpochMs = System.currentTimeMillis()
             )
-            onSuccess("Logged ${com.example.domain.Money.formatPkr(amountPaisa)} for $title (${defaultAccount.name})")
+            onSuccess("Logged ${Money.formatPkr(amountPaisa)} for $title (${defaultAccount.name})")
         }
     }
 
@@ -453,7 +947,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         firstDueDateEpochDay: Long,
         onComplete: () -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not create installment plan", successMessage = "Split into $count installments") {
             repository.splitDebtIntoInstallments(debtId, count, isWeekly, firstDueDateEpochDay)
             onComplete()
         }
@@ -468,7 +962,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         note: String,
         onComplete: () -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not record installment payment", successMessage = "Installment payment saved") {
             repository.recordKarzInstallmentPayment(
                 installment = installment,
                 amountPaisa = amountPaisa,
@@ -486,16 +980,13 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         newDueDateEpochDay: Long,
         onComplete: () -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not reschedule installment") {
             repository.rescheduleInstallment(installment, newDueDateEpochDay)
             onComplete()
         }
     }
 
     // --- Kameti (Committee Savings) ---
-    val allKametis: StateFlow<List<KametiEntity>> = repository.getAllKametisFlow()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     fun getContributionsForKameti(kametiId: Long): Flow<List<KametiContributionEntity>> =
         repository.getContributionsForKametiFlow(kametiId)
 
@@ -514,9 +1005,9 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         note: String,
         onComplete: (Long) -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not create committee pool", successMessage = "Committee \"$name\" created") {
             val id = repository.createKameti(
-                name = name,
+                name = name.trim(),
                 memberCount = memberCount,
                 contributionPaisa = contributionPaisa,
                 cadence = cadence,
@@ -538,7 +1029,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         note: String,
         onComplete: () -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not record committee contribution", successMessage = "Contribution recorded") {
             repository.recordKametiContribution(contributionId, accountId, amountPaisa, dateEpochDay, note)
             onComplete()
         }
@@ -553,14 +1044,14 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         note: String,
         onComplete: () -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not claim committee payout", successMessage = "Payout credited to wallet") {
             repository.claimKametiPayout(payoutId, kametiId, accountId, receivedAmountPaisa, dateEpochDay, note)
             onComplete()
         }
     }
 
     fun archiveKameti(kametiId: Long, onComplete: () -> Unit = {}) {
-        viewModelScope.launch {
+        launchSafe("Could not archive committee", successMessage = "Committee archived") {
             repository.archiveKameti(kametiId)
             onComplete()
         }
@@ -577,7 +1068,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         calculation: ZakatCalculationEntity,
         onComplete: (Long) -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not save Zakat snapshot", successMessage = "Zakat snapshot saved") {
             val id = repository.saveZakatCalculation(calculation)
             onComplete(id)
         }
@@ -593,7 +1084,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         note: String,
         onComplete: () -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not record charity payment", successMessage = "Charity payment logged") {
             repository.recordCharityPayment(
                 category = category,
                 recipientName = recipientName,
@@ -617,9 +1108,41 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         limitPaisa: Long,
         onComplete: () -> Unit = {}
     ) {
-        viewModelScope.launch {
+        launchSafe("Could not save category budget", successMessage = "Monthly budget updated") {
             repository.saveCategoryBudget(categoryId, monthKey, limitPaisa)
             onComplete()
+        }
+    }
+
+    suspend fun hasImportFingerprint(fingerprint: String): Boolean {
+        return try {
+            repository.hasImportFingerprint(fingerprint)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun importBankTransaction(
+        type: TransactionType,
+        amountPaisa: Long,
+        accountId: Long,
+        note: String,
+        dateEpochMs: Long,
+        fingerprint: String,
+        onComplete: (Long) -> Unit = {}
+    ) {
+        launchSafe("Could not import bank SMS entry", successMessage = "Bank message imported") {
+            val txId = repository.importBankTransaction(
+                type = type,
+                amountPaisa = amountPaisa,
+                accountId = accountId,
+                note = note,
+                dateEpochMs = dateEpochMs,
+                fingerprint = fingerprint
+            )
+            onComplete(txId)
         }
     }
 }

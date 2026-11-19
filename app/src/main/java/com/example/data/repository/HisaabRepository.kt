@@ -11,6 +11,7 @@ import com.example.data.model.AccountType
 import com.example.data.model.AccountWithBalance
 import com.example.data.model.BudgetProgressItem
 import com.example.data.model.CategoryEntity
+import com.example.data.model.CategorySpendingItem
 import com.example.data.model.CategoryType
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtEntity
@@ -31,6 +32,9 @@ import com.example.data.model.ReservedAmountEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
+import androidx.room.withTransaction
+import com.example.core.backup.BackupManager
+import com.example.core.backup.BackupRestoreSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,6 +80,81 @@ class HisaabRepository(
         prefs.edit().putBoolean("privacy_mode", enabled).apply()
         _privacyMode.value = enabled
     }
+
+    private val _themeMode = MutableStateFlow(
+        runCatching {
+            com.example.ui.theme.ThemeMode.valueOf(
+                prefs.getString("theme_mode", com.example.ui.theme.ThemeMode.LIGHT.name)
+                    ?: com.example.ui.theme.ThemeMode.LIGHT.name
+            )
+        }.getOrDefault(com.example.ui.theme.ThemeMode.LIGHT)
+    )
+    val themeMode: Flow<com.example.ui.theme.ThemeMode> = _themeMode
+
+    fun setThemeMode(mode: com.example.ui.theme.ThemeMode) {
+        prefs.edit().putString("theme_mode", mode.name).apply()
+        _themeMode.value = mode
+    }
+
+    private val _amoledMode = MutableStateFlow(prefs.getBoolean("amoled_mode", true))
+    val amoledMode: Flow<Boolean> = _amoledMode
+
+    fun setAmoledMode(enabled: Boolean) {
+        prefs.edit().putBoolean("amoled_mode", enabled).apply()
+        _amoledMode.value = enabled
+    }
+
+    private val _accentPreset = MutableStateFlow(
+        runCatching {
+            com.example.ui.theme.AccentPreset.valueOf(
+                prefs.getString("accent_preset", com.example.ui.theme.AccentPreset.EMERALD_NOOR.name)
+                    ?: com.example.ui.theme.AccentPreset.EMERALD_NOOR.name
+            )
+        }.getOrDefault(com.example.ui.theme.AccentPreset.EMERALD_NOOR)
+    )
+    val accentPreset: Flow<com.example.ui.theme.AccentPreset> = _accentPreset
+
+    fun setAccentPreset(preset: com.example.ui.theme.AccentPreset) {
+        prefs.edit().putString("accent_preset", preset.name).apply()
+        _accentPreset.value = preset
+    }
+
+    private val _reduceMotion = MutableStateFlow(prefs.getBoolean("reduce_motion", false))
+    val reduceMotion: Flow<Boolean> = _reduceMotion
+
+    fun setReduceMotion(enabled: Boolean) {
+        prefs.edit().putBoolean("reduce_motion", enabled).apply()
+        _reduceMotion.value = enabled
+    }
+
+    private val _useWallpaperColors = MutableStateFlow(prefs.getBoolean("use_wallpaper_colors", false))
+    val useWallpaperColors: Flow<Boolean> = _useWallpaperColors
+
+    fun setUseWallpaperColors(enabled: Boolean) {
+        prefs.edit().putBoolean("use_wallpaper_colors", enabled).apply()
+        _useWallpaperColors.value = enabled
+    }
+
+    private val _homeLayoutConfig = MutableStateFlow(
+        com.example.core.finance.HomeDashboardConfigCodec.decode(
+            prefs.getString("home_layout_config", null)
+        )
+    )
+    val homeLayoutConfig: Flow<List<com.example.core.finance.HomeSectionItemConfig>> = _homeLayoutConfig
+
+    fun updateHomeLayoutConfig(items: List<com.example.core.finance.HomeSectionItemConfig>) {
+        prefs.edit().putString(
+            "home_layout_config",
+            com.example.core.finance.HomeDashboardConfigCodec.encode(items)
+        ).apply()
+        _homeLayoutConfig.value = items
+    }
+
+    fun resetHomeLayoutConfig() {
+        val defaults = com.example.core.finance.HomeDashboardConfigCodec.defaultConfig
+        updateHomeLayoutConfig(defaults)
+    }
+
 
     suspend fun seedInitialDataIfNeeded() = withContext(Dispatchers.IO) {
         val alreadySeeded = prefs.getBoolean("hisaab_seeded_v2", false)
@@ -265,6 +344,39 @@ class HisaabRepository(
                     limitPaisa = cat.monthlyLimitPaisa ?: 0L
                 )
             }
+        }.flowOn(Dispatchers.IO)
+    }
+
+    val categorySpendingList: Flow<List<CategorySpendingItem>> = run {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val startOfMonth = cal.timeInMillis
+        val now = System.currentTimeMillis()
+
+        combine(
+            dao.getCategoriesByTypeFlow(CategoryType.EXPENSE),
+            dao.getCategorySpendingFlow(startOfMonth, now)
+        ) { categories, spendings ->
+            val catMap = categories.associateBy { it.id }
+            val totalSpent = spendings.sumOf { it.spentPaisa }
+
+            spendings
+                .filter { it.spentPaisa > 0L }
+                .sortedByDescending { it.spentPaisa }
+                .mapNotNull { record ->
+                    catMap[record.categoryId]?.let { cat ->
+                        CategorySpendingItem(
+                            category = cat,
+                            spentPaisa = record.spentPaisa,
+                            percentageOfTotal = if (totalSpent > 0L) (record.spentPaisa.toFloat() / totalSpent.toFloat()) else 0f
+                        )
+                    }
+                }
         }.flowOn(Dispatchers.IO)
     }
 
@@ -604,6 +716,171 @@ class HisaabRepository(
         dao.insertTransaction(tx)
     }
 
+    suspend fun getTransactionById(txId: Long): TransactionEntity? = withContext(Dispatchers.IO) {
+        dao.getTransactionById(txId)
+    }
+
+    suspend fun updateTransaction(
+        txId: Long,
+        type: TransactionType,
+        amountPaisa: Long,
+        fromAccountId: Long?,
+        toAccountId: Long?,
+        categoryId: Long?,
+        note: String,
+        dateEpochMs: Long,
+        receiptPath: String?
+    ) = withContext(Dispatchers.IO) {
+        require(amountPaisa > 0L) { "Amount must be greater than zero" }
+        val existing = dao.getTransactionById(txId) ?: throw IllegalArgumentException("Transaction not found")
+        if (type == TransactionType.TRANSFER) {
+            require(fromAccountId != null && toAccountId != null && fromAccountId != toAccountId) {
+                "Source and destination accounts must differ"
+            }
+        }
+        val updated = existing.copy(
+            type = type,
+            amountPaisa = amountPaisa,
+            fromAccountId = when (type) {
+                TransactionType.EXPENSE, TransactionType.TRANSFER -> fromAccountId
+                TransactionType.INCOME -> null
+                else -> fromAccountId
+            },
+            toAccountId = when (type) {
+                TransactionType.INCOME, TransactionType.TRANSFER -> toAccountId
+                TransactionType.EXPENSE -> null
+                else -> toAccountId
+            },
+            categoryId = if (type == TransactionType.TRANSFER) null else categoryId,
+            note = note.trim(),
+            dateEpochMs = dateEpochMs,
+            receiptPath = receiptPath,
+            updatedAtEpochMs = System.currentTimeMillis()
+        )
+        dao.updateTransaction(updated)
+    }
+
+    // --- Reusable Transaction Templates ---
+    val topTemplates: Flow<List<com.example.data.model.TxnTemplateEntity>>
+        get() = HisaabDatabase.getInstance(context).templateDao().observeTop()
+
+    suspend fun saveTemplate(
+        label: String,
+        type: TransactionType,
+        amountPaisa: Long?,
+        accountId: Long?,
+        categoryId: Long?,
+        note: String
+    ): Long = withContext(Dispatchers.IO) {
+        require(label.isNotBlank()) { "Template label cannot be blank" }
+        val entity = com.example.data.model.TxnTemplateEntity(
+            label = label.trim().take(24),
+            type = type.name,
+            amountPaisa = amountPaisa,
+            accountId = accountId,
+            categoryId = categoryId,
+            note = note.trim(),
+            lastUsedEpochMs = System.currentTimeMillis()
+        )
+        HisaabDatabase.getInstance(context).templateDao().insert(entity)
+    }
+
+    suspend fun markTemplateUsed(templateId: Long) = withContext(Dispatchers.IO) {
+        HisaabDatabase.getInstance(context).templateDao().markUsed(templateId, System.currentTimeMillis())
+    }
+
+    suspend fun archiveTemplate(templateId: Long) = withContext(Dispatchers.IO) {
+        HisaabDatabase.getInstance(context).templateDao().archive(templateId)
+    }
+
+    // --- Savings Goals & Money Jars ---
+    data class SavingsGoalProgress(
+        val goal: com.example.data.model.SavingsGoalEntity,
+        val savedPaisa: Long
+    ) {
+        val progress: Float
+            get() = if (goal.targetPaisa > 0L) (savedPaisa.toFloat() / goal.targetPaisa.toFloat()).coerceIn(0f, 1f) else 0f
+        val remainingPaisa: Long
+            get() = (goal.targetPaisa - savedPaisa).coerceAtLeast(0L)
+        val isCompleted: Boolean
+            get() = goal.targetPaisa > 0L && savedPaisa >= goal.targetPaisa
+    }
+
+    val savingsGoalsWithProgress: Flow<List<SavingsGoalProgress>>
+        get() {
+            val gDao = HisaabDatabase.getInstance(context).goalDao()
+            return combine(gDao.observeGoals(), gDao.observeSaved()) { goals, savedList ->
+                val savedMap = savedList.associate { it.goalId to it.saved }
+                goals.map { goal ->
+                    SavingsGoalProgress(
+                        goal = goal,
+                        savedPaisa = (savedMap[goal.id] ?: 0L).coerceAtLeast(0L)
+                    )
+                }
+            }.flowOn(Dispatchers.IO)
+        }
+
+    val totalGoalsSavedPaisa: Flow<Long>
+        get() = HisaabDatabase.getInstance(context).goalDao().observeTotalSetAside()
+
+    fun getGoalEntriesFlow(goalId: Long): Flow<List<com.example.data.model.GoalEntryEntity>> =
+        HisaabDatabase.getInstance(context).goalDao().observeEntriesForGoal(goalId)
+
+    suspend fun createSavingsGoal(
+        name: String,
+        targetPaisa: Long,
+        targetEpochDay: Long? = null,
+        initialSavedPaisa: Long = 0L
+    ): Long = withContext(Dispatchers.IO) {
+        require(name.isNotBlank()) { "Goal name cannot be blank" }
+        require(targetPaisa > 0L) { "Target amount must be greater than zero" }
+        val gDao = HisaabDatabase.getInstance(context).goalDao()
+        val id = gDao.insertGoal(
+            com.example.data.model.SavingsGoalEntity(
+                name = name.trim().take(40),
+                targetPaisa = targetPaisa,
+                targetEpochDay = targetEpochDay,
+                createdAtEpochMs = System.currentTimeMillis()
+            )
+        )
+        if (initialSavedPaisa > 0L) {
+            gDao.insertEntry(
+                com.example.data.model.GoalEntryEntity(
+                    goalId = id,
+                    amountPaisa = initialSavedPaisa,
+                    epochDay = java.time.LocalDate.now().toEpochDay(),
+                    note = "Opening deposit"
+                )
+            )
+        }
+        id
+    }
+
+    suspend fun addGoalContribution(
+        goalId: Long,
+        amountPaisa: Long,
+        note: String = ""
+    ) = withContext(Dispatchers.IO) {
+        require(amountPaisa != 0L) { "Amount cannot be zero" }
+        val gDao = HisaabDatabase.getInstance(context).goalDao()
+        val currentSaved = gDao.savedFor(goalId)
+        val clamped = if (amountPaisa < 0L && -amountPaisa > currentSaved) -currentSaved else amountPaisa
+        if (clamped == 0L) return@withContext
+        gDao.insertEntry(
+            com.example.data.model.GoalEntryEntity(
+                goalId = goalId,
+                amountPaisa = clamped,
+                epochDay = java.time.LocalDate.now().toEpochDay(),
+                note = note.trim().ifEmpty { if (clamped > 0L) "Deposit" else "Withdrawal" }
+            )
+        )
+    }
+
+    suspend fun archiveSavingsGoal(goalId: Long) = withContext(Dispatchers.IO) {
+        HisaabDatabase.getInstance(context).goalDao().archiveGoal(goalId)
+    }
+
+
     // Receipt image save helper
     suspend fun saveReceiptImage(uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
@@ -692,6 +969,38 @@ class HisaabRepository(
 
     suspend fun clearAllDoneNeeds() = withContext(Dispatchers.IO) {
         dao.clearAllDoneNeeds()
+    }
+
+    suspend fun buyNeed(
+        need: NeedEntity,
+        accountId: Long,
+        actualAmountPaisa: Long,
+        categoryId: Long? = null
+    ): Long = withContext(Dispatchers.IO) {
+        require(actualAmountPaisa > 0) { "Amount must be greater than zero" }
+        val db = HisaabDatabase.getInstance(context)
+        val cats = dao.getAllCategoriesList()
+        val effCatId = categoryId ?: (
+            cats.firstOrNull { it.type == CategoryType.EXPENSE && (it.name.contains("Shopping", ignoreCase = true) || it.name.contains("General", ignoreCase = true)) }?.id
+                ?: cats.firstOrNull { it.type == CategoryType.EXPENSE }?.id
+                ?: 1L
+        )
+
+        var txId = 0L
+        db.withTransaction {
+            val tx = TransactionEntity(
+                type = TransactionType.EXPENSE,
+                amountPaisa = actualAmountPaisa,
+                fromAccountId = accountId,
+                toAccountId = null,
+                categoryId = effCatId,
+                note = need.name + (if (need.note.isNotBlank()) " · ${need.note}" else ""),
+                dateEpochMs = System.currentTimeMillis()
+            )
+            txId = dao.insertTransaction(tx)
+            dao.updateNeed(need.copy(isDone = true, doneAtEpochMs = System.currentTimeMillis()))
+        }
+        txId
     }
 
     suspend fun addAccount(
@@ -1644,6 +1953,61 @@ class HisaabRepository(
             Result.success("Restored ${accounts.size} accounts, ${categories.size} categories, ${txArray.length()} transactions, ${needsArray.length()} needs, and ${debtsArray.length()} debts.")
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    suspend fun createEncryptedBackup(passphrase: CharArray): ByteArray =
+        BackupManager.createEncryptedBackup(context, passphrase)
+
+    suspend fun restoreEncryptedBackup(
+        bytes: ByteArray,
+        passphrase: CharArray
+    ): Result<BackupRestoreSummary> =
+        BackupManager.restoreEncryptedBackup(context, bytes, passphrase)
+
+    suspend fun hasImportFingerprint(fingerprint: String): Boolean = withContext(Dispatchers.IO) {
+        dao.hasFingerprint(fingerprint)
+    }
+
+    suspend fun importBankTransaction(
+        type: TransactionType,
+        amountPaisa: Long,
+        accountId: Long,
+        note: String,
+        dateEpochMs: Long,
+        fingerprint: String
+    ): Long = withContext(Dispatchers.IO) {
+        val db = HisaabDatabase.getInstance(context)
+        db.withTransaction {
+            val tx = if (type == TransactionType.INCOME) {
+                TransactionEntity(
+                    type = TransactionType.INCOME,
+                    amountPaisa = amountPaisa,
+                    fromAccountId = null,
+                    toAccountId = accountId,
+                    categoryId = null,
+                    note = note.trim(),
+                    dateEpochMs = dateEpochMs
+                )
+            } else {
+                TransactionEntity(
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = amountPaisa,
+                    fromAccountId = accountId,
+                    toAccountId = null,
+                    categoryId = null,
+                    note = note.trim(),
+                    dateEpochMs = dateEpochMs
+                )
+            }
+            val txId = dao.insertTransaction(tx)
+            dao.insertFingerprint(
+                com.example.data.model.ImportFingerprintEntity(
+                    fingerprint = fingerprint,
+                    transactionId = txId
+                )
+            )
+            txId
         }
     }
 

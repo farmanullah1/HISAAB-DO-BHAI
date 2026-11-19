@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/widget_preview_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Karachi · Today\'s Namaz"
+        android:textColor="@color/widget_preview_prayer"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="6dp"
+        android:background="@color/widget_preview_card" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Fajr   5:19 AM  ·  5:45 AM Masjid Bilal"
+        android:textColor="@color/widget_preview_text"
+        android:textSize="12sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Dhuhr  12:16 PM  ·  1:30 PM Masjid Bilal"
+        android:textColor="@color/widget_preview_text"
+        android:textSize="12sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="▶ Asr  4:19 PM  ·  4:45 PM Masjid Bilal"
+        android:textColor="@color/widget_preview_prayer"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Maghrib 5:55 PM  ·  5:58 PM Masjid Bilal"
+        android:textColor="@color/widget_preview_text"
+        android:textSize="12sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Isha   7:12 PM  ·  8:00 PM Masjid Bilal"
+        android:textColor="@color/widget_preview_text"
+        android:textSize="12sp" />
+</LinearLayout>

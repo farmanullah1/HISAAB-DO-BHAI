@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,18 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun NumericKeypad(
@@ -52,6 +48,7 @@ fun NumericKeypad(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val colors = HisaabTheme.colors
 
     val keys = listOf(
         listOf('1', '2', '3'),
@@ -84,10 +81,10 @@ fun NumericKeypad(
                         modifier = Modifier
                             .weight(1f)
                             .scale(scale)
-                            .height(38.dp)
+                            .heightIn(min = Sizes.minTouch)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(ClaySurface)
-                            .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                            .background(colors.surfaceRaised)
+                            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = ripple(),
@@ -103,7 +100,7 @@ fun NumericKeypad(
                             text = "+$amt",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = ClayInkDeep
+                            color = colors.primary
                         )
                     }
                 }
@@ -143,6 +140,7 @@ private fun TactileKeypadButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val colors = com.example.ui.theme.HisaabTheme.colors
 
     // Tactile spring physics depression
     val scale by animateFloatAsState(
@@ -158,10 +156,10 @@ private fun TactileKeypadButton(
             .scale(scale)
             .height(60.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (isActionKey) ClaySurface.copy(alpha = 0.8f) else MaterialTheme.colorScheme.surfaceVariant)
+            .background(if (isActionKey) colors.surfaceRaised else colors.surface)
             .border(
                 width = if (isPressed) 1.5.dp else 1.dp,
-                color = if (isPressed) ClayInkDeep else ClayBorderHairline,
+                color = if (isPressed) colors.primary else colors.outline,
                 shape = RoundedCornerShape(16.dp)
             )
             .clickable(
@@ -176,7 +174,7 @@ private fun TactileKeypadButton(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Backspace,
                 contentDescription = "Backspace",
-                tint = ClayInkDeep,
+                tint = colors.ink,
                 modifier = Modifier.size(24.dp)
             )
         } else {
@@ -184,7 +182,7 @@ private fun TactileKeypadButton(
                 text = key.toString(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = ClayTextPrimary,
+                color = colors.ink,
                 fontSize = if (key == '.') 28.sp else 22.sp
             )
         }

@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -25,18 +27,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import com.example.ui.theme.ClayAccentLimeDeep
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-
-import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun ClayEmptyState(
@@ -48,12 +44,13 @@ fun ClayEmptyState(
     illustrationRes: Int? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(20.dp))
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
             .padding(vertical = 32.dp, horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -65,8 +62,8 @@ fun ClayEmptyState(
                     modifier = Modifier
                         .size(110.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(24.dp))
-                        .background(ClaySurface),
+                        .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
+                        .background(colors.surface),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -79,39 +76,39 @@ fun ClayEmptyState(
                     )
                 }
             } else {
-                // Clay miniature illustration composition
+                val accentColor = colors.accent
+                val accentEdgeColor = colors.accentContainer
+                val iconTintColor = colors.onAccent
                 Box(
                     modifier = Modifier
                         .size(90.dp)
                         .clip(CircleShape)
-                        .background(ClaySurface),
+                        .background(colors.surface),
                     contentAlignment = Alignment.Center
                 ) {
-                Canvas(modifier = Modifier.size(90.dp)) {
-                    // Soft shadow
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0x33000000), Color.Transparent),
-                            center = Offset(size.width * 0.5f, size.height * 0.75f),
-                            radius = size.width * 0.45f
+                    Canvas(modifier = Modifier.size(90.dp)) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x33000000), Color.Transparent),
+                                center = Offset(size.width * 0.5f, size.height * 0.75f),
+                                radius = size.width * 0.45f
+                            )
                         )
-                    )
-                    // Clay matte prop gradient
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(ClayAccentLimeDeep, Color(0xFF9EA810)),
-                            center = Offset(size.width * 0.35f, size.height * 0.3f),
-                            radius = size.width * 0.45f
-                        ),
-                        radius = size.width * 0.38f,
-                        center = Offset(size.width * 0.5f, size.height * 0.5f)
-                    )
-                }
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accentColor, accentEdgeColor),
+                                center = Offset(size.width * 0.35f, size.height * 0.3f),
+                                radius = size.width * 0.45f
+                            ),
+                            radius = size.width * 0.38f,
+                            center = Offset(size.width * 0.5f, size.height * 0.5f)
+                        )
+                    }
 
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = ClayInkDeep,
+                        tint = iconTintColor,
                         modifier = Modifier.size(36.dp)
                     )
                 }
@@ -122,7 +119,7 @@ fun ClayEmptyState(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
-                color = ClayTextPrimary,
+                color = colors.ink,
                 textAlign = TextAlign.Center
             )
 
@@ -131,7 +128,7 @@ fun ClayEmptyState(
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = ClayTextSecondary,
+                color = colors.inkSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -141,11 +138,11 @@ fun ClayEmptyState(
                 Button(
                     onClick = onAction,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ClayInkDeep,
-                        contentColor = Color.White
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
                     ),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = ButtonDefaults.ContentPadding
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
                 ) {
                     Text(
                         text = actionTitle,
@@ -156,3 +153,4 @@ fun ClayEmptyState(
         }
     }
 }
+

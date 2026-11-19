@@ -46,25 +46,25 @@ object KarzSlipGenerator {
             ReminderTone.POLITE_BILINGUAL -> {
                 if (isGave) {
                     """
-السلام علیکم $personName بھائی! امید ہے آپ خیریت سے ہوں گے۔
-ایک شائستہ یاد دہانی برائے حساب:
-بقایا رقم: $outstandingPkr
-(کل رقم: $totalPkr • ادا شدہ: $repaidPkr)
-تاریخ واپسی: $dueDateStr
+Hello $personName,
 
-براہ کرم سہولت کے مطابق مطلع فرمائیں۔ جزاک اللہ خیر!
-—
-Assalam-o-Alaikum $personName bhai, just a gentle reminder regarding our ledger balance of $outstandingPkr. Thank you!
+Hope you are doing well. Just a gentle reminder regarding our ledger balance:
+Outstanding Balance: $outstandingPkr
+(Total: $totalPkr · Repaid: $repaidPkr)
+Due Date: $dueDateStr
+
+Please let me know at your convenience. Thank you!
                     """.trimIndent()
                 } else {
                     """
-السلام علیکم $personName بھائی! 
-ہمارے باہمی حساب کے مطابق، مجھے آپ کے $outstandingPkr ادا کرنے ہیں۔
-(کل رقم: $totalPkr • ادا شدہ: $repaidPkr)
+Hello $personName,
 
-انشاء اللہ میں جلد ادائیگی مکمل کروں گا۔ جزاک اللہ خیر!
-—
-Assalam-o-Alaikum $personName bhai, confirmation of outstanding payable balance of $outstandingPkr on our ledger.
+Quick confirmation of our mutual ledger balance:
+Outstanding Payable: $outstandingPkr
+(Total: $totalPkr · Repaid: $repaidPkr)
+Due Date: $dueDateStr
+
+I will complete the remaining repayment soon. Thank you!
                     """.trimIndent()
                 }
             }
@@ -167,7 +167,7 @@ Date Generated: ${dateFormatter.format(Date())}
             textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("HISAAB DO BHAI • حساب دو بھائی", 90f, 125f, headerTextPaint)
+        canvas.drawText("HISAAB DO BHAI · LEDGER SLIP", 90f, 125f, headerTextPaint)
 
         // Direction Badge
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -335,7 +335,7 @@ Date Generated: ${dateFormatter.format(Date())}
             textSize = 20f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("HISAAB DO BHAI (حساب دو بھائی)", 40f, 50f, headerPaint)
+        canvas.drawText("HISAAB DO BHAI · STATEMENT", 40f, 50f, headerPaint)
 
         val subHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF7A7670.toInt()
@@ -459,7 +459,7 @@ Date Generated: ${dateFormatter.format(Date())}
         // Footer note
         canvas.drawLine(40f, 770f, 555f, 770f, linePaint)
         canvas.drawText("This statement was automatically generated from Hisaab Do Bhai. Keep for your mutual financial records.", 40f, 790f, subHeaderPaint)
-        canvas.drawText("Authorized Sign / تصدیق دستخط: ___________________________", 320f, 810f, subHeaderPaint)
+        canvas.drawText("Authorized Signature: ___________________________", 320f, 810f, subHeaderPaint)
 
         document.finishPage(page)
 

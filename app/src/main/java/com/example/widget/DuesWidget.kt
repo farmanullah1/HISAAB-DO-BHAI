@@ -1,0 +1,120 @@
+package com.example.widget
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import com.example.R
+
+class DuesWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Responsive(
+        setOf(
+            DpSize(180.dp, 80.dp),
+            DpSize(250.dp, 110.dp),
+            DpSize(320.dp, 150.dp)
+        )
+    )
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val privacy = WidgetData.privacy(context)
+        val data = WidgetData.dues(context, privacy)
+        provideContent { DuesContent(context, data) }
+    }
+}
+
+class DuesWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = DuesWidget()
+}
+
+@Composable
+private fun DuesContent(context: Context, data: DuesWidgetData) {
+    val height = LocalSize.current.height
+    val maxLines = if (height >= 130.dp) 3 else 2
+
+    Column(
+        modifier = GlanceModifier.fillMaxSize()
+            .background(WidgetColors.canvas)
+            .cornerRadius(20.dp)
+            .padding(12.dp)
+            .clickable(openApp(context, "hisaab://dues"))
+    ) {
+        // Header
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = context.getString(R.string.widget_dues_title),
+                style = TextStyle(color = WidgetColors.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                modifier = GlanceModifier.defaultWeight()
+            )
+            Text(
+                text = data.dueCount.toString(),
+                style = TextStyle(color = WidgetColors.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            )
+        }
+
+        if (data.overdueCount > 0) {
+            Text(
+                text = context.getString(R.string.widget_dues_overdue, data.overdueCount),
+                style = TextStyle(color = WidgetColors.warning, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                maxLines = 1
+            )
+        }
+
+        Spacer(GlanceModifier.height(4.dp))
+
+        if (data.dueCount == 0 && data.overdueCount == 0) {
+            Text(
+                text = context.getString(R.string.widget_dues_empty),
+                style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 13.sp)
+            )
+        } else {
+            val visibleLines = data.lines.take(maxLines)
+            for (line in visibleLines) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${line.dateLabel} · ${line.title}",
+                        style = TextStyle(color = WidgetColors.ink, fontSize = 12.sp),
+                        maxLines = 1,
+                        modifier = GlanceModifier.defaultWeight()
+                    )
+                    Spacer(GlanceModifier.width(6.dp))
+                    line.amountText?.let { amt ->
+                        Text(
+                            text = amt,
+                            style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

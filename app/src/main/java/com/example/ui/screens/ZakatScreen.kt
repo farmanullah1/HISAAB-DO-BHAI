@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,10 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,31 +26,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.money.PkrFormatter
 import com.example.core.zakat.NisabCalculator
@@ -68,20 +60,21 @@ import com.example.data.model.CharityCategory
 import com.example.data.model.CharityRecordEntity
 import com.example.data.model.ZakatCalculationEntity
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.components.EmptyState
+import com.example.ui.components.FilterPillOption
+import com.example.ui.components.HisaabFilterRow
+import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.InlineErrorText
+import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
+import com.example.ui.theme.Space
 import com.example.ui.viewmodel.HisaabViewModel
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 enum class ZakatTab(val label: String) {
-    CALCULATOR("Zakat Calculator"),
+    CALCULATOR("Nisab & Estimate"),
     CHARITY_LOG("Charity & Sadqah")
 }
 
@@ -94,6 +87,7 @@ fun ZakatScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     var selectedTab by remember { mutableStateOf(ZakatTab.CALCULATOR) }
     val charityRecords by viewModel.charityRecords.collectAsStateWithLifecycle()
     val totalBalancePaisa by viewModel.totalBalancePaisa.collectAsStateWithLifecycle()
@@ -101,37 +95,29 @@ fun ZakatScreen(
 
     var showCharityDialog by remember { mutableStateOf(false) }
 
+    val tabOptions = remember {
+        ZakatTab.entries.map { FilterPillOption(it, it.label) }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colors.canvas,
+        contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Zakat & Charity (زکوٰۃ و صدقات)",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ClayTextPrimary
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = ClayTextPrimary
-                        )
-                    }
-                },
+            HisaabTopBar(
+                title = "Zakat & Charity",
+                subtitle = "Nisab calculator & giving log",
+                onBack = onNavigateBack,
                 actions = {
                     if (selectedTab == ZakatTab.CHARITY_LOG) {
-                        IconButton(onClick = { showCharityDialog = true }) {
-                            Icon(Icons.Default.Add, contentDescription = "Add Charity", tint = ClayInkDeep)
+                        IconButton(
+                            onClick = { showCharityDialog = true },
+                            modifier = Modifier.size(Sizes.minTouch)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Add Charity", tint = colors.primary)
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                }
             )
         }
     ) { innerPadding ->
@@ -140,24 +126,11 @@ fun ZakatScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab.ordinal,
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = ClayInkDeep
-            ) {
-                ZakatTab.entries.forEach { tab ->
-                    Tab(
-                        selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
-                        text = {
-                            Text(
-                                text = tab.label,
-                                fontWeight = if (selectedTab == tab) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    )
-                }
-            }
+            HisaabFilterRow(
+                options = tabOptions,
+                selectedValue = selectedTab,
+                onSelect = { selectedTab = it }
+            )
 
             when (selectedTab) {
                 ZakatTab.CALCULATOR -> {
@@ -206,6 +179,9 @@ fun ZakatCalculatorContent(
     var silverRateGramInput by remember { mutableStateOf("320") } // e.g. PKR 320/gram default reference
     var goldRateGramInput by remember { mutableStateOf("26000") } // e.g. PKR 26,000/gram default reference
     var additionalGoldSilverPaisaInput by remember { mutableStateOf("") }
+    var includeReceivables by remember { mutableStateOf(false) } // unchecked by default per §15.4
+    var includePayables by remember { mutableStateOf(false) }    // unchecked by default per §15.4
+    var hawlConfirmed by remember { mutableStateOf(false) }      // stored but never inferred per §15.4
     var snapshotSavedMessage by remember { mutableStateOf<String?>(null) }
 
     val rateGramPaisa = remember(isSilverStandard, silverRateGramInput, goldRateGramInput) {
@@ -219,7 +195,9 @@ fun ZakatCalculatorContent(
     }
 
     val additionalPaisa = Money.parsePaisa(additionalGoldSilverPaisaInput) ?: 0L
-    val netEligibleWealth = (totalCashPaisa + receivablesPaisa - payablesPaisa + additionalPaisa).coerceAtLeast(0L)
+    val effectiveReceivables = if (includeReceivables) receivablesPaisa else 0L
+    val effectivePayables = if (includePayables) payablesPaisa else 0L
+    val netEligibleWealth = (totalCashPaisa + effectiveReceivables - effectivePayables + additionalPaisa).coerceAtLeast(0L)
     val isNisabReached = NisabCalculator.isNisabReached(netEligibleWealth, nisabThresholdPaisa)
     val zakatPayablePaisa = if (isNisabReached) NisabCalculator.zakatPayablePaisa(netEligibleWealth) else 0L
 
@@ -234,19 +212,22 @@ fun ZakatCalculatorContent(
         ) {
         // Standard Selector: Silver vs Gold
         item {
+            val colors = HisaabTheme.colors
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp)),
-                color = ClaySurface
+                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp)),
+                color = colors.surfaceRaised
             ) {
                 Row(modifier = Modifier.padding(6.dp)) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = Sizes.minTouch)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSilverStandard) ClayInkDeep else Color.Transparent)
+                            .background(if (isSilverStandard) colors.primaryContainer else Color.Transparent)
+                            .then(if (isSilverStandard) Modifier.border(1.dp, colors.primary, RoundedCornerShape(8.dp)) else Modifier)
                             .clickable { isSilverStandard = true }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -255,15 +236,17 @@ fun ZakatCalculatorContent(
                             text = "Silver Standard (612.36g)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSilverStandard) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSilverStandard) Color.White else ClayTextSecondary
+                            color = if (isSilverStandard) colors.onPrimaryContainer else colors.inkSecondary
                         )
                     }
 
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = Sizes.minTouch)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (!isSilverStandard) ClayInkDeep else Color.Transparent)
+                            .background(if (!isSilverStandard) colors.primaryContainer else Color.Transparent)
+                            .then(if (!isSilverStandard) Modifier.border(1.dp, colors.primary, RoundedCornerShape(8.dp)) else Modifier)
                             .clickable { isSilverStandard = false }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -272,7 +255,7 @@ fun ZakatCalculatorContent(
                             text = "Gold Standard (87.48g)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (!isSilverStandard) FontWeight.Bold else FontWeight.Normal,
-                            color = if (!isSilverStandard) Color.White else ClayTextSecondary
+                            color = if (!isSilverStandard) colors.onPrimaryContainer else colors.inkSecondary
                         )
                     }
                 }
@@ -281,28 +264,41 @@ fun ZakatCalculatorContent(
 
         // Metal rate input
         item {
-            OutlinedTextField(
-                value = if (isSilverStandard) silverRateGramInput else goldRateGramInput,
-                onValueChange = {
-                    if (isSilverStandard) silverRateGramInput = it else goldRateGramInput = it
-                },
-                label = { Text(if (isSilverStandard) "Silver Rate per Gram (PKR)" else "Gold Rate per Gram (PKR)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            )
+            val activeRateText = if (isSilverStandard) silverRateGramInput else goldRateGramInput
+            val rateError = if (activeRateText.isBlank() || rateGramPaisa <= 0L) {
+                "Enter a valid rate per gram greater than 0."
+            } else null
+            Column {
+                OutlinedTextField(
+                    value = activeRateText,
+                    onValueChange = { input ->
+                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                        if (isSilverStandard) silverRateGramInput = sanitized else goldRateGramInput = sanitized
+                    },
+                    label = { Text(if (isSilverStandard) "Silver Rate per Gram (PKR) · User-entered" else "Gold Rate per Gram (PKR) · User-entered") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    isError = rateError != null,
+                    colors = hisaabOutlinedTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                InlineErrorText(rateError)
+            }
         }
 
         // Additional Gold / Silver Ornaments
         item {
             OutlinedTextField(
                 value = additionalGoldSilverPaisaInput,
-                onValueChange = { additionalGoldSilverPaisaInput = it },
+                onValueChange = { input ->
+                    additionalGoldSilverPaisaInput = input.filter { ch -> ch.isDigit() || ch == '.' }
+                },
                 label = { Text("Gold / Jewelry / Merchandise Value (Optional)") },
                 placeholder = { Text("0.00") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
+                colors = hisaabOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             )
@@ -310,55 +306,106 @@ fun ZakatCalculatorContent(
 
         // Summary Breakdown Card
         item {
+            val colors = HisaabTheme.colors
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, ClayBorderHairline, RoundedCornerShape(16.dp)),
-                color = ClaySurface
+                    .clip(RoundedCornerShape(Radius.l))
+                    .border(1.dp, colors.outline, RoundedCornerShape(Radius.l)),
+                color = colors.surfaceRaised
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Wealth Breakdown",
+                        text = "Wealth Breakdown & Checklist",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = ClayTextPrimary
+                        color = colors.ink
                     )
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Total Bank & Cash Balances", style = MaterialTheme.typography.bodySmall, color = ClayTextSecondary)
-                        Text(if (privacyMode) "₨ •••••" else PkrFormatter.format(totalCashPaisa), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Total Bank & Cash Balances", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                        Text(if (privacyMode) "Rs. •••••" else PkrFormatter.format(totalCashPaisa), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = colors.ink)
                     }
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("(+) Karz Receivables (Owed to you)", style = MaterialTheme.typography.bodySmall, color = SemanticIncome)
-                        Text(if (privacyMode) "₨ •••••" else PkrFormatter.format(receivablesPaisa), style = MaterialTheme.typography.bodySmall, color = SemanticIncome)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { includeReceivables = !includeReceivables }
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${if (includeReceivables) "[✓]" else "[ ]"} Money owed to you",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (includeReceivables) colors.income else colors.inkSecondary,
+                                fontWeight = if (includeReceivables) FontWeight.Medium else FontWeight.Normal
+                            )
+                            Text(
+                                text = "Include receivables you expect to collect",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                        Text(
+                            text = if (privacyMode) "Rs. •••••" else PkrFormatter.format(receivablesPaisa),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (includeReceivables) colors.income else colors.inkSecondary
+                        )
                     }
 
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("(-) Karz Payables (You owe others)", style = MaterialTheme.typography.bodySmall, color = SemanticExpense)
-                        Text(if (privacyMode) "₨ •••••" else "- ${PkrFormatter.format(payablesPaisa)}", style = MaterialTheme.typography.bodySmall, color = SemanticExpense)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { includePayables = !includePayables }
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${if (includePayables) "[✓]" else "[ ]"} Deduct money you owe",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (includePayables) colors.expense else colors.inkSecondary,
+                                fontWeight = if (includePayables) FontWeight.Medium else FontWeight.Normal
+                            )
+                            Text(
+                                text = "Payables due soon that reduce wealth",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                        Text(
+                            text = if (privacyMode) "Rs. •••••" else "- ${PkrFormatter.format(payablesPaisa)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (includePayables) colors.expense else colors.inkSecondary
+                        )
                     }
 
                     if (additionalPaisa > 0L) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("(+) Additional Assets", style = MaterialTheme.typography.bodySmall, color = ClayTextSecondary)
-                            Text(PkrFormatter.format(additionalPaisa), style = MaterialTheme.typography.bodySmall)
+                            Text("(+) Additional Assets", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                            Text(PkrFormatter.format(additionalPaisa), style = MaterialTheme.typography.bodySmall, color = colors.ink)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
-                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(ClayBorderHairline))
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.outline))
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Net Eligible Wealth", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = ClayTextPrimary)
-                        Text(if (privacyMode) "₨ ••••••" else PkrFormatter.format(netEligibleWealth), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = ClayTextPrimary)
+                        Text("Net Eligible Wealth", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.ink)
+                        Text(if (privacyMode) "Rs. ••••••" else PkrFormatter.format(netEligibleWealth), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.ink)
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Nisab Threshold (${if (isSilverStandard) "Silver" else "Gold"})", style = MaterialTheme.typography.bodySmall, color = ClayTextSecondary)
-                        Text(if (privacyMode) "₨ ••••••" else PkrFormatter.format(nisabThresholdPaisa), style = MaterialTheme.typography.bodySmall, color = ClayTextSecondary)
+                        Text("Nisab Threshold (${if (isSilverStandard) "Silver" else "Gold"})", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                        Text(if (privacyMode) "Rs. ••••••" else PkrFormatter.format(nisabThresholdPaisa), style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
                     }
                 }
             }
@@ -366,35 +413,68 @@ fun ZakatCalculatorContent(
 
         // Zakat Obligation Result Card
         item {
+            val colors = HisaabTheme.colors
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, if (isNisabReached) ClayAccentLime else ClayBorderHairline, RoundedCornerShape(16.dp)),
-                color = if (isNisabReached) ClayAccentLime.copy(alpha = 0.12f) else ClaySurface
+                    .clip(RoundedCornerShape(Radius.l))
+                    .border(1.dp, if (isNisabReached) colors.primary else colors.outline, RoundedCornerShape(Radius.l)),
+                color = if (isNisabReached) colors.primaryContainer else colors.surfaceRaised
             ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val textColor = if (isNisabReached) colors.onPrimaryContainer else colors.inkSecondary
                     Text(
-                        text = if (isNisabReached) "Zakat is Applicable (فرض ہے)" else "Below Nisab Threshold",
+                        text = if (isNisabReached) "Zakat is Due (2.5%)" else "Below Nisab Threshold",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (isNisabReached) ClayInkDeep else ClayTextSecondary
+                        color = textColor
+                    )
+
+                    Text(
+                        text = "Nisab reached: ${if (isNisabReached) "Yes" else "No"}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor
                     )
 
                     if (isNisabReached) {
                         Text(
-                            text = "2.5% of net wealth over Hawl (one full lunar year).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ClayTextSecondary
-                        )
-                        Text(
-                            text = if (privacyMode) "₨ ••••••" else PkrFormatter.format(zakatPayablePaisa),
-                            style = MaterialTheme.typography.headlineMedium,
+                            text = "2.5% of net eligible wealth: ${if (privacyMode) "Rs. ••••••" else PkrFormatter.format(zakatPayablePaisa)}",
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = ClayInkDeep
+                            color = textColor
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { hawlConfirmed = !hawlConfirmed }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (hawlConfirmed) "[✓] " else "[ ] ",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = textColor
+                            )
+                            Column {
+                                Text(
+                                    text = "I have verified hawl (one lunar year)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = textColor
+                                )
+                                Text(
+                                    text = "This wealth has been held for one full lunar year above Nisab.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = textColor.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
                         Button(
                             onClick = {
                                 val snapshot = ZakatCalculationEntity(
@@ -408,18 +488,21 @@ fun ZakatCalculatorContent(
                                     eligibleWealthPaisa = netEligibleWealth,
                                     zakatPayablePaisa = zakatPayablePaisa,
                                     nisabReached = true,
-                                    hawlConfirmedByUser = true,
-                                    assumptionsJson = "{}",
+                                    hawlConfirmedByUser = hawlConfirmed,
+                                    assumptionsJson = "{\"includeReceivables\":$includeReceivables,\"includePayables\":$includePayables}",
                                     note = "Eligible: ${PkrFormatter.format(netEligibleWealth)}, Rate: ${rateGramPaisa/100}/g"
                                 )
                                 onSaveSnapshot(snapshot)
-                                snapshotSavedMessage = "Snapshot saved to historical ledger ✓"
+                                snapshotSavedMessage = "Snapshot saved to historical ledger"
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep),
-                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
+                            ),
+                            shape = RoundedCornerShape(Radius.m),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
                         ) {
                             Text("Save Calculation Snapshot")
                         }
@@ -428,7 +511,7 @@ fun ZakatCalculatorContent(
                             Text(
                                 text = snapshotSavedMessage!!,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = SemanticIncome,
+                                color = colors.income,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -436,9 +519,16 @@ fun ZakatCalculatorContent(
                         Text(
                             text = "Your net wealth has not reached the threshold (${PkrFormatter.format(nisabThresholdPaisa)}). No Zakat is mandatory at this time.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "This is an estimate based on the method and values you selected. Please verify with a qualified scholar for your specific circumstances.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textColor.copy(alpha = 0.78f)
+                    )
                 }
             }
         }
@@ -452,59 +542,31 @@ fun CharityLogContent(
     privacyMode: Boolean,
     onAddClick: () -> Unit
 ) {
+    val colors = HisaabTheme.colors
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 600.dp
         if (records.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = if (isWideScreen) 32.dp else 24.dp, vertical = 32.dp),
+                    .padding(horizontal = if (isWideScreen) 32.dp else Space.l, vertical = 32.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.widthIn(max = 520.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VolunteerActivism,
-                        contentDescription = null,
-                        tint = ClayTextSecondary,
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "No Charity or Sadqah Recorded",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = ClayTextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Record and keep private audit logs of your Zakat, Sadqah, Fitrana, and Khairat disbursements.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ClayTextSecondary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Button(
-                        onClick = onAddClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Record Charity Payment (صدقہ / زکوٰۃ درج کریں)")
-                    }
-                }
+                EmptyState(
+                    icon = Icons.Default.VolunteerActivism,
+                    title = "No Charity or Sadqah Recorded",
+                    body = "Record and keep private logs of your Zakat, Sadqah, Fitrana, and Khairat disbursements.",
+                    actionLabel = "Record Charity Payment",
+                    onAction = onAddClick
+                )
             }
         } else {
             val totalCharity = records.sumOf { it.amountPaisa }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    horizontal = if (isWideScreen) 24.dp else 16.dp,
-                    vertical = 16.dp
+                    horizontal = if (isWideScreen) 24.dp else Space.l,
+                    vertical = Space.m
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -512,31 +574,34 @@ fun CharityLogContent(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp)),
-                        color = ClaySurface
+                            .clip(RoundedCornerShape(Radius.m))
+                            .border(1.dp, colors.outline, RoundedCornerShape(Radius.m)),
+                        color = colors.surfaceRaised
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(Space.l),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("Total Recorded Charity", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
+                                Text("Total Recorded Charity", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                                 Text(
-                                    text = if (privacyMode) "₨ ••••••" else PkrFormatter.format(totalCharity),
+                                    text = if (privacyMode) "Rs. ••••••" else PkrFormatter.format(totalCharity),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = ClayInkDeep
+                                    color = colors.ink
                                 )
                             }
                             Button(
                                 onClick = onAddClick,
-                                colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.heightIn(min = 44.dp)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary
+                                ),
+                                shape = RoundedCornerShape(Radius.s),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Text("Record")
                             }
@@ -548,9 +613,9 @@ fun CharityLogContent(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp)),
-                        color = MaterialTheme.colorScheme.surface
+                            .clip(RoundedCornerShape(Radius.m))
+                            .border(1.dp, colors.outline, RoundedCornerShape(Radius.m)),
+                        color = colors.surfaceRaised
                     ) {
                         Row(
                             modifier = Modifier
@@ -564,19 +629,19 @@ fun CharityLogContent(
                                     text = record.recipientName.ifEmpty { record.category.name },
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = ClayTextPrimary
+                                    color = colors.ink
                                 )
                                 Text(
                                     text = "${record.category.name}" + if (record.note.isNotBlank()) " · ${record.note}" else "",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ClayTextSecondary
+                                    color = colors.inkSecondary
                                 )
                             }
                             Text(
-                                text = if (privacyMode) "₨ •••••" else PkrFormatter.format(record.amountPaisa),
+                                text = if (privacyMode) "Rs. •••••" else PkrFormatter.format(record.amountPaisa),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = SemanticIncome
+                                color = colors.income
                             )
                         }
                     }
@@ -600,97 +665,101 @@ fun AddCharityPaymentDialog(
         note: String
     ) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     var category by remember { mutableStateOf(CharityCategory.SADQAH) }
     var recipient by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
-    var recordCashMovement by remember { mutableStateOf(true) }
+    val recordCashMovement by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
+
+    val parsedAmount = Money.parsePaisa(amountText)
+    val amountError = if (amountText.isNotBlank() && (parsedAmount == null || parsedAmount <= 0L)) {
+        "Enter an amount greater than Rs. 0."
+    } else null
+    val categoryOptions = remember {
+        CharityCategory.entries.take(4).map { FilterPillOption(it, it.name.lowercase().replaceFirstChar { c -> c.uppercase() }) }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
-        shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(Radius.l),
+        containerColor = colors.surfaceRaised,
         title = {
             Text(
                 "Record Charity Disbursement",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = ClayTextPrimary
+                color = colors.ink
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    CharityCategory.entries.take(4).forEach { cat ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat.name, fontSize = 11.sp) },
-                            shape = RoundedCornerShape(10.dp),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = category == cat,
-                                borderColor = if (category == cat) ClayInkDeep else ClayBorderHairline,
-                                selectedBorderColor = ClayInkDeep
-                            )
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Amount (PKR) *") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                HisaabFilterRow(
+                    options = categoryOptions,
+                    selectedValue = category,
+                    onSelect = { category = it },
+                    contentPadding = PaddingValues(0.dp)
                 )
+
+                Column {
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Amount (PKR) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        isError = amountError != null,
+                        shape = RoundedCornerShape(Radius.m),
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    InlineErrorText(amountError)
+                }
 
                 OutlinedTextField(
                     value = recipient,
                     onValueChange = { recipient = it },
                     label = { Text("Recipient or Organization (Optional)") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Radius.m),
+                    colors = hisaabOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 if (accounts.isNotEmpty()) {
-                    Text("Deduct from Account:", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
+                    Text("Deduct from Account:", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         accounts.forEach { acc ->
                             val isSelected = acc.id == selectedAccountId
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = Sizes.minTouch)
                                     .clip(RoundedCornerShape(10.dp))
                                     .border(
                                         1.dp,
-                                        if (isSelected) ClayInkDeep else ClayBorderHairline,
+                                        if (isSelected) colors.primary else colors.outline,
                                         RoundedCornerShape(10.dp)
                                     )
                                     .clickable { selectedAccountId = acc.id },
-                                color = if (isSelected) ClaySurface else Color.Transparent
+                                color = if (isSelected) colors.primaryContainer else colors.surface
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
                                 ) {
                                     Text(
                                         text = if (isSelected) "●" else "○",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (isSelected) ClayInkDeep else ClayTextSecondary,
+                                        color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary,
                                         modifier = Modifier.padding(end = 8.dp)
                                     )
                                     Text(
                                         text = acc.name,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = ClayTextPrimary,
+                                        color = if (isSelected) colors.onPrimaryContainer else colors.ink,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                     )
                                 }
@@ -704,7 +773,8 @@ fun AddCharityPaymentDialog(
                     onValueChange = { note = it },
                     label = { Text("Notes (Optional)") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Radius.m),
+                    colors = hisaabOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -712,22 +782,26 @@ fun AddCharityPaymentDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val amount = Money.parsePaisa(amountText) ?: 0L
+                    val amount = parsedAmount ?: 0L
                     if (amount > 0L) {
                         onConfirm(
                             category,
-                            recipient,
+                            recipient.trim(),
                             amount,
                             LocalDate.now().toEpochDay(),
                             selectedAccountId,
                             recordCashMovement,
-                            note
+                            note.trim()
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                enabled = parsedAmount != null && parsedAmount > 0L,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                ),
+                shape = RoundedCornerShape(Radius.m),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Confirm & Record")
             }
@@ -735,10 +809,10 @@ fun AddCharityPaymentDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                shape = RoundedCornerShape(Radius.m),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Cancel", color = ClayTextSecondary)
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
     )

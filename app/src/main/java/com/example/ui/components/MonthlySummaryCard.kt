@@ -37,16 +37,8 @@ import androidx.compose.ui.unit.sp
 import com.example.core.money.PkrFormatter
 import com.example.data.model.MonthlySummary
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClayPanelBlue
-import com.example.ui.theme.ClayPanelCoral
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
 
 @Composable
 fun MonthlySummaryCard(
@@ -54,6 +46,7 @@ fun MonthlySummaryCard(
     privacyMode: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     val netCashflowPaisa = summary.incomePaisa - summary.expensePaisa
     val isSurplus = netCashflowPaisa >= 0
     val totalVolume = (summary.incomePaisa + summary.expensePaisa).coerceAtLeast(1L)
@@ -65,14 +58,18 @@ fun MonthlySummaryCard(
         label = "income_ratio"
     )
 
+    val cardShape = RoundedCornerShape(Radius.l)
+    val subCardShape = RoundedCornerShape(14.dp)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(20.dp))
+            .clip(cardShape)
+            .border(1.dp, colors.outline, cardShape)
             .testTag("monthly_summary_card"),
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(20.dp)
+        color = colors.surface,
+        contentColor = colors.ink,
+        shape = cardShape
     ) {
         Column(
             modifier = Modifier
@@ -90,27 +87,29 @@ fun MonthlySummaryCard(
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(ClayAccentLime)
+                            .background(colors.accent)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "LAST 30 DAYS CASHFLOW",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary,
+                        color = colors.inkSecondary,
                         letterSpacing = 0.8.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
                 // Net cashflow badge
+                val badgeTint = if (isSurplus) colors.income else colors.error
+                val badgeBg = badgeTint.copy(alpha = 0.14f)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9999.dp))
-                        .background(if (isSurplus) ClayPanelBlue else ClayPanelCoral)
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .background(badgeBg)
                         .border(
                             1.dp,
-                            if (isSurplus) SemanticIncome.copy(alpha = 0.3f) else SemanticExpense.copy(alpha = 0.3f),
-                            RoundedCornerShape(9999.dp)
+                            badgeTint.copy(alpha = 0.35f),
+                            RoundedCornerShape(Radius.pill)
                         )
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
@@ -118,15 +117,21 @@ fun MonthlySummaryCard(
                         Icon(
                             imageVector = if (isSurplus) Icons.Default.TrendingUp else Icons.Default.TrendingDown,
                             contentDescription = null,
-                            tint = if (isSurplus) SemanticIncome else SemanticExpense,
+                            tint = badgeTint,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (privacyMode) "Net ••••" else if (isSurplus) "+${PkrFormatter.format(netCashflowPaisa)}" else "-${PkrFormatter.format(-netCashflowPaisa)}",
+                            text = if (privacyMode) {
+                                "Net ••••"
+                            } else if (isSurplus) {
+                                "+${PkrFormatter.format(netCashflowPaisa)}"
+                            } else {
+                                "-${PkrFormatter.format(-netCashflowPaisa)}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSurplus) SemanticIncome else SemanticExpense
+                            color = badgeTint
                         )
                     }
                 }
@@ -143,9 +148,9 @@ fun MonthlySummaryCard(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ClaySurface)
-                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp))
+                        .clip(subCardShape)
+                        .background(colors.surfaceRaised)
+                        .border(1.dp, colors.outline, subCardShape)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -153,13 +158,13 @@ fun MonthlySummaryCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(SemanticIncome.copy(alpha = 0.15f)),
+                            .background(colors.income.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.ArrowUpward,
                             contentDescription = "Income indicator",
-                            tint = SemanticIncome,
+                            tint = colors.income,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -168,13 +173,13 @@ fun MonthlySummaryCard(
                         Text(
                             text = "Income",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
                         Text(
                             text = if (privacyMode) "₨ •••••" else Money.formatPkr(summary.incomePaisa),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = SemanticIncome,
+                            color = colors.income,
                             maxLines = 1
                         )
                     }
@@ -186,9 +191,9 @@ fun MonthlySummaryCard(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ClaySurface)
-                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp))
+                        .clip(subCardShape)
+                        .background(colors.surfaceRaised)
+                        .border(1.dp, colors.outline, subCardShape)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -196,13 +201,13 @@ fun MonthlySummaryCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(SemanticExpense.copy(alpha = 0.15f)),
+                            .background(colors.expense.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.ArrowDownward,
                             contentDescription = "Expense indicator",
-                            tint = SemanticExpense,
+                            tint = colors.expense,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -211,13 +216,13 @@ fun MonthlySummaryCard(
                         Text(
                             text = "Expenses",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
                         Text(
                             text = if (privacyMode) "₨ •••••" else Money.formatPkr(summary.expensePaisa),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = SemanticExpense,
+                            color = colors.expense,
                             maxLines = 1
                         )
                     }
@@ -232,7 +237,7 @@ fun MonthlySummaryCard(
                         .fillMaxWidth()
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(ClaySurface)
+                        .background(colors.surfaceSunken)
                 ) {
                     if (animatedIncomeRatio > 0f) {
                         Box(
@@ -240,7 +245,7 @@ fun MonthlySummaryCard(
                                 .weight(animatedIncomeRatio.coerceAtLeast(0.02f))
                                 .height(8.dp)
                                 .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp))
-                                .background(SemanticIncome)
+                                .background(colors.income)
                         )
                     }
                     if (1f - animatedIncomeRatio > 0f) {
@@ -249,7 +254,7 @@ fun MonthlySummaryCard(
                                 .weight((1f - animatedIncomeRatio).coerceAtLeast(0.02f))
                                 .height(8.dp)
                                 .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
-                                .background(SemanticExpense)
+                                .background(colors.expense)
                         )
                     }
                 }

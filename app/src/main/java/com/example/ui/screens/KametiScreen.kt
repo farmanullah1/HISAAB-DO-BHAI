@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,10 +12,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,11 +31,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.AlertDialog
@@ -45,13 +47,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -77,17 +75,17 @@ import com.example.data.model.KametiContributionEntity
 import com.example.data.model.KametiEntity
 import com.example.data.model.PayoutStatus
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.components.EmptyState
+import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.InlineErrorText
+import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
+import com.example.ui.theme.Space
 import com.example.ui.viewmodel.HisaabViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,46 +96,34 @@ fun KametiScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     val kametis by viewModel.allKametis.collectAsStateWithLifecycle()
     var showAddSheet by remember { mutableStateOf(false) }
     var selectedKametiId by remember { mutableStateOf<Long?>(null) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colors.canvas,
+        contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "Kameti Savings (کمیٹی)",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ClayTextPrimary
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = ClayTextPrimary
-                        )
-                    }
-                },
+            HisaabTopBar(
+                title = "Committee Pools",
+                subtitle = "${kametis.size} registered pools",
+                onBack = onNavigateBack,
                 actions = {
                     IconButton(
                         onClick = { showAddSheet = true },
-                        modifier = Modifier.testTag("add_kameti_button")
+                        modifier = Modifier
+                            .size(Sizes.minTouch)
+                            .testTag("add_kameti_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = "Add Committee",
-                            tint = ClayInkDeep
+                            tint = colors.primary
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                }
             )
         }
     ) { innerPadding ->
@@ -146,42 +132,16 @@ fun KametiScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(32.dp),
+                    .padding(Space.l),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.Savings,
-                        contentDescription = null,
-                        tint = ClayTextSecondary,
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "No Committees Registered",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = ClayTextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Track your monthly or weekly committee savings, payout schedules, and contribution records.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = ClayTextSecondary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Button(
-                        onClick = { showAddSheet = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Add Committee (کمیٹی بنائیں)")
-                    }
-                }
+                EmptyState(
+                    icon = Icons.Default.Savings,
+                    title = "No Committees Registered",
+                    body = "Track your monthly or weekly committee savings, payout turns, and contribution records.",
+                    actionLabel = "Create Committee",
+                    onAction = { showAddSheet = true }
+                )
             }
         } else {
             BoxWithConstraints(
@@ -192,8 +152,8 @@ fun KametiScreen(
                 val isWideScreen = maxWidth >= 600.dp
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = if (isWideScreen) 24.dp else 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    contentPadding = PaddingValues(horizontal = if (isWideScreen) 24.dp else Space.l, vertical = Space.m),
+                    verticalArrangement = Arrangement.spacedBy(Space.m)
                 ) {
                     items(kametis, key = { it.id }) { kameti ->
                         KametiCard(
@@ -255,48 +215,49 @@ fun KametiCard(
     val totalExpectedPaisa = kameti.contributionPaisa * totalCount
     val totalRecordedPaisa = contributions.sumOf { it.paidPaisa }
 
+    val colors = HisaabTheme.colors
     var payingContribution by remember { mutableStateOf<KametiContributionEntity?>(null) }
     var showClaimPayoutDialog by remember { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Radius.l))
+            .border(1.dp, colors.outline, RoundedCornerShape(Radius.l))
             .clickable { onToggleExpand() },
-        color = ClaySurface,
-        shape = RoundedCornerShape(16.dp)
+        color = colors.surfaceRaised,
+        shape = RoundedCornerShape(Radius.l)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(Space.l)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = kameti.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = ClayTextPrimary
+                        color = colors.ink
                     )
                     Text(
                         text = "${kameti.memberCount} members · ${kameti.cadence.name.lowercase().replaceFirstChar { it.uppercase() }}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                 }
 
                 Surface(
-                    color = ClayAccentLime.copy(alpha = 0.2f),
+                    color = colors.primaryContainer,
                     shape = RoundedCornerShape(8.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, ClayAccentLime.copy(alpha = 0.5f))
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f))
                 ) {
                     Text(
-                        text = if (privacyMode) "₨ ••••••" else PkrFormatter.format(kameti.contributionPaisa),
+                        text = if (privacyMode) "Rs. ••••••" else PkrFormatter.format(kameti.contributionPaisa),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = ClayInkDeep,
+                        color = colors.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
@@ -304,15 +265,14 @@ fun KametiCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Progress bar
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp)),
-                color = ClayInkDeep,
-                trackColor = ClayBorderHairline
+                color = colors.primary,
+                trackColor = colors.surfaceSunken
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -324,54 +284,52 @@ fun KametiCard(
                 Text(
                     text = "$paidCount of $totalCount recorded",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ClayTextSecondary
+                    color = colors.inkSecondary
                 )
                 Text(
-                    text = if (privacyMode) "Recorded ₨ ••• of expected ₨ •••"
-                    else "Recorded ${PkrFormatter.format(totalRecordedPaisa)} of expected ${PkrFormatter.format(totalExpectedPaisa)}",
+                    text = if (privacyMode) "Recorded Rs. ••• of Rs. •••"
+                    else "Recorded ${PkrFormatter.format(totalRecordedPaisa)} / ${PkrFormatter.format(totalExpectedPaisa)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ClayTextPrimary,
+                    color = colors.ink,
                     fontWeight = FontWeight.Medium
                 )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Payout notice
             val payoutStatusText = if (payout?.status == PayoutStatus.RECEIVED) {
-                "Payout received ✓ (${PkrFormatter.format(payout?.receivedPaisa ?: 0L)})"
+                "Payout received (${PkrFormatter.format(payout?.receivedPaisa ?: 0L)})"
             } else {
-                "Your payout: installment ${kameti.myPayoutInstallment} · expected ${PkrFormatter.format(kameti.expectedPayoutPaisa ?: (kameti.contributionPaisa * kameti.memberCount))}"
+                "Your payout: turn ${kameti.myPayoutInstallment} · expected ${PkrFormatter.format(kameti.expectedPayoutPaisa ?: (kameti.contributionPaisa * kameti.memberCount))}"
             }
 
             Text(
                 text = payoutStatusText,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (payout?.status == PayoutStatus.RECEIVED) SemanticIncome else ClayTextSecondary
+                color = if (payout?.status == PayoutStatus.RECEIVED) colors.income else colors.inkSecondary
             )
 
             if (payout?.status != PayoutStatus.RECEIVED) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = { showClaimPayoutDialog = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, ClayBorderHairline)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(Radius.m),
+                    border = BorderStroke(1.dp, colors.outline)
                 ) {
-                    Icon(Icons.Default.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Payments, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Claim Payout (وصول کریں)")
+                    Text("Claim Payout", color = colors.ink)
                 }
             }
 
-            // Expanded list of installments
             if (isExpanded) {
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = "Contribution Schedule",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = ClayTextPrimary
+                    color = colors.ink
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -387,7 +345,6 @@ fun KametiCard(
         }
     }
 
-    // Pay Contribution Dialog
     if (payingContribution != null) {
         val target = payingContribution!!
         RecordContributionDialog(
@@ -407,7 +364,6 @@ fun KametiCard(
         )
     }
 
-    // Claim Payout Dialog
     if (showClaimPayoutDialog && payout != null) {
         ClaimPayoutDialog(
             kameti = kameti,
@@ -434,6 +390,7 @@ fun ContributionRow(
     privacyMode: Boolean,
     onPayClick: () -> Unit
 ) {
+    val colors = HisaabTheme.colors
     val dateText = remember(contribution.dueDateEpochDay) {
         LocalDate.ofEpochDay(contribution.dueDateEpochDay).format(DateTimeFormatter.ofPattern("MMM dd, yyyy"))
     }
@@ -441,14 +398,14 @@ fun ContributionRow(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, ClayBorderHairline)
+        shape = RoundedCornerShape(Radius.m),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -456,7 +413,7 @@ fun ContributionRow(
                 Icon(
                     imageVector = if (isPaid) Icons.Default.CheckCircle else Icons.Default.CalendarToday,
                     contentDescription = null,
-                    tint = if (isPaid) SemanticIncome else ClayTextSecondary,
+                    tint = if (isPaid) colors.income else colors.inkSecondary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -465,42 +422,45 @@ fun ContributionRow(
                         text = "Installment ${contribution.installmentIndex}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        color = ClayTextPrimary
+                        color = colors.ink
                     )
                     Text(
                         text = dateText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                 }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (privacyMode) "₨ •••••" else PkrFormatter.format(contribution.expectedPaisa),
+                    text = if (privacyMode) "Rs. •••••" else PkrFormatter.format(contribution.expectedPaisa),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = ClayTextPrimary
+                    color = colors.ink
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 if (!isPaid) {
                     Button(
                         onClick = onPayClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        ),
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        modifier = Modifier.height(32.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = Sizes.minTouch)
                     ) {
                         Text("Pay", fontSize = 12.sp)
                     }
                 } else {
                     Surface(
-                        color = SemanticIncome.copy(alpha = 0.15f),
+                        color = colors.income.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             text = "PAID",
-                            color = SemanticIncome,
+                            color = colors.income,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -528,13 +488,14 @@ fun AddKametiSheet(
         note: String
     ) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
 
     var name by remember { mutableStateOf("") }
     var memberCountText by remember { mutableStateOf("10") }
     var contributionText by remember { mutableStateOf("") }
-    var cadence by remember { mutableStateOf(KametiCadence.MONTHLY) }
+    val cadence by remember { mutableStateOf(KametiCadence.MONTHLY) }
     var startDateEpochDay by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
     var myPayoutInstallmentText by remember { mutableStateOf("1") }
     var note by remember { mutableStateOf("") }
@@ -542,98 +503,127 @@ fun AddKametiSheet(
     val members = memberCountText.toIntOrNull() ?: 0
     val contributionPaisa = Money.parsePaisa(contributionText) ?: 0L
     val myInstallment = myPayoutInstallmentText.toIntOrNull() ?: 1
-    val isValid = name.isNotBlank() && members >= 2 && contributionPaisa > 0L && myInstallment in 1..members
+
+    val nameError = if (name.isBlank()) "Enter a committee pool name." else null
+    val membersError = if (members < 2) "Needs at least 2 members." else null
+    val amountError = if (contributionText.isNotBlank() && contributionPaisa <= 0L) "Enter a valid installment amount." else null
+    val turnError = if (members >= 2 && myInstallment !in 1..members) "Turn must be 1..$members." else null
+    val isValid = nameError == null && membersError == null && contributionPaisa > 0L && turnError == null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = colors.surfaceRaised
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "New Committee (نئی کمیٹی)",
+                text = "New Committee",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = ClayTextPrimary
+                color = colors.ink
             )
 
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Committee Name *") },
-                placeholder = { Text("e.g. Mohalla Committee, Office BC") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column {
                 OutlinedTextField(
-                    value = memberCountText,
-                    onValueChange = { memberCountText = it },
-                    label = { Text("Members (Count) *") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Committee Name *") },
+                    placeholder = { Text("e.g. Mohalla Committee, Office BC") },
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
+                    isError = nameError != null,
+                    colors = hisaabOutlinedTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(Radius.m)
                 )
-
-                OutlinedTextField(
-                    value = contributionText,
-                    onValueChange = { contributionText = it },
-                    label = { Text("Per Installment (PKR) *") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                InlineErrorText(nameError)
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = myPayoutInstallmentText,
-                    onValueChange = { myPayoutInstallmentText = it },
-                    label = { Text("My Payout Turn (No.) *") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = memberCountText,
+                        onValueChange = { memberCountText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Members *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        isError = membersError != null,
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(Radius.m)
+                    )
+                    InlineErrorText(membersError)
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = contributionText,
+                        onValueChange = { contributionText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Installment (PKR) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        isError = amountError != null,
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(Radius.m)
+                    )
+                    InlineErrorText(amountError)
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = myPayoutInstallmentText,
+                        onValueChange = { myPayoutInstallmentText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("My Turn (No.) *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        isError = turnError != null,
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(Radius.m)
+                    )
+                    InlineErrorText(turnError)
+                }
 
                 Surface(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.m))
+                        .border(1.dp, colors.outline, RoundedCornerShape(Radius.m))
                         .clickable {
-                            val cur = LocalDate.ofEpochDay(startDateEpochDay)
-                            DatePickerDialog(
-                                context,
-                                { _, y, m, d ->
-                                    startDateEpochDay = LocalDate.of(y, m + 1, d).toEpochDay()
-                                },
-                                cur.year,
-                                cur.monthValue - 1,
-                                cur.dayOfMonth
-                            ).show()
+                            runCatching {
+                                val cur = LocalDate.ofEpochDay(startDateEpochDay)
+                                DatePickerDialog(
+                                    context,
+                                    { _, y, m, d ->
+                                        startDateEpochDay = LocalDate.of(y, m + 1, d).toEpochDay()
+                                    },
+                                    cur.year,
+                                    cur.monthValue - 1,
+                                    cur.dayOfMonth
+                                ).show()
+                            }
                         }
                         .padding(14.dp),
-                    color = MaterialTheme.colorScheme.surface
+                    color = colors.surface
                 ) {
                     Column {
-                        Text("Start Date", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
+                        Text("Start Date", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                         Text(
                             text = LocalDate.ofEpochDay(startDateEpochDay).format(DateTimeFormatter.ofPattern("MMM dd, yyyy")),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = ClayTextPrimary
+                            color = colors.ink
                         )
                     }
                 }
@@ -643,8 +633,9 @@ fun AddKametiSheet(
                 value = note,
                 onValueChange = { note = it },
                 label = { Text("Notes (Optional)") },
+                colors = hisaabOutlinedTextFieldColors(),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(Radius.m)
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -652,7 +643,7 @@ fun AddKametiSheet(
             Button(
                 onClick = {
                     onSave(
-                        name,
+                        name.trim(),
                         members,
                         contributionPaisa,
                         cadence,
@@ -660,15 +651,20 @@ fun AddKametiSheet(
                         members,
                         myInstallment,
                         contributionPaisa * members,
-                        note
+                        note.trim()
                     )
                 },
                 enabled = isValid,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Sizes.minTouch),
+                shape = RoundedCornerShape(Radius.m),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                )
             ) {
-                Text("Create Committee (کمیٹی محفوظ کریں)")
+                Text("Create Committee")
             }
         }
     }
@@ -681,20 +677,21 @@ fun RecordContributionDialog(
     onDismiss: () -> Unit,
     onConfirm: (accountId: Long, amountPaisa: Long, dateEpochDay: Long, note: String) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
     var note by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
-        shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(Radius.l),
+        containerColor = colors.surfaceRaised,
         title = {
             Text(
                 text = "Record Contribution",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = ClayTextPrimary
+                fontWeight = FontWeight.Bold,
+                color = colors.ink
             )
         },
         text = {
@@ -702,27 +699,30 @@ fun RecordContributionDialog(
                 Text(
                     text = "Pay installment ${contribution.installmentIndex} for ${PkrFormatter.format(contribution.expectedPaisa)} from your cash or bank account.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ClayTextPrimary
+                    color = colors.ink
                 )
-                if (accounts.isNotEmpty()) {
-                    Text("Select Account:", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
+                if (accounts.isEmpty()) {
+                    InlineErrorText("Create an account in Settings first to record payments.")
+                } else {
+                    Text("Select Account:", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                     accounts.forEach { acc ->
                         val isSelected = acc.id == selectedAccountId
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) ClayAccentLime.copy(alpha = 0.2f) else ClaySurface)
-                                .border(1.dp, if (isSelected) ClayAccentLime else ClayBorderHairline, RoundedCornerShape(10.dp))
+                                .background(if (isSelected) colors.primaryContainer else colors.surface)
+                                .border(1.dp, if (isSelected) colors.primary else colors.outline, RoundedCornerShape(10.dp))
                                 .clickable { selectedAccountId = acc.id }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 12.dp)
                         ) {
                             Text(
                                 text = acc.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
-                                color = ClayTextPrimary
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) colors.onPrimaryContainer else colors.ink
                             )
                         }
                     }
@@ -732,7 +732,8 @@ fun RecordContributionDialog(
                     onValueChange = { note = it },
                     label = { Text("Payment Note (Optional)") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Radius.m),
+                    colors = hisaabOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -742,9 +743,10 @@ fun RecordContributionDialog(
                 onClick = {
                     onConfirm(selectedAccountId, contribution.expectedPaisa, LocalDate.now().toEpochDay(), note)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep, contentColor = androidx.compose.ui.graphics.Color.White),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                enabled = selectedAccountId > 0L,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                shape = RoundedCornerShape(Radius.m),
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
                 Text("Confirm Payment")
             }
@@ -752,9 +754,9 @@ fun RecordContributionDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Cancel", color = ClayTextSecondary)
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
     )
@@ -767,58 +769,69 @@ fun ClaimPayoutDialog(
     onDismiss: () -> Unit,
     onConfirm: (accountId: Long, receivedPaisa: Long, dateEpochDay: Long, note: String) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     val defaultAmount = kameti.expectedPayoutPaisa ?: (kameti.contributionPaisa * kameti.memberCount)
     var amountText by remember { mutableStateOf((defaultAmount / 100.0).toString()) }
     var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
-    var note by remember { mutableStateOf("") }
+    val note by remember { mutableStateOf("") }
+    val parsedAmount = Money.parsePaisa(amountText)
+    val amountError = if (parsedAmount == null || parsedAmount <= 0L) "Enter a valid payout amount." else null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
-        shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(Radius.l),
+        containerColor = colors.surfaceRaised,
         title = {
             Text(
                 text = "Claim Committee Payout",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = ClayTextPrimary
+                fontWeight = FontWeight.Bold,
+                color = colors.ink
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Record committee payout into your account. Note: Committee payout is non-income capital repayment.",
+                    text = "Record committee payout into your account. Note: Committee payout is non-income capital return.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ClayTextPrimary
+                    color = colors.ink
                 )
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Received Amount (PKR)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (accounts.isNotEmpty()) {
-                    Text("Deposit Into Account:", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
+                Column {
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Received Amount (PKR)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = amountError != null,
+                        shape = RoundedCornerShape(Radius.m),
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    InlineErrorText(amountError)
+                }
+                if (accounts.isEmpty()) {
+                    InlineErrorText("Create an account in Settings first to receive payouts.")
+                } else {
+                    Text("Deposit Into Account:", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                     accounts.forEach { acc ->
                         val isSelected = acc.id == selectedAccountId
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) ClayAccentLime.copy(alpha = 0.2f) else ClaySurface)
-                                .border(1.dp, if (isSelected) ClayAccentLime else ClayBorderHairline, RoundedCornerShape(10.dp))
+                                .background(if (isSelected) colors.primaryContainer else colors.surface)
+                                .border(1.dp, if (isSelected) colors.primary else colors.outline, RoundedCornerShape(10.dp))
                                 .clickable { selectedAccountId = acc.id }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 12.dp)
                         ) {
                             Text(
                                 text = acc.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
-                                color = ClayTextPrimary
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isSelected) colors.onPrimaryContainer else colors.ink
                             )
                         }
                     }
@@ -828,12 +841,15 @@ fun ClaimPayoutDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsed = Money.parsePaisa(amountText) ?: defaultAmount
-                    onConfirm(selectedAccountId, parsed, LocalDate.now().toEpochDay(), note)
+                    val parsed = parsedAmount ?: 0L
+                    if (parsed > 0L) {
+                        onConfirm(selectedAccountId, parsed, LocalDate.now().toEpochDay(), note)
+                    }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep, contentColor = androidx.compose.ui.graphics.Color.White),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                enabled = selectedAccountId > 0L && parsedAmount != null && parsedAmount > 0L,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                shape = RoundedCornerShape(Radius.m),
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
                 Text("Claim Payout")
             }
@@ -841,9 +857,9 @@ fun ClaimPayoutDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Cancel", color = ClayTextSecondary)
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
     )

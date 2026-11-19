@@ -6,20 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
-import com.example.data.model.AccountEntity
-import com.example.data.model.CategoryEntity
-import com.example.data.model.CategoryType
-import com.example.data.model.DebtDirection
-import com.example.data.model.DebtEntity
-import com.example.data.model.DebtEventEntity
-import com.example.data.model.DebtStatus
-import com.example.data.model.NeedEntity
-import com.example.data.model.OccurrenceStatus
-import com.example.data.model.ReceiptAttachmentEntity
-import com.example.data.model.RecurringOccurrenceEntity
-import com.example.data.model.RecurringRuleEntity
-import com.example.data.model.ReservedAmountEntity
-import com.example.data.model.TransactionEntity
+import com.example.data.model.*
 import kotlinx.coroutines.flow.Flow
 
 data class AccountBalanceRecord(
@@ -68,10 +55,10 @@ interface HisaabDao {
 
     @Query("""
         SELECT COALESCE(openingBalancePaisa, 0) +
-          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN') AND toAccountId = :id), 0) -
-          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND fromAccountId = :id), 0) +
-          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type = 'TRANSFER' AND toAccountId = :id), 0) -
-          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type = 'TRANSFER' AND fromAccountId = :id), 0)
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN') AND toAccountId = :id AND voidedAtEpochMs IS NULL), 0) -
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND fromAccountId = :id AND voidedAtEpochMs IS NULL), 0) +
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type = 'TRANSFER' AND toAccountId = :id AND voidedAtEpochMs IS NULL), 0) -
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type = 'TRANSFER' AND fromAccountId = :id AND voidedAtEpochMs IS NULL), 0)
         FROM accounts WHERE id = :id
     """)
     fun getAccountBalanceFlow(id: Long): Flow<Long?>
@@ -80,10 +67,10 @@ interface HisaabDao {
         SELECT 
           a.id AS accountId,
           COALESCE(a.openingBalancePaisa, 0) +
-          COALESCE((SELECT SUM(t1.amountPaisa) FROM transactions t1 WHERE t1.type IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN') AND t1.toAccountId = a.id), 0) -
-          COALESCE((SELECT SUM(t2.amountPaisa) FROM transactions t2 WHERE t2.type IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND t2.fromAccountId = a.id), 0) +
-          COALESCE((SELECT SUM(t3.amountPaisa) FROM transactions t3 WHERE t3.type = 'TRANSFER' AND t3.toAccountId = a.id), 0) -
-          COALESCE((SELECT SUM(t4.amountPaisa) FROM transactions t4 WHERE t4.type = 'TRANSFER' AND t4.fromAccountId = a.id), 0) AS balancePaisa
+          COALESCE((SELECT SUM(t1.amountPaisa) FROM transactions t1 WHERE t1.type IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN') AND t1.toAccountId = a.id AND t1.voidedAtEpochMs IS NULL), 0) -
+          COALESCE((SELECT SUM(t2.amountPaisa) FROM transactions t2 WHERE t2.type IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND t2.fromAccountId = a.id AND t2.voidedAtEpochMs IS NULL), 0) +
+          COALESCE((SELECT SUM(t3.amountPaisa) FROM transactions t3 WHERE t3.type = 'TRANSFER' AND t3.toAccountId = a.id AND t3.voidedAtEpochMs IS NULL), 0) -
+          COALESCE((SELECT SUM(t4.amountPaisa) FROM transactions t4 WHERE t4.type = 'TRANSFER' AND t4.fromAccountId = a.id AND t4.voidedAtEpochMs IS NULL), 0) AS balancePaisa
         FROM accounts a
     """)
     fun getAllAccountBalancesFlow(): Flow<List<AccountBalanceRecord>>
@@ -91,8 +78,8 @@ interface HisaabDao {
     @Query("""
         SELECT 
           COALESCE((SELECT SUM(openingBalancePaisa) FROM accounts WHERE isArchived = 0), 0) +
-          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN') AND toAccountId IN (SELECT id FROM accounts WHERE isArchived = 0)), 0) -
-          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND fromAccountId IN (SELECT id FROM accounts WHERE isArchived = 0)), 0)
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN') AND toAccountId IN (SELECT id FROM accounts WHERE isArchived = 0) AND voidedAtEpochMs IS NULL), 0) -
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND fromAccountId IN (SELECT id FROM accounts WHERE isArchived = 0) AND voidedAtEpochMs IS NULL), 0)
     """)
     fun getTotalBalanceFlow(): Flow<Long?>
 
@@ -121,6 +108,9 @@ interface HisaabDao {
 
     @Query("SELECT * FROM categories ORDER BY type ASC, id ASC")
     fun getAllCategoriesFlow(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories ORDER BY id ASC")
+    suspend fun getAllCategoriesList(): List<CategoryEntity>
 
     @Query("SELECT * FROM categories WHERE id = :id")
     suspend fun getCategoryById(id: Long): CategoryEntity?
@@ -214,6 +204,12 @@ interface HisaabDao {
     @Query("DELETE FROM needs WHERE isDone = 1")
     suspend fun clearAllDoneNeeds()
 
+    @Query("SELECT COUNT(*) FROM needs WHERE isDone = 0")
+    suspend fun countOpenNeeds(): Int
+
+    @Query("SELECT * FROM needs WHERE isDone = 0 ORDER BY id DESC LIMIT :limit")
+    suspend fun topOpenNeeds(limit: Int): List<NeedEntity>
+
     // --- Receipt Attachments ---
     @Query("SELECT * FROM receipt_attachments WHERE transactionId = :transactionId LIMIT 1")
     fun getReceiptForTransactionFlow(transactionId: Long): Flow<ReceiptAttachmentEntity?>
@@ -223,6 +219,12 @@ interface HisaabDao {
 
     @Delete
     suspend fun deleteReceipt(attachment: ReceiptAttachmentEntity)
+
+    @Query("SELECT * FROM receipt_attachments")
+    suspend fun getAllReceiptsOnce(): List<ReceiptAttachmentEntity>
+
+    @Update
+    suspend fun updateReceiptAttachment(attachment: ReceiptAttachmentEntity)
 
     // --- Recurring Rules & Occurrences ---
     @Query("SELECT * FROM recurring_rules ORDER BY id DESC")
@@ -307,6 +309,40 @@ interface HisaabDao {
 
     @Query("DELETE FROM debt_events WHERE debtId = :debtId")
     suspend fun deleteDebtEventsForDebt(debtId: Long)
+
+    // --- Bulk Clear & Backup Helpers ---
+    @Query("DELETE FROM transactions")
+    suspend fun clearAllTransactions()
+
+    @Query("DELETE FROM receipt_attachments")
+    suspend fun clearAllReceipts()
+
+    @Query("DELETE FROM debt_events")
+    suspend fun clearAllDebtEvents()
+
+    @Query("DELETE FROM debts")
+    suspend fun clearAllDebts()
+
+    @Query("DELETE FROM accounts")
+    suspend fun clearAllAccounts()
+
+    @Query("DELETE FROM categories")
+    suspend fun clearAllCategories()
+
+    @Query("DELETE FROM needs")
+    suspend fun clearAllNeeds()
+
+    @Query("DELETE FROM reserved_amounts")
+    suspend fun clearAllReservedAmounts()
+
+    @Query("DELETE FROM recurring_rules")
+    suspend fun clearAllRecurringRules()
+
+    @Query("DELETE FROM user_reminder")
+    suspend fun clearAllReminders()
+
+    @Query("SELECT * FROM user_reminder")
+    suspend fun getAllRemindersOnce(): List<UserReminderEntity>
 
     @Query("SELECT COUNT(*) FROM debts")
     suspend fun getDebtsCount(): Int
@@ -404,7 +440,10 @@ interface HisaabDao {
     suspend fun insertAuditLog(log: com.example.data.model.AuditLogEntity): Long
 
     @Query("SELECT * FROM audit_log ORDER BY createdAtEpochMs DESC LIMIT :limit")
-    fun getRecentAuditLogsFlow(limit: Int = 100): Flow<List<com.example.data.model.AuditLogEntity>>
+    fun getRecentAuditLogsFlow(limit: Int = 100): Flow<List<AuditLogEntity>>
+
+    @Query("SELECT * FROM audit_log ORDER BY createdAtEpochMs DESC")
+    suspend fun getAllAuditLogsOnce(): List<AuditLogEntity>
 
     // --- User Reminders ---
     @Insert(onConflict = OnConflictStrategy.REPLACE)

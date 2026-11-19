@@ -1,3 +1,194 @@
 <resources>
     <string name="app_name">Hisaab Do Bhai</string>
+
+    <!-- Navigation Labels -->
+    <string name="nav_home">Home</string>
+    <string name="nav_karz">Debts</string>
+    <string name="nav_add">Add</string>
+    <string name="nav_plans">Plans</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home Screen Strings -->
+    <string name="home_greeting">Welcome back</string>
+    <string name="home_subtitle">Quiet Ledger · 100% Offline</string>
+    <string name="home_current_balance">Current balance</string>
+    <string name="home_available_after_reserved">Available after reserved %1$s</string>
+    <string name="home_income_month">Income this month</string>
+    <string name="home_spent_month">Spent this month</string>
+    <string name="home_action_expense">Expense</string>
+    <string name="home_action_income">Income</string>
+    <string name="home_action_transfer">Transfer</string>
+    <string name="home_action_karz">Debts</string>
+    <string name="home_upcoming_title">Upcoming in 7 Days</string>
+    <string name="home_nothing_due">Nothing due this week</string>
+    <string name="home_see_calendar">See calendar</string>
+    <string name="home_all_accounts">All accounts</string>
+    <string name="home_month_summary_title">This Month</string>
+    <string name="home_net_cash_flow">Net cash flow</string>
+    <string name="home_needs_title">What I Need</string>
+    <string name="home_view_all">View all</string>
+    <string name="home_recent_title">Recent Transactions</string>
+    <string name="home_budgets_title">Monthly Budgets</string>
+    <string name="home_record">Record</string>
+    <string name="home_privacy_toggle">Toggle amount visibility</string>
+
+    <!-- Prayer Names -->
+    <string name="prayer_fajr_en">Fajr</string>
+    <string name="prayer_sunrise_en">Sunrise</string>
+    <string name="prayer_dhuhr_en">Dhuhr</string>
+    <string name="prayer_asr_en">Asr</string>
+    <string name="prayer_maghrib_en">Maghrib</string>
+    <string name="prayer_isha_en">Isha</string>
+    <string name="prayer_jumuah_en">Jumu\'ah</string>
+
+    <string name="prayer_screen_title">Prayer Times</string>
+    <string name="prayer_starts">Starts</string>
+    <string name="prayer_jamaat">Jamaat</string>
+    <string name="prayer_add_mosque_time">Add mosque time</string>
+    <string name="prayer_now">Now</string>
+    <string name="prayer_next">Next</string>
+    <string name="prayer_passed">Passed</string>
+    <string name="prayer_no_prayer_now">No prayer now (after sunrise)</string>
+    <string name="prayer_setup_cta">See prayer times — choose your city</string>
+    <string name="prayer_disclaimer">Calculated estimate for %1$s using %2$s. Your mosque\'s timetable may differ — adjust minutes in Prayer settings or set your mosque\'s jamaat time.</string>
+    <string name="prayer_event_starts">%1$s starts</string>
+    <string name="prayer_event_jamaat">%1$s jamaat</string>
+    <string name="countdown_h_m">in %1$d h %2$d min</string>
+    <string name="countdown_m">in %1$d min</string>
+    <string name="countdown_now">now</string>
+
+    <!-- Mosque Section -->
+    <string name="mosque_section_title">Mosques</string>
+    <string name="mosque_add">Add mosque</string>
+    <string name="mosque_edit">Edit mosque</string>
+    <string name="mosque_name">Mosque name</string>
+    <string name="mosque_area">Area / locality</string>
+    <string name="mosque_is_primary">Primary mosque</string>
+    <string name="mosque_primary_chip">Primary</string>
+    <string name="mosque_no_mosques_title">No mosque added yet</string>
+    <string name="mosque_no_mosques_body">Add your mosque to see its jamaat time next to every prayer.</string>
+    <string name="mosque_saved_snackbar">Mosque timings saved</string>
+    <string name="mosque_archive">Archive mosque</string>
+    <string name="mosque_delete">Delete permanently</string>
+    <string name="mosque_delete_confirm">Delete this mosque and all its jamaat history?</string>
+    <string name="mosque_timings_apply_from">These timings apply from</string>
+    <string name="mosque_timing_fixed">Fixed time</string>
+    <string name="mosque_timing_after_start">After start</string>
+    <string name="mosque_minutes_after">%1$d min after start</string>
+    <string name="mosque_earlier_warning">Earlier than calculated start (%1$s) — check your mosque\'s time</string>
+
+    <!-- Qibla -->
+    <string name="qibla_title">Qibla direction</string>
+    <string name="qibla_caption">Direction measured clockwise from true north. This app does not use the compass sensor — align using your phone\'s compass.</string>
+    <string name="qibla_distance">≈ %1$s km to the Kaaba</string>
+
+    <!-- Week Timetable -->
+    <string name="week_timetable_title">7-Day Timetable</string>
+    <string name="today_chip">Today</string>
+
+    <!-- Prayer Settings -->
+    <string name="prayer_settings_title">Prayer &amp; Mosques Settings</string>
+    <string name="prayer_location_title">Location</string>
+    <string name="prayer_calc_title">Calculation</string>
+    <string name="prayer_adjustments_title">Fine-tune minutes</string>
+    <string name="prayer_display_title">Display</string>
+    <string name="prayer_reminders_title">Reminders</string>
+    <string name="prayer_reminders_master">Prayer reminders</string>
+    <string name="prayer_remind_at_start">Remind at start</string>
+    <string name="prayer_remind_start_lead">Minutes before start</string>
+    <string name="prayer_remind_jamaat">Remind before jamaat</string>
+    <string name="prayer_remind_jamaat_lead">Minutes before jamaat</string>
+    <string name="prayer_remind_exact">Exact reminders</string>
+    <string name="prayer_remind_exact_desc">Without exact reminders, Android may delay a notification by a few minutes when battery saver is on.</string>
+    <string name="prayer_not_arriving_title">Reminders not arriving?</string>
+    <string name="prayer_not_arriving_body">Some phones stop apps in the background to save battery. If prayer reminders are late or missing, open Battery settings and allow Hisaab to run without restrictions, and allow auto-start if your phone has that option.</string>
+    <string name="btn_notification_settings">Notification settings</string>
+    <string name="btn_battery_settings">Battery settings</string>
+    <string name="btn_exact_alarms">Exact alarms</string>
+    <string name="btn_app_info">App info</string>
+
+    <!-- City Picker -->
+    <string name="city_picker_title">Select City</string>
+    <string name="city_search_hint">Search city or region…</string>
+    <string name="manual_coords_btn">Enter coordinates manually</string>
+    <string name="latitude_label">Latitude (-90 to 90)</string>
+    <string name="longitude_label">Longitude (-180 to 180)</string>
+    <string name="save_coords_btn">Set coordinates</string>
+    <string name="city_distance_note">Times for areas far from the city centre can differ by a few minutes</string>
+
+    <string name="action_back">Back</string>
+    <string name="prayer_setup_cta_short">Set up prayer times</string>
+
+    <!-- Widget Strings -->
+    <string name="widget_next_prayer_name">Next Prayer</string>
+    <string name="widget_next_prayer_desc">Shows the upcoming prayer or jamaat time and mosque name</string>
+    <string name="widget_today_prayers_name">Today\'s Prayers</string>
+    <string name="widget_today_prayers_desc">Shows all daily prayer times with mosque jamaat</string>
+    <string name="widget_then">Then</string>
+    <string name="widget_jamaat_line">Jamaat %1$s · %2$s</string>
+    <string name="widget_needs_name">What I Need</string>
+    <string name="widget_needs_desc">Quick view of unbought items you need</string>
+    <string name="widget_needs_title">What I Need</string>
+    <string name="widget_needs_empty">Nothing to buy</string>
+    <string name="widget_need_hidden">Item (hidden)</string>
+    <string name="widget_more">+%1$d more</string>
+    <string name="widget_dues_name">Dues This Week</string>
+    <string name="widget_dues_desc">Shows upcoming and overdue payments this week</string>
+    <string name="widget_dues_title">Due this week</string>
+    <string name="widget_dues_empty">Nothing due this week</string>
+    <string name="widget_dues_overdue">%1$d overdue</string>
+    <string name="widget_quick_add_name">Quick Add</string>
+    <string name="widget_quick_add_desc">Quick shortcuts to add expense, income, transfer, or debt</string>
+    <string name="action_expense">Expense</string>
+    <string name="action_income">Income</string>
+    <string name="action_transfer">Transfer</string>
+    <string name="action_karz">Debt</string>
+
+    <!-- Due Kind generic titles for privacy -->
+    <string name="due_kind_karz_you_owe">Debt · you owe</string>
+    <string name="due_kind_karz_owes_you">Debt · owes you</string>
+    <string name="due_kind_bill">Bill due</string>
+    <string name="due_kind_kameti">Committee due</string>
+    <string name="due_kind_reminder">Reminder</string>
+
+    <!-- Widget Settings & Privacy -->
+    <string name="widget_settings_title">Widgets</string>
+    <string name="widget_privacy_section">Privacy on Home Screen</string>
+    <string name="widget_privacy_amounts">Show amounts on widgets</string>
+    <string name="widget_privacy_amounts_sub">When off, prices and amounts appear as ₨ ••••.</string>
+    <string name="widget_privacy_dues">Show names of dues on widgets</string>
+    <string name="widget_privacy_dues_sub">When off, dues show words like \'Bill due\' instead of the person or bill name.</string>
+    <string name="widget_privacy_needs">Show shopping-list names on widgets</string>
+    <string name="widget_privacy_needs_sub">When off, shopping list items appear as \'Item (hidden)\'.</string>
+    <string name="widget_privacy_disclaimer">Anyone who can see your home screen can see widget contents. Prayer widgets always show full details.</string>
+    <string name="widget_battery_note">Under battery saver, widgets may update a few minutes later.</string>
+    <string name="widget_pin_section">Add to Home Screen</string>
+    <string name="widget_pin_button">Add</string>
+    <string name="widget_pin_instructions">Long-press your home screen → Widgets → Hisaab to add widgets manually.</string>
+
+    <!-- Finance Reminders -->
+    <string name="finance_reminders_channel_name">Finance Reminders</string>
+    <string name="finance_reminders_channel_desc">Daily reminders for bills, debts, and payments due today</string>
+    <string name="finance_reminder_title_generic">You have %1$d items due today</string>
+    <string name="finance_reminder_body_generic">Tap to review your dues in Hisaab</string>
+    <string name="finance_reminder_setting_title">Daily dues reminder</string>
+    <string name="finance_reminder_setting_sub">Notify every morning about bills, debts, and committees due today</string>
+    <string name="finance_reminder_time_label">Reminder time</string>
+    <string name="finance_reminder_show_details">Show details in reminders</string>
+    <string name="finance_reminder_show_details_sub">Include person and bill names on the lock screen</string>
+
+    <string-array name="hijri_months">
+        <item>Muharram</item>
+        <item>Safar</item>
+        <item>Rabi\' al-Awwal</item>
+        <item>Rabi\' al-Thani</item>
+        <item>Jumada al-Awwal</item>
+        <item>Jumada al-Thani</item>
+        <item>Rajab</item>
+        <item>Sha\'ban</item>
+        <item>Ramadan</item>
+        <item>Shawwal</item>
+        <item>Dhu al-Qi\'dah</item>
+        <item>Dhu al-Hijjah</item>
+    </string-array>
 </resources>

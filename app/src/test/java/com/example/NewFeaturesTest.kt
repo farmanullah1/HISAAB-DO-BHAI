@@ -71,10 +71,10 @@ class NewFeaturesTest {
             KarzSlipGenerator.ReminderTone.POLITE_BILINGUAL
         )
 
-        assertTrue("Text should contain Urdu greeting", text.contains("السلام علیکم"))
+        assertTrue("Text should contain polite greeting", text.contains("Hello Usman Tariq"))
         assertTrue("Text should contain person name", text.contains("Usman Tariq"))
         assertTrue("Text should contain remaining balance", text.contains("10,000"))
-        assertTrue("Text should contain English polite note", text.contains("Assalam-o-Alaikum"))
+        assertTrue("Text should contain gentle reminder", text.contains("gentle reminder"))
     }
 
     @Test

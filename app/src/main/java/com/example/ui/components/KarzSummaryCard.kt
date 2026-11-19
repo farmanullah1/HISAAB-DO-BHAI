@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,18 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.KarzSummary
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun KarzSummaryCard(
@@ -50,13 +46,16 @@ fun KarzSummaryCard(
     onViewAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(20.dp))
+            .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
             .testTag("karz_summary_card"),
-        color = MaterialTheme.colorScheme.surface,
+        color = colors.surfaceRaised,
+        contentColor = colors.ink,
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(
@@ -70,59 +69,64 @@ fun KarzSummaryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(ClayAccentLime),
+                            .background(colors.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Handshake,
                             contentDescription = "Karz Ledger",
-                            tint = ClayInkDeep,
+                            tint = colors.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Karz Ledger (قرض)",
+                            text = "Debt & Loan Ledger",
                             style = MaterialTheme.typography.titleMedium,
-                            color = ClayTextPrimary
+                            color = colors.ink
                         )
                         Text(
-                            text = "Debts & Loans · Receivables vs Payables",
+                            text = "Receivables vs Payables",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
                     }
                 }
 
                 Row(
                     modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(onClick = onViewAll)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "View All",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ClayInkDeep
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "View all debts",
-                        tint = ClayInkDeep,
-                        modifier = Modifier.size(14.dp)
+                        tint = colors.primary,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Two main figures: Money Owed to Me vs Money I Owe
             Row(
@@ -134,8 +138,8 @@ fun KarzSummaryCard(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp)),
-                    color = ClaySurface,
+                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp)),
+                    color = colors.surface,
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -143,26 +147,27 @@ fun KarzSummaryCard(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.CallMade,
                                 contentDescription = null,
-                                tint = SemanticIncome,
+                                tint = colors.income,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Owed to Me",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ClayTextSecondary
+                                color = colors.inkSecondary
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = if (privacyMode) "••••••" else Money.formatPkr(summary.totalGavePaisa),
                             style = MaterialTheme.typography.titleMedium,
-                            color = SemanticIncome
+                            fontWeight = FontWeight.Bold,
+                            color = colors.income
                         )
                         Text(
                             text = "I gave (Receivable)",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
                     }
                 }
@@ -172,8 +177,8 @@ fun KarzSummaryCard(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp)),
-                    color = ClaySurface,
+                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp)),
+                    color = colors.surface,
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -181,26 +186,27 @@ fun KarzSummaryCard(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.CallReceived,
                                 contentDescription = null,
-                                tint = SemanticExpense,
+                                tint = colors.expense,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "I Owe Others",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ClayTextSecondary
+                                color = colors.inkSecondary
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = if (privacyMode) "••••••" else Money.formatPkr(summary.totalTookPaisa),
                             style = MaterialTheme.typography.titleMedium,
-                            color = SemanticExpense
+                            fontWeight = FontWeight.Bold,
+                            color = colors.expense
                         )
                         Text(
                             text = "I took (Payable)",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
                     }
                 }
@@ -213,8 +219,8 @@ fun KarzSummaryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(ClaySurface)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .background(colors.surface)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -222,12 +228,13 @@ fun KarzSummaryCard(
                     Text(
                         text = "Net Karz Position: ",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                     Text(
                         text = if (privacyMode) "••••••" else Money.formatPkr(summary.netKarzPaisa),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (summary.netKarzPaisa >= 0) SemanticIncome else SemanticExpense
+                        fontWeight = FontWeight.Bold,
+                        color = if (summary.netKarzPaisa >= 0) colors.income else colors.expense
                     )
                 }
 
@@ -236,24 +243,25 @@ fun KarzSummaryCard(
                         Icon(
                             imageVector = Icons.Default.WarningAmber,
                             contentDescription = null,
-                            tint = SemanticExpense,
+                            tint = colors.error,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "${summary.overdueCount} Overdue",
                             style = MaterialTheme.typography.labelSmall,
-                            color = SemanticExpense
+                            color = colors.error
                         )
                     }
                 } else if (summary.dueSoonCount > 0) {
                     Text(
                         text = "${summary.dueSoonCount} Due Soon",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayInkDeep
+                        color = colors.warning
                     )
                 }
             }
         }
     }
 }
+

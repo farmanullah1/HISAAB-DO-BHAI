@@ -26,6 +26,8 @@ object PkrFormatter {
         return "$sign${style.prefix}$body"
     }
 
+    fun formatPaisa(paisa: Long): String = format(paisa)
+
     /**
      * 1234567 -> 12,34,567
      * Groups last 3 digits, then chunks remaining preceding digits by 2.

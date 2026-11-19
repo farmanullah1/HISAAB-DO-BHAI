@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,20 +30,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.Money
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.theme.HisaabTheme
 
 data class BarGroup(
     val label: String,
@@ -58,6 +49,7 @@ fun ClayBarChart(
     barGroups: List<BarGroup>,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     var selectedGroup by remember { mutableStateOf<BarGroup?>(null) }
     val animationProgress = remember { Animatable(0f) }
 
@@ -75,7 +67,6 @@ fun ClayBarChart(
             .fillMaxWidth()
             .testTag("clay_bar_chart")
     ) {
-        // Legend & Tooltip Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -83,36 +74,39 @@ fun ClayBarChart(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(SemanticIncome))
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(colors.income))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Income", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
+                    Text("Income", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(SemanticExpense))
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(colors.expense))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Expense", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
+                    Text("Expense", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                 }
             }
 
             if (selectedGroup != null) {
                 Text(
-                    text = "${selectedGroup?.label}: In: ${Money.formatPkr(selectedGroup!!.incomePaisa)} | Ex: ${Money.formatPkr(selectedGroup!!.expensePaisa)}",
+                    text = "${selectedGroup?.label}: In ${Money.formatPkr(selectedGroup!!.incomePaisa)} · Ex ${Money.formatPkr(selectedGroup!!.expensePaisa)}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = ClayInkDeep
+                    color = colors.primary
                 )
             } else {
                 Text(
                     text = "Tap bar to inspect",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ClayTextSecondary
+                    color = colors.inkSecondary
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Bar Canvas
+        val gridPaintColor = colors.outline.copy(alpha = 0.7f)
+        val baselineColor = colors.outlineStrong
+        val incomeColor = colors.income
+        val expenseColor = colors.expense
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
@@ -133,8 +127,6 @@ fun ClayBarChart(
             val barWidth = (groupWidth * 0.28f).coerceIn(12f, 32.dp.toPx())
             val cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
 
-            // Horizontal Grid Lines
-            val gridPaintColor = Color(0xFFECEAE4)
             for (i in 1..3) {
                 val y = chartHeight * (i / 4f)
                 drawLine(
@@ -145,9 +137,8 @@ fun ClayBarChart(
                 )
             }
 
-            // Baseline
             drawLine(
-                color = Color(0xFFD4D0C7),
+                color = baselineColor,
                 start = Offset(0f, chartHeight),
                 end = Offset(size.width, chartHeight),
                 strokeWidth = 2f
@@ -162,20 +153,18 @@ fun ClayBarChart(
                 val incomeLeft = groupCenterX - barWidth - 4.dp.toPx()
                 val expenseLeft = groupCenterX + 4.dp.toPx()
 
-                // Income Bar
                 if (incomeHeight > 0) {
                     drawRoundRect(
-                        color = SemanticIncome,
+                        color = incomeColor,
                         topLeft = Offset(incomeLeft, chartHeight - incomeHeight),
                         size = Size(barWidth, incomeHeight),
                         cornerRadius = cornerRadius
                     )
                 }
 
-                // Expense Bar
                 if (expenseHeight > 0) {
                     drawRoundRect(
-                        color = SemanticExpense,
+                        color = expenseColor,
                         topLeft = Offset(expenseLeft, chartHeight - expenseHeight),
                         size = Size(barWidth, expenseHeight),
                         cornerRadius = cornerRadius
@@ -184,7 +173,6 @@ fun ClayBarChart(
             }
         }
 
-        // Labels Row underneath
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -196,7 +184,7 @@ fun ClayBarChart(
                 Text(
                     text = group.label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) ClayInkDeep else ClayTextSecondary,
+                    color = if (isSelected) colors.ink else colors.inkSecondary,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 11.sp
                 )
@@ -204,3 +192,4 @@ fun ClayBarChart(
         }
     }
 }
+

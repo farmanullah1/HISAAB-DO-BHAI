@@ -2,7 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -11,8 +11,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,9 +30,8 @@ import com.example.data.model.CategoryType
 import com.example.data.model.RecurringFrequency
 import com.example.data.model.TransactionType
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun AddRecurringRuleDialog(
@@ -52,25 +49,53 @@ fun AddRecurringRuleDialog(
         note: String
     ) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     var title by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var amountText by remember { mutableStateOf("") }
     var selectedAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
-    var selectedCategoryId by remember(categories, selectedType) {
-        val filtered = categories.filter { if (selectedType == TransactionType.EXPENSE) it.type == CategoryType.EXPENSE else it.type == CategoryType.INCOME }
-        mutableStateOf(filtered.firstOrNull()?.id ?: 0L)
+    val matchingCategories = remember(categories, selectedType) {
+        categories.filter {
+            if (selectedType == TransactionType.EXPENSE) it.type == CategoryType.EXPENSE
+            else it.type == CategoryType.INCOME
+        }
+    }
+    var selectedCategoryId by remember(matchingCategories) {
+        mutableStateOf(matchingCategories.firstOrNull()?.id ?: 0L)
     }
     var selectedFrequency by remember { mutableStateOf(RecurringFrequency.MONTHLY) }
     var note by remember { mutableStateOf("") }
-    var titleError by remember { mutableStateOf(false) }
+    var submitAttempted by remember { mutableStateOf(false) }
+
+    val amountPaisa = Money.parsePaisa(amountText) ?: 0L
+    val titleError = if (submitAttempted && title.isBlank()) "Rule title is required" else null
+    val amountError = if (submitAttempted && amountPaisa <= 0L) "Enter a valid amount greater than 0" else null
+    val accountError = if (submitAttempted && selectedAccountId <= 0L) "Select an account first" else null
+    val categoryError = if (submitAttempted && selectedCategoryId <= 0L) "Select a category first" else null
+
+    val typeOptions = remember {
+        listOf(
+            FilterPillOption(TransactionType.EXPENSE, "Expense"),
+            FilterPillOption(TransactionType.INCOME, "Income")
+        )
+    }
+    val frequencyOptions = remember {
+        RecurringFrequency.values().map { freq ->
+            FilterPillOption(freq, freq.name.lowercase().replaceFirstChar { it.uppercase() })
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
         shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = colors.surface,
         title = {
-            Text(text = "New Recurring Rule", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "New Recurring Rule",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink
+            )
         },
         text = {
             Column(
@@ -79,40 +104,22 @@ fun AddRecurringRuleDialog(
             ) {
                 OutlinedTextField(
                     value = title,
-                    onValueChange = {
-                        title = it
-                        titleError = it.isBlank()
-                    },
+                    onValueChange = { title = it },
                     label = { Text("Title * (e.g. Apartment Rent)") },
-                    isError = titleError,
+                    isError = titleError != null,
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().testTag("recurring_title_input")
                 )
+                InlineErrorText(titleError)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { type ->
-                        FilterChip(
-                            selected = selectedType == type,
-                            onClick = { selectedType = type },
-                            label = { Text(if (type == TransactionType.EXPENSE) "Expense" else "Income") },
-                            shape = RoundedCornerShape(10.dp),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedType == type,
-                                borderColor = ClayBorderHairline,
-                                selectedBorderColor = ClayAccentLime
-                            ),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ClayAccentLime,
-                                selectedLabelColor = ClayInkDeep
-                            )
-                        )
-                    }
-                }
+                HisaabFilterRow(
+                    options = typeOptions,
+                    selectedValue = selectedType,
+                    onSelect = { selectedType = it },
+                    contentPadding = PaddingValues(0.dp)
+                )
 
                 OutlinedTextField(
                     value = amountText,
@@ -122,47 +129,64 @@ fun AddRecurringRuleDialog(
                         }
                     },
                     label = { Text("Amount (PKR) *") },
+                    isError = amountError != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().testTag("recurring_amount_input")
                 )
+                InlineErrorText(amountError)
 
                 Text(
                     text = "Frequency",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = colors.inkSecondary
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    RecurringFrequency.values().forEach { freq ->
-                        FilterChip(
-                            selected = selectedFrequency == freq,
-                            onClick = { selectedFrequency = freq },
-                            label = { Text(freq.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                            shape = RoundedCornerShape(10.dp),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedFrequency == freq,
-                                borderColor = ClayBorderHairline,
-                                selectedBorderColor = ClayAccentLime
-                            ),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ClayAccentLime,
-                                selectedLabelColor = ClayInkDeep
-                            )
-                        )
-                    }
+                HisaabFilterRow(
+                    options = frequencyOptions,
+                    selectedValue = selectedFrequency,
+                    onSelect = { selectedFrequency = it },
+                    contentPadding = PaddingValues(0.dp)
+                )
+
+                if (accounts.isNotEmpty()) {
+                    Text(
+                        text = "Account",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary
+                    )
+                    HisaabFilterRow(
+                        options = accounts.map { FilterPillOption(it.id, it.name) },
+                        selectedValue = selectedAccountId,
+                        onSelect = { selectedAccountId = it },
+                        contentPadding = PaddingValues(0.dp)
+                    )
                 }
+                InlineErrorText(accountError)
+
+                if (matchingCategories.isNotEmpty()) {
+                    Text(
+                        text = "Category",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary
+                    )
+                    HisaabFilterRow(
+                        options = matchingCategories.map { FilterPillOption(it.id, it.name) },
+                        selectedValue = selectedCategoryId,
+                        onSelect = { selectedCategoryId = it },
+                        contentPadding = PaddingValues(0.dp)
+                    )
+                }
+                InlineErrorText(categoryError)
 
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text("Notes (optional)") },
                     maxLines = 2,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -171,12 +195,10 @@ fun AddRecurringRuleDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (title.isBlank()) {
-                        titleError = true
+                    submitAttempted = true
+                    if (title.isBlank() || amountPaisa <= 0L || selectedAccountId <= 0L || selectedCategoryId <= 0L) {
                         return@Button
                     }
-                    val amountPaisa = Money.parsePaisa(amountText)
-                    if (amountPaisa == null || amountPaisa <= 0L) return@Button
                     onSave(
                         title.trim(),
                         selectedType,
@@ -189,12 +211,12 @@ fun AddRecurringRuleDialog(
                     )
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ClayInkDeep,
-                    contentColor = androidx.compose.ui.graphics.Color.White
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = Sizes.minTouch)
                     .testTag("save_recurring_rule_button")
             ) {
                 Text("Save Rule")
@@ -204,10 +226,11 @@ fun AddRecurringRuleDialog(
             TextButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Cancel", color = MaterialTheme.colorScheme.secondary)
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
     )
 }
+

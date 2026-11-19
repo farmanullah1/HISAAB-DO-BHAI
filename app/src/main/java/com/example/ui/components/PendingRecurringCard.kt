@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,12 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.PendingRecurringItem
 import com.example.data.model.TransactionType
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClayPanelBlue
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun PendingRecurringCard(
@@ -48,6 +46,7 @@ fun PendingRecurringCard(
     onSkip: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     val occ = item.occurrence
     val rule = item.rule
 
@@ -55,8 +54,8 @@ fun PendingRecurringCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(ClayPanelBlue)
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(18.dp))
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.primary.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
             .padding(18.dp)
             .testTag("pending_recurring_${occ.id}")
     ) {
@@ -66,33 +65,36 @@ fun PendingRecurringCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(ClayAccentLime),
+                            .background(colors.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Alarm,
                             contentDescription = null,
-                            tint = ClayInkDeep,
+                            tint = colors.onPrimaryContainer,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "PAYMENT DUE · CONFIRMATION REQUIRED",
+                            text = "PAYMENT DUE · CONFIRMATION",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ClayTextSecondary,
+                            color = colors.inkSecondary,
                             letterSpacing = 0.6.sp
                         )
                         Text(
                             text = rule.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = ClayTextPrimary
+                            color = colors.ink
                         )
                     }
                 }
@@ -100,7 +102,7 @@ fun PendingRecurringCard(
                 Text(
                     text = Money.formatSigned(rule.amountPaisa, rule.type),
                     style = MaterialTheme.typography.titleLarge,
-                    color = ClayTextPrimary
+                    color = colors.ink
                 )
             }
 
@@ -118,7 +120,7 @@ fun PendingRecurringCard(
             Text(
                 text = contextText,
                 style = MaterialTheme.typography.bodySmall,
-                color = ClayTextSecondary
+                color = colors.inkSecondary
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -131,12 +133,13 @@ fun PendingRecurringCard(
                 Button(
                     onClick = { onConfirm(occ.id) },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ClayAccentLime,
-                        contentColor = ClayInkDeep
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = Sizes.minTouch)
                         .testTag("confirm_recurring_${occ.id}")
                 ) {
                     Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -147,10 +150,13 @@ fun PendingRecurringCard(
                 OutlinedButton(
                     onClick = { onSkip(occ.id) },
                     shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.outline),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = ClayTextSecondary
+                        contentColor = colors.inkSecondary
                     ),
-                    modifier = Modifier.testTag("skip_recurring_${occ.id}")
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("skip_recurring_${occ.id}")
                 ) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -160,3 +166,4 @@ fun PendingRecurringCard(
         }
     }
 }
+

@@ -1,12 +1,11 @@
 package com.example.ui.charts
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,17 +42,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.domain.Money
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 import kotlin.math.PI
 import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class ChartSlice(
@@ -69,6 +62,7 @@ fun ClayDonutChart(
     totalExpensePaisa: Long,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     var selectedSliceIndex by remember { mutableIntStateOf(-1) }
     val animationProgress = remember { Animatable(0f) }
 
@@ -96,6 +90,7 @@ fun ClayDonutChart(
                 .padding(12.dp),
             contentAlignment = Alignment.Center
         ) {
+            val trackColor = colors.surfaceSunken
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -110,8 +105,9 @@ fun ClayDonutChart(
                             val innerRadius = outerRadius - 36.dp.toPx()
 
                             if (dist in innerRadius..outerRadius) {
-                                var angle = (atan2(dy.toDouble(), dx.toDouble()) * (180.0 / PI)).toFloat()
+                                var angle = (atan2(dy.toDouble(), dx.toDouble()) * (180.0 / PI)).toFloat() + 90f
                                 if (angle < 0f) angle += 360f
+                                if (angle >= 360f) angle -= 360f
 
                                 var currentAngle = 0f
                                 slices.forEachIndexed { index, slice ->
@@ -133,9 +129,8 @@ fun ClayDonutChart(
                 val topLeft = Offset((size.width - radius * 2f) / 2f, (size.height - radius * 2f) / 2f)
                 val arcSize = Size(radius * 2f, radius * 2f)
 
-                // Background track
                 drawArc(
-                    color = Color(0xFFEBE8E1),
+                    color = trackColor,
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -163,7 +158,6 @@ fun ClayDonutChart(
                 }
             }
 
-            // Center Callout Display
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(16.dp)
@@ -174,14 +168,14 @@ fun ClayDonutChart(
                     Text(
                         text = sel.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary,
+                        color = colors.inkSecondary,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = Money.formatPkr(sel.valuePaisa),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = ClayInkDeep
+                        color = colors.ink
                     )
                     Text(
                         text = "$pct% of expenses",
@@ -193,18 +187,18 @@ fun ClayDonutChart(
                     Text(
                         text = "Total Spending",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                     Text(
                         text = Money.formatPkr(totalExpensePaisa),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = ClayInkDeep
+                        color = colors.ink
                     )
                     Text(
                         text = "${slices.size} Categories",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                 }
             }
@@ -212,11 +206,10 @@ fun ClayDonutChart(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Legend Chips
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -226,10 +219,18 @@ fun ClayDonutChart(
 
                 Row(
                     modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (isSelected) ClayInkDeep else ClaySurface)
-                        .border(1.dp, if (isSelected) ClayInkDeep else ClayBorderHairline, RoundedCornerShape(20.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .background(if (isSelected) colors.primaryContainer else colors.surface)
+                        .border(
+                            1.dp,
+                            if (isSelected) colors.primary else colors.outline,
+                            RoundedCornerShape(20.dp)
+                        )
+                        .clickable {
+                            selectedSliceIndex = if (isSelected) -1 else index
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -242,7 +243,7 @@ fun ClayDonutChart(
                     Text(
                         text = "${slice.label} ($pct%)",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isSelected) Color.White else ClayTextPrimary,
+                        color = if (isSelected) colors.onPrimaryContainer else colors.ink,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                     )
                 }
@@ -250,3 +251,4 @@ fun ClayDonutChart(
         }
     }
 }
+

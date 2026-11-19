@@ -27,6 +27,16 @@ import com.example.data.model.ReservedAmountEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.UserReminderEntity
 import com.example.data.model.ZakatCalculationEntity
+import com.example.data.model.MosqueEntity
+import com.example.data.model.MosqueJamaatEntity
+import com.example.data.model.AppSettingEntity
+import com.example.data.model.TxnTemplateEntity
+import com.example.data.model.SavingsGoalEntity
+import com.example.data.model.GoalEntryEntity
+import com.example.data.database.PrayerDao
+import com.example.data.database.SettingDao
+import com.example.data.database.TemplateDao
+import com.example.data.database.GoalDao
 
 val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -212,6 +222,49 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `mosque` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `area` TEXT NOT NULL,
+                `note` TEXT NOT NULL,
+                `isPrimary` INTEGER NOT NULL,
+                `sortOrder` INTEGER NOT NULL,
+                `archived` INTEGER NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_mosque_archived` ON `mosque` (`archived`)")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `mosque_jamaat` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `mosqueId` INTEGER NOT NULL,
+                `prayer` TEXT NOT NULL,
+                `mode` TEXT NOT NULL,
+                `fixedMinute` INTEGER,
+                `offsetMinutes` INTEGER,
+                `effectiveFromEpochDay` INTEGER NOT NULL,
+                FOREIGN KEY(`mosqueId`) REFERENCES `mosque`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_mosque_jamaat_mosqueId` ON `mosque_jamaat` (`mosqueId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_mosque_jamaat_mosqueId_prayer_effectiveFromEpochDay` ON `mosque_jamaat` (`mosqueId`, `prayer`, `effectiveFromEpochDay`)")
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS `app_setting` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
+
+        // v5.1 tables (§21) — created now so there is ONE migration; the screens that use them arrive in Phase 10
+        db.execSQL("CREATE TABLE IF NOT EXISTS `txn_template` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `label` TEXT NOT NULL, `type` TEXT NOT NULL, `amountPaisa` INTEGER, `accountId` INTEGER, `categoryId` INTEGER, `note` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `useCount` INTEGER NOT NULL, `lastUsedEpochMs` INTEGER NOT NULL, `archived` INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_txn_template_sortOrder` ON `txn_template` (`sortOrder`)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `savings_goal` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `targetPaisa` INTEGER NOT NULL, `targetEpochDay` INTEGER, `createdAtEpochMs` INTEGER NOT NULL, `archived` INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `goal_entry` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `goalId` INTEGER NOT NULL, `amountPaisa` INTEGER NOT NULL, `epochDay` INTEGER NOT NULL, `note` TEXT NOT NULL, FOREIGN KEY(`goalId`) REFERENCES `savings_goal`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_goal_entry_goalId` ON `goal_entry` (`goalId`)")
+    }
+}
+
 @Database(
     entities = [
         AccountEntity::class,
@@ -233,15 +286,25 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         CategoryBudgetEntity::class,
         AuditLogEntity::class,
         UserReminderEntity::class,
-        ImportFingerprintEntity::class
+        ImportFingerprintEntity::class,
+        MosqueEntity::class,
+        MosqueJamaatEntity::class,
+        AppSettingEntity::class,
+        TxnTemplateEntity::class,
+        SavingsGoalEntity::class,
+        GoalEntryEntity::class
     ],
-    version = 5,
-    exportSchema = false
+    version = 6,
+    exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class HisaabDatabase : RoomDatabase() {
 
     abstract fun dao(): HisaabDao
+    abstract fun prayerDao(): PrayerDao
+    abstract fun settingDao(): SettingDao
+    abstract fun templateDao(): TemplateDao
+    abstract fun goalDao(): GoalDao
 
     companion object {
         @Volatile
@@ -254,10 +317,18 @@ abstract class HisaabDatabase : RoomDatabase() {
                     HisaabDatabase::class.java,
                     "hisaab_database.db"
                 )
-                .addMigrations(MIGRATION_4_5)
+                .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
+                .fallbackToDestructiveMigration()
                 .build()
                 INSTANCE = instance
                 instance
+            }
+        }
+
+        fun resetForTesting() {
+            synchronized(this) {
+                INSTANCE?.close()
+                INSTANCE = null
             }
         }
     }

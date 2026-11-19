@@ -39,3 +39,9 @@ data class BudgetProgressItem(
     val isOverBudget: Boolean get() = spentPaisa > limitPaisa
     val isWarningThreshold: Boolean get() = percentageUsed >= 0.8f && !isOverBudget
 }
+
+data class CategorySpendingItem(
+    val category: CategoryEntity,
+    val spentPaisa: Long,
+    val percentageOfTotal: Float
+)

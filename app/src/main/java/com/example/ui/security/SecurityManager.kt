@@ -186,7 +186,7 @@ class SecurityManager private constructor(private val context: Context) : Applic
 
             val builder = BiometricPrompt.Builder(activity)
                 .setTitle("Hisaab Do Bhai Vault")
-                .setSubtitle("حساب کی سیکیورٹی کے لیے فنگر پرنٹ استعمال کریں")
+                .setSubtitle("Authenticate with fingerprint to unlock")
                 .setDescription("Verify your identity with fingerprint to unlock your private ledger")
                 .setNegativeButton("Use Vault PIN", executor) { _, _ ->
                     activity.runOnUiThread {

@@ -7,6 +7,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -26,7 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,27 +36,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.finance.TransactionTagCodec
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransactionRow(
     item: TransactionItem,
@@ -65,48 +60,50 @@ fun TransactionRow(
     modifier: Modifier = Modifier,
     onNavigateToDebtDetail: ((Long) -> Unit)? = null
 ) {
+    val colors = HisaabTheme.colors
     val tx = item.transaction
     val dateFormatter = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.US) }
     val formattedDate = dateFormatter.format(Date(tx.dateEpochMs))
+    val parsedNote = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
 
     var showDetailDialog by remember { mutableStateOf(false) }
     var showReceiptDialog by remember { mutableStateOf(false) }
 
     val (tintBg, amountColor, title) = when (tx.type) {
         TransactionType.INCOME -> Triple(
-            SemanticIncome.copy(alpha = 0.12f),
-            SemanticIncome,
+            colors.income.copy(alpha = 0.14f),
+            colors.income,
             item.categoryName ?: "Income"
         )
         TransactionType.EXPENSE -> Triple(
-            SemanticExpense.copy(alpha = 0.12f),
-            SemanticExpense,
+            colors.expense.copy(alpha = 0.14f),
+            colors.expense,
             item.categoryName ?: "Expense"
         )
         TransactionType.TRANSFER -> Triple(
-            ClayAccentLime.copy(alpha = 0.5f),
-            ClayTextPrimary,
+            colors.primaryContainer,
+            colors.ink,
             "Transfer"
         )
         TransactionType.DEBT_LENT -> Triple(
-            SemanticExpense.copy(alpha = 0.12f),
-            SemanticExpense,
-            "Karz Lent (قرض دیا)"
+            colors.expense.copy(alpha = 0.14f),
+            colors.expense,
+            "Money Lent"
         )
         TransactionType.DEBT_BORROWED -> Triple(
-            SemanticIncome.copy(alpha = 0.12f),
-            SemanticIncome,
-            "Karz Borrowed (قرض لیا)"
+            colors.income.copy(alpha = 0.14f),
+            colors.income,
+            "Money Borrowed"
         )
         TransactionType.DEBT_REPAYMENT_IN -> Triple(
-            SemanticIncome.copy(alpha = 0.12f),
-            SemanticIncome,
-            "Karz Repaid to Me"
+            colors.income.copy(alpha = 0.14f),
+            colors.income,
+            "Loan Repaid to Me"
         )
         TransactionType.DEBT_REPAYMENT_OUT -> Triple(
-            SemanticExpense.copy(alpha = 0.12f),
-            SemanticExpense,
-            "Karz Repaid by Me"
+            colors.expense.copy(alpha = 0.14f),
+            colors.expense,
+            "Loan Repaid by Me"
         )
     }
 
@@ -119,21 +116,22 @@ fun TransactionRow(
         TransactionType.DEBT_BORROWED,
         TransactionType.DEBT_REPAYMENT_IN -> "To ${item.toAccountName ?: "Account"}"
 
-        TransactionType.TRANSFER -> "${item.fromAccountName ?: "Account"} → ${item.toAccountName ?: "Account"}"
+        TransactionType.TRANSFER -> "${item.fromAccountName ?: "Account"} to ${item.toAccountName ?: "Account"}"
     }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(),
                 onClick = { showDetailDialog = true }
             )
             .testTag("transaction_row_${tx.id}"),
-        color = MaterialTheme.colorScheme.surface,
+        color = colors.surfaceRaised,
+        contentColor = colors.ink,
         shape = RoundedCornerShape(16.dp)
     ) {
         Row(
@@ -150,26 +148,23 @@ fun TransactionRow(
                     .background(tintBg),
                 contentAlignment = Alignment.Center
             ) {
-                if (tx.type == TransactionType.TRANSFER) {
-                    Icon(
+                when (tx.type) {
+                    TransactionType.TRANSFER -> Icon(
                         imageVector = Icons.Default.SwapHoriz,
                         contentDescription = "Transfer",
-                        tint = ClayInkDeep,
-                        modifier = Modifier.size(24.dp)
+                        tint = colors.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp)
                     )
-                } else if (tx.type == TransactionType.DEBT_LENT ||
-                    tx.type == TransactionType.DEBT_BORROWED ||
-                    tx.type == TransactionType.DEBT_REPAYMENT_IN ||
-                    tx.type == TransactionType.DEBT_REPAYMENT_OUT
-                ) {
-                    Icon(
+                    TransactionType.DEBT_LENT,
+                    TransactionType.DEBT_BORROWED,
+                    TransactionType.DEBT_REPAYMENT_IN,
+                    TransactionType.DEBT_REPAYMENT_OUT -> Icon(
                         imageVector = Icons.Default.Handshake,
                         contentDescription = "Karz",
                         tint = amountColor,
                         modifier = Modifier.size(22.dp)
                     )
-                } else {
-                    Icon(
+                    else -> Icon(
                         imageVector = CategoryIconHelper.getIcon(item.categoryIconKey),
                         contentDescription = title,
                         tint = amountColor,
@@ -189,16 +184,18 @@ fun TransactionRow(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = ClayTextPrimary,
+                        color = colors.ink,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (tx.receiptPath != null) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(ClaySurface)
+                                .background(colors.surface)
+                                .border(1.dp, colors.outline, RoundedCornerShape(6.dp))
                                 .clickable { showReceiptDialog = true }
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
@@ -206,14 +203,14 @@ fun TransactionRow(
                                 Icon(
                                     imageVector = Icons.Default.Receipt,
                                     contentDescription = "View receipt",
-                                    tint = ClayTextSecondary,
+                                    tint = colors.inkSecondary,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
                                     text = "Receipt",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ClayTextSecondary
+                                    color = colors.inkSecondary
                                 )
                             }
                         }
@@ -225,20 +222,44 @@ fun TransactionRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = ClayTextSecondary,
+                    color = colors.inkSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (tx.note.isNotBlank()) {
+                if (parsedNote.cleanNote.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = tx.note,
+                        text = parsedNote.cleanNote,
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary.copy(alpha = 0.85f),
+                        color = colors.inkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                if (parsedNote.tags.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        parsedNote.tags.take(3).forEach { tag ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9999.dp))
+                                    .background(colors.primaryContainer.copy(alpha = 0.7f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "#$tag",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = colors.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -246,7 +267,7 @@ fun TransactionRow(
                     text = formattedDate,
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 11.sp,
-                    color = ClayTextSecondary.copy(alpha = 0.6f)
+                    color = colors.inkSecondary.copy(alpha = 0.75f)
                 )
             }
 
@@ -258,7 +279,7 @@ fun TransactionRow(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = if (privacyMode) "₨ ••••••" else Money.formatSigned(tx.amountPaisa, tx.type),
+                    text = if (privacyMode) "Rs ••••••" else Money.formatSigned(tx.amountPaisa, tx.type),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = amountColor
@@ -267,14 +288,13 @@ fun TransactionRow(
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(36.dp)
+                        .size(Sizes.minTouch)
                         .testTag("delete_transaction_${tx.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = "Delete transaction",
-                        tint = ClayTextSecondary.copy(alpha = 0.7f),
+                        tint = colors.inkSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -299,3 +319,4 @@ fun TransactionRow(
         )
     }
 }
+

@@ -30,18 +30,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountWithBalance
 import com.example.domain.Money
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
-import com.example.ui.theme.SemanticWarning
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,22 +49,33 @@ fun ReconciliationDialog(
     onDismiss: () -> Unit,
     onRecordAdjustment: ((accountId: Long, diffPaisa: Long, note: String) -> Unit)? = null
 ) {
+    val colors = HisaabTheme.colors
     var selectedAccountIndex by remember { mutableStateOf(0) }
     var expandedDropdown by remember { mutableStateOf(false) }
     var enteredActualText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     val currentAccount = accounts.getOrNull(selectedAccountIndex)
+    val actualPaisa = Money.parsePaisa(enteredActualText)
+    val difference = if (currentAccount != null && actualPaisa != null) {
+        actualPaisa - currentAccount.balancePaisa
+    } else {
+        null
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
         shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = colors.surfaceRaised,
+        titleContentColor = colors.ink,
+        textContentColor = colors.ink,
         title = {
             Text(
                 text = "Account Reconciliation",
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink
             )
         },
         text = {
@@ -74,12 +84,14 @@ fun ReconciliationDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Compare Hisaab's calculated balance with your actual cash count or bank statement without automated distortion.",
+                    text = "Compare Hisaab's calculated balance with your actual cash count or bank statement.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = colors.inkSecondary
                 )
 
-                if (accounts.isNotEmpty()) {
+                if (accounts.isEmpty()) {
+                    InlineErrorText("No accounts available to reconcile.")
+                } else {
                     ExposedDropdownMenuBox(
                         expanded = expandedDropdown,
                         onExpandedChange = { expandedDropdown = !expandedDropdown }
@@ -90,6 +102,7 @@ fun ReconciliationDialog(
                             readOnly = true,
                             label = { Text("Account") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedDropdown) },
+                            colors = hisaabOutlinedTextFieldColors(),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .menuAnchor()
@@ -97,7 +110,8 @@ fun ReconciliationDialog(
                         )
                         ExposedDropdownMenu(
                             expanded = expandedDropdown,
-                            onDismissRequest = { expandedDropdown = false }
+                            onDismissRequest = { expandedDropdown = false },
+                            modifier = Modifier.background(colors.surfaceRaised)
                         ) {
                             accounts.forEachIndexed { index, item ->
                                 DropMenuItemAccount(
@@ -118,20 +132,21 @@ fun ReconciliationDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, ClayBorderHairline, RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(1.dp, colors.outline, RoundedCornerShape(10.dp))
+                            .background(colors.surface)
                             .padding(12.dp)
                     ) {
                         Column {
                             Text(
                                 text = "Hisaab Calculated Balance",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = colors.inkSecondary
                             )
                             Text(
                                 text = Money.formatPkr(acc.balancePaisa),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontWeight = FontWeight.Bold,
+                                color = colors.ink
                             )
                         }
                     }
@@ -141,24 +156,30 @@ fun ReconciliationDialog(
                         onValueChange = { input ->
                             if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
                                 enteredActualText = input
+                                validationError = null
                             }
                         },
                         label = { Text("Actual Statement / Cash (PKR)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        isError = validationError != null || (enteredActualText.isNotBlank() && actualPaisa == null),
+                        colors = hisaabOutlinedTextFieldColors(),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("reconciliation_actual_input")
                     )
 
-                    val actualPaisa = Money.parsePaisa(enteredActualText)
-                    if (actualPaisa != null) {
-                        val difference = actualPaisa - acc.balancePaisa
+                    if (enteredActualText.isNotBlank() && actualPaisa == null) {
+                        InlineErrorText("Enter a valid numeric amount")
+                    }
+                    InlineErrorText(validationError)
+
+                    if (difference != null) {
                         val diffColor: Color = when {
-                            difference == 0L -> SemanticIncome
-                            difference > 0L -> SemanticWarning
-                            else -> SemanticExpense
+                            difference == 0L -> colors.income
+                            difference > 0L -> colors.warning
+                            else -> colors.expense
                         }
 
                         Box(
@@ -178,14 +199,19 @@ fun ReconciliationDialog(
                                 Text(
                                     text = (if (difference > 0) "+" else "") + Money.formatPkr(difference),
                                     style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
                                     color = diffColor
                                 )
                                 if (difference != 0L) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "Tip: Review your recent receipts or record a manual adjustment note.",
+                                        text = if (onRecordAdjustment != null) {
+                                            "Post an adjustment entry to sync Hisaab with your real balance."
+                                        } else {
+                                            "Review recent receipts or add a manual adjustment entry."
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary
+                                        color = colors.inkSecondary
                                     )
                                 }
                             }
@@ -197,6 +223,7 @@ fun ReconciliationDialog(
                         onValueChange = { note = it },
                         label = { Text("Reconciliation Note (optional)") },
                         maxLines = 2,
+                        colors = hisaabOutlinedTextFieldColors(),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -206,25 +233,44 @@ fun ReconciliationDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
-            ) {
-                Text("Done")
+            if (currentAccount != null && difference != null && difference != 0L && onRecordAdjustment != null) {
+                Button(
+                    onClick = {
+                        onRecordAdjustment(currentAccount.account.id, difference, note.trim())
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("reconcile_post_adjustment_button")
+                ) {
+                    Text("Post Adjustment")
+                }
+            } else {
+                Button(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Done")
+                }
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Close", color = MaterialTheme.colorScheme.secondary)
+                Text("Close", color = colors.inkSecondary)
             }
         }
     )
@@ -236,16 +282,18 @@ private fun DropMenuItemAccount(
     balanceText: String,
     onClick: () -> Unit
 ) {
+    val colors = HisaabTheme.colors
     DropdownMenuItem(
         text = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(text = name, style = MaterialTheme.typography.bodyMedium)
-                Text(text = balanceText, style = MaterialTheme.typography.labelMedium)
+                Text(text = name, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+                Text(text = balanceText, style = MaterialTheme.typography.labelMedium, color = colors.inkSecondary)
             }
         },
         onClick = onClick
     )
 }
+

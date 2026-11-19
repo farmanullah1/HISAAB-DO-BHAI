@@ -2,9 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,13 +21,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.ClayInkDeep
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun RestoreDataDialog(
     onDismiss: () -> Unit,
     onRestore: (String) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     var jsonText by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -37,9 +37,15 @@ fun RestoreDataDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
         shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = colors.surfaceRaised,
+        titleContentColor = colors.ink,
+        textContentColor = colors.ink,
         title = {
-            Text(text = "Restore / Import Ledger", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "Restore / Import Ledger",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink
+            )
         },
         text = {
             Column(
@@ -47,9 +53,9 @@ fun RestoreDataDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Paste a valid Hisaab JSON backup archive. All valid records will be imported into your local ledger.",
+                    text = "Paste a valid Hisaab JSON backup archive. Valid records will be imported into your local ledger.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = colors.inkSecondary
                 )
 
                 OutlinedTextField(
@@ -61,17 +67,15 @@ fun RestoreDataDialog(
                     label = { Text("Backup JSON Content") },
                     placeholder = { Text("{\n  \"app\": \"Hisaab Do Bhai\"...\n}") },
                     maxLines = 8,
+                    isError = errorText != null,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("restore_json_input")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("restore_json_input")
                 )
 
-                if (errorText != null) {
-                    Text(
-                        text = errorText ?: "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
+                InlineErrorText(error = errorText)
             }
         },
         confirmButton = {
@@ -84,12 +88,12 @@ fun RestoreDataDialog(
                     onRestore(jsonText.trim())
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ClayInkDeep,
-                    contentColor = androidx.compose.ui.graphics.Color.White
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = Sizes.minTouch)
                     .testTag("confirm_restore_button")
             ) {
                 Text("Validate & Restore")
@@ -99,10 +103,11 @@ fun RestoreDataDialog(
             TextButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Cancel", color = MaterialTheme.colorScheme.secondary)
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
     )
 }
+

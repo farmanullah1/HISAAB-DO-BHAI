@@ -3,24 +3,23 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,7 +40,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryType
 import com.example.domain.Money
-import com.example.ui.theme.ClayBorderHairline
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun AddCategoryDialog(
@@ -49,11 +49,12 @@ fun AddCategoryDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, type: CategoryType, iconKey: String, colorHex: String, limitPaisa: Long?) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     var name by remember { mutableStateOf(initialCategory?.name ?: "") }
     var selectedType by remember { mutableStateOf(initialCategory?.type ?: CategoryType.EXPENSE) }
     var limitText by remember {
         mutableStateOf(
-            initialCategory?.monthlyLimitPaisa?.let { (it / 100.0).toString() } ?: ""
+            initialCategory?.monthlyLimitPaisa?.let { Money.toDecimalString(it) } ?: ""
         )
     }
 
@@ -72,17 +73,30 @@ fun AddCategoryDialog(
     var selectedColor by remember {
         mutableStateOf(initialCategory?.colorHex ?: colorPalette.first())
     }
-    var nameError by remember { mutableStateOf(false) }
+    var submitAttempted by remember { mutableStateOf(false) }
+
+    val parsedLimit = if (limitText.isBlank()) null else Money.parsePaisa(limitText)
+    val nameError = if (submitAttempted && name.isBlank()) "Category name cannot be blank" else null
+    val limitError = if (submitAttempted && limitText.isNotBlank() && (parsedLimit == null || parsedLimit <= 0L)) {
+        "Enter a valid limit greater than 0 or leave blank"
+    } else null
+
+    val typeOptions = remember {
+        CategoryType.values().map { type ->
+            FilterPillOption(type, type.name.lowercase().replaceFirstChar { it.uppercase() })
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
         shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = colors.surface,
         title = {
             Text(
                 text = if (initialCategory == null) "New Category" else "Edit Category",
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink
             )
         },
         text = {
@@ -92,43 +106,24 @@ fun AddCategoryDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = {
-                        name = it
-                        nameError = it.isBlank()
-                    },
+                    onValueChange = { name = it },
                     label = { Text("Category Name *") },
-                    isError = nameError,
-                    supportingText = if (nameError) { { Text("Category name cannot be blank") } } else null,
+                    isError = nameError != null,
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("category_name_input")
                 )
+                InlineErrorText(nameError)
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    CategoryType.values().forEach { type ->
-                        FilterChip(
-                            selected = selectedType == type,
-                            onClick = { selectedType = type },
-                            label = { Text(type.name, style = MaterialTheme.typography.labelSmall) },
-                            shape = RoundedCornerShape(10.dp),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedType == type,
-                                borderColor = ClayBorderHairline,
-                                selectedBorderColor = MaterialTheme.colorScheme.primary
-                            ),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                selectedLabelColor = MaterialTheme.colorScheme.primary
-                            )
-                        )
-                    }
-                }
+                HisaabFilterRow(
+                    options = typeOptions,
+                    selectedValue = selectedType,
+                    onSelect = { selectedType = it },
+                    contentPadding = PaddingValues(0.dp)
+                )
 
                 if (selectedType == CategoryType.EXPENSE) {
                     OutlinedTextField(
@@ -139,39 +134,44 @@ fun AddCategoryDialog(
                             }
                         },
                         label = { Text("Monthly Budget Limit (PKR, optional)") },
+                        isError = limitError != null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
+                        colors = hisaabOutlinedTextFieldColors(),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("category_limit_input")
                     )
+                    InlineErrorText(limitError)
                 }
 
                 Text(
                     text = "Select Icon",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = colors.inkSecondary
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    iconKeys.take(6).forEach { key ->
+                    iconKeys.forEach { key ->
                         val isSelected = selectedIcon == key
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(Sizes.minTouch)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                    else MaterialTheme.colorScheme.surfaceVariant
+                                    if (isSelected) colors.primaryContainer
+                                    else colors.surfaceRaised
                                 )
                                 .border(
                                     1.dp,
-                                    if (isSelected) MaterialTheme.colorScheme.primary else ClayBorderHairline,
-                                    RoundedCornerShape(8.dp)
+                                    if (isSelected) colors.primary else colors.outline,
+                                    RoundedCornerShape(12.dp)
                                 )
                                 .clickable { selectedIcon = key },
                             contentAlignment = Alignment.Center
@@ -179,7 +179,7 @@ fun AddCategoryDialog(
                             Icon(
                                 imageVector = CategoryIconHelper.getIcon(key),
                                 contentDescription = key,
-                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                                tint = if (isSelected) colors.primary else colors.inkSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -189,29 +189,38 @@ fun AddCategoryDialog(
                 Text(
                     text = "Select Color",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = colors.inkSecondary
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    colorPalette.take(6).forEach { hex ->
+                    colorPalette.forEach { hex ->
                         val color = Color(android.graphics.Color.parseColor(hex))
                         val isSelected = selectedColor == hex
 
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(Sizes.minTouch)
                                 .clip(CircleShape)
-                                .background(color)
-                                .border(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else ClayBorderHairline,
-                                    shape = CircleShape
-                                )
-                                .clickable { selectedColor = hex }
-                        )
+                                .clickable { selectedColor = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .border(
+                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        color = if (isSelected) colors.ink else colors.outline,
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
                     }
                 }
             }
@@ -219,20 +228,28 @@ fun AddCategoryDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isBlank()) {
-                        nameError = true
+                    submitAttempted = true
+                    val hasLimitError = selectedType == CategoryType.EXPENSE &&
+                        limitText.isNotBlank() &&
+                        (parsedLimit == null || parsedLimit <= 0L)
+                    if (name.isBlank() || hasLimitError) {
                         return@Button
                     }
-                    val limitPaisa = Money.parsePaisa(limitText)
-                    onSave(name.trim(), selectedType, selectedIcon, selectedColor, limitPaisa)
+                    onSave(
+                        name.trim(),
+                        selectedType,
+                        selectedIcon,
+                        selectedColor,
+                        if (selectedType == CategoryType.EXPENSE) parsedLimit else null
+                    )
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = Sizes.minTouch)
                     .testTag("category_save_button")
             ) {
                 Text("Save")
@@ -242,10 +259,11 @@ fun AddCategoryDialog(
             TextButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Cancel", color = MaterialTheme.colorScheme.secondary)
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
     )
 }
+

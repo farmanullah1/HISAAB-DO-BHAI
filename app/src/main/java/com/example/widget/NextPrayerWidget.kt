@@ -1,0 +1,164 @@
+package com.example.widget
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import com.example.R
+import com.example.core.prayer.EventKind
+import com.example.ui.prayer.enRes
+import com.example.ui.prayer.formatMinute
+
+class NextPrayerWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Responsive(
+        setOf(
+            DpSize(110.dp, 60.dp),
+            DpSize(180.dp, 110.dp),
+            DpSize(250.dp, 110.dp)
+        )
+    )
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val data = WidgetData.prayer(context)
+        provideContent { NextPrayerContent(context, data) }
+    }
+}
+
+class NextPrayerWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = NextPrayerWidget()
+}
+
+@Composable
+private fun NextPrayerContent(context: Context, data: PrayerWidgetData?) {
+    val size = LocalSize.current
+    val wide = size.width >= 250.dp
+    val base = GlanceModifier.fillMaxSize()
+        .background(WidgetColors.canvas)
+        .cornerRadius(20.dp)
+        .padding(12.dp)
+
+    val next = data?.snapshot?.next
+    if (data == null || next == null) {
+        Column(
+            base.clickable(openApp(context, "hisaab://prayer")),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = context.getString(R.string.prayer_setup_cta_short),
+                style = TextStyle(color = WidgetColors.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                maxLines = 2
+            )
+        }
+        return
+    }
+
+    val label = context.getString(
+        if (next.kind == EventKind.JAMAAT) R.string.prayer_event_jamaat else R.string.prayer_event_starts,
+        context.getString(next.prayer.enRes())
+    )
+    val time = formatMinute(next.at.hour * 60 + next.at.minute, data.timeFormat, context)
+
+    Row(
+        modifier = base.clickable(openApp(context, "hisaab://prayer")),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(GlanceModifier.defaultWeight()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_mosque),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(WidgetColors.prayer),
+                    modifier = GlanceModifier.size(16.dp)
+                )
+                Spacer(GlanceModifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = time,
+                style = TextStyle(color = WidgetColors.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1
+            )
+            // MOSQUE NAME ALWAYS SHOWN WITH A JAMAAT TIME (D-07)
+            val mosque = next.mosque?.mosqueName
+            if (mosque != null) {
+                Text(
+                    text = mosque,
+                    style = TextStyle(color = WidgetColors.prayer, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1
+                )
+            } else if (next.kind == EventKind.START) {
+                val row = data.snapshot.rows.firstOrNull { it.prayer == next.prayer }
+                val j = row?.jamaats?.firstOrNull()
+                Text(
+                    text = if (j != null) {
+                        context.getString(R.string.widget_jamaat_line, formatMinute(j.minuteOfDay, data.timeFormat, context), j.mosqueName)
+                    } else {
+                        context.getString(R.string.prayer_add_mosque_time)
+                    },
+                    style = TextStyle(color = WidgetColors.prayer, fontSize = 12.sp),
+                    maxLines = 1
+                )
+            }
+        }
+
+        if (wide) {
+            data.snapshot.following?.let { f ->
+                Column(GlanceModifier.padding(start = 12.dp)) {
+                    Text(
+                        text = context.getString(R.string.widget_then),
+                        style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 11.sp)
+                    )
+                    Text(
+                        text = context.getString(
+                            if (f.kind == EventKind.JAMAAT) R.string.prayer_event_jamaat else R.string.prayer_event_starts,
+                            context.getString(f.prayer.enRes())
+                        ),
+                        style = TextStyle(color = WidgetColors.ink, fontSize = 12.sp),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = formatMinute(f.at.hour * 60 + f.at.minute, data.timeFormat, context),
+                        style = TextStyle(color = WidgetColors.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        maxLines = 1
+                    )
+                    f.mosque?.let {
+                        Text(
+                            text = it.mosqueName,
+                            style = TextStyle(color = WidgetColors.prayer, fontSize = 11.sp),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

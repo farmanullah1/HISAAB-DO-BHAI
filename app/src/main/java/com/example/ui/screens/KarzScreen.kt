@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,28 +18,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,25 +58,23 @@ import com.example.data.model.DebtWithDetails
 import com.example.data.model.KarzSummary
 import com.example.domain.Money
 import com.example.ui.components.ClayEmptyState
+import com.example.ui.components.FilterPillOption
+import com.example.ui.components.HisaabFilterRow
+import com.example.ui.components.HisaabTopBar
 import com.example.ui.components.KarzSummaryCard
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
+import com.example.ui.theme.Space
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 enum class KarzFilterTab(val label: String) {
-    ACTIVE("Active"),
-    DUE_SOON("Due Soon"),
-    OVERDUE("Overdue"),
-    SETTLED("Settled"),
-    ALL("All")
+    OWES_YOU("Owes you"),
+    YOU_OWE("You owe"),
+    SETTLED("Settled")
 }
 
 @Composable
@@ -94,40 +87,70 @@ fun KarzScreen(
     onDebtSelected: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableStateOf(KarzFilterTab.ACTIVE) }
+    var selectedTab by remember { mutableStateOf(KarzFilterTab.OWES_YOU) }
     var searchQuery by remember { mutableStateOf("") }
     var isSearchVisible by remember { mutableStateOf(false) }
-
-    val activeCount = remember(debts) { debts.count { it.outstandingPaisa > 0 && !it.isOverdue } }
-    val dueSoonCount = remember(debts) { debts.count { it.isDueSoon } }
-    val overdueCount = remember(debts) { debts.count { it.isOverdue } }
-    val settledCount = remember(debts) { debts.count { it.debt.status == DebtStatus.SETTLED || it.debt.status == DebtStatus.WRITTEN_OFF } }
-    val allCount = remember(debts) { debts.size }
 
     val filteredDebts = remember(debts, selectedTab, searchQuery) {
         debts.filter { item ->
             val matchesTab = when (selectedTab) {
-                KarzFilterTab.ACTIVE -> item.outstandingPaisa > 0 && !item.isOverdue
-                KarzFilterTab.DUE_SOON -> item.isDueSoon
-                KarzFilterTab.OVERDUE -> item.isOverdue
+                KarzFilterTab.OWES_YOU -> item.debt.direction == DebtDirection.I_GAVE && item.debt.status == DebtStatus.ACTIVE
+                KarzFilterTab.YOU_OWE -> item.debt.direction == DebtDirection.I_TOOK && item.debt.status == DebtStatus.ACTIVE
                 KarzFilterTab.SETTLED -> item.debt.status == DebtStatus.SETTLED || item.debt.status == DebtStatus.WRITTEN_OFF
-                KarzFilterTab.ALL -> true
             }
 
             val matchesSearch = if (searchQuery.isBlank()) true else {
                 val q = searchQuery.trim().lowercase()
                 item.debt.personName.lowercase().contains(q) ||
-                        item.debt.description.lowercase().contains(q) ||
-                        item.debt.phoneNumber.contains(q)
+                    item.debt.description.lowercase().contains(q) ||
+                    item.debt.phoneNumber.contains(q)
             }
 
             matchesTab && matchesSearch
         }
     }
 
+    val colors = HisaabTheme.colors
+    val tabOptions = remember(debts) {
+        KarzFilterTab.entries.map { tab ->
+            val count = when (tab) {
+                KarzFilterTab.OWES_YOU -> debts.count { it.debt.direction == DebtDirection.I_GAVE && it.debt.status == DebtStatus.ACTIVE }
+                KarzFilterTab.YOU_OWE -> debts.count { it.debt.direction == DebtDirection.I_TOOK && it.debt.status == DebtStatus.ACTIVE }
+                KarzFilterTab.SETTLED -> debts.count { it.debt.status == DebtStatus.SETTLED || it.debt.status == DebtStatus.WRITTEN_OFF }
+            }
+            FilterPillOption(
+                value = tab,
+                label = tab.label,
+                count = count,
+                testTag = "tab_${tab.name.lowercase()}"
+            )
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = colors.canvas,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            HisaabTopBar(
+                title = "Loans & Debts",
+                subtitle = "Lend & Borrow · Double-Entry Integrity",
+                actions = {
+                    IconButton(
+                        onClick = { isSearchVisible = !isSearchVisible },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("karz_search_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isSearchVisible) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = "Search loans and debts",
+                            tint = colors.ink
+                        )
+                    }
+                }
+            )
+        }
     ) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
@@ -135,243 +158,167 @@ fun KarzScreen(
                 .padding(innerPadding)
         ) {
             val isWideScreen = maxWidth >= 600.dp
+            val horizontalGutter = if (isWideScreen) 24.dp else Space.l
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("karz_screen_list"),
-                contentPadding = PaddingValues(horizontal = if (isWideScreen) 24.dp else 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                contentPadding = PaddingValues(top = Space.s, bottom = Space.xxl),
+                verticalArrangement = Arrangement.spacedBy(Space.m)
             ) {
-            // Header
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
+                if (isSearchVisible) {
+                    item {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Search by person name or notes...", color = colors.inkSecondary) },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = colors.inkSecondary)
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        modifier = Modifier.size(Sizes.minTouch)
+                                    ) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = colors.inkSecondary)
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(Radius.m),
+                            colors = hisaabOutlinedTextFieldColors(),
                             modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(ClayAccentLime),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Handshake,
-                                contentDescription = null,
-                                tint = ClayInkDeep,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Karz Management",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = ClayTextPrimary
-                            )
-                            Text(
-                                text = "Lend & Borrow · Double-Entry Integrity",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ClayTextSecondary
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { isSearchVisible = !isSearchVisible },
-                        modifier = Modifier.testTag("karz_search_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isSearchVisible) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = "Search karz",
-                            tint = ClayTextSecondary
+                                .fillMaxWidth()
+                                .padding(horizontal = horizontalGutter)
+                                .testTag("karz_search_input")
                         )
                     }
                 }
-            }
 
-            // Search Bar
-            if (isSearchVisible) {
+                // Summary Card
                 item {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search by person name or notes...") },
-                        singleLine = true,
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = ClayTextSecondary)
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear", tint = ClayTextSecondary)
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ClayInkDeep,
-                            unfocusedBorderColor = ClayBorderHairline,
-                            focusedContainerColor = ClaySurface,
-                            unfocusedContainerColor = ClaySurface
-                        ),
+                    Box(modifier = Modifier.padding(horizontal = horizontalGutter)) {
+                        KarzSummaryCard(
+                            summary = summary,
+                            privacyMode = privacyMode,
+                            onViewAll = { selectedTab = KarzFilterTab.OWES_YOU }
+                        )
+                    }
+                }
+
+                // Two Prominent Actions
+                item {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("karz_search_input")
-                    )
-                }
-            }
-
-            // Summary Card
-            item {
-                KarzSummaryCard(
-                    summary = summary,
-                    privacyMode = privacyMode,
-                    onViewAll = { selectedTab = KarzFilterTab.ALL }
-                )
-            }
-
-            // Two Prominent Actions
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onNavigateToAddGave,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("action_i_gave_karz"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ClayInkDeep,
-                            contentColor = Color.White
-                        )
+                            .padding(horizontal = horizontalGutter),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.CallMade,
-                            contentDescription = null,
-                            tint = ClayAccentLime,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "+ I Gave Karz",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onNavigateToAddTook,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("action_i_took_karz"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = ClayInkDeep
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, ClayInkDeep)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.CallReceived,
-                            contentDescription = null,
-                            tint = ClayInkDeep,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "+ I Took Karz",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            // Filter Tabs with counter badges
-            item {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(KarzFilterTab.values()) { tab ->
-                        val isSelected = selectedTab == tab
-                        val count = when (tab) {
-                            KarzFilterTab.ACTIVE -> activeCount
-                            KarzFilterTab.DUE_SOON -> dueSoonCount
-                            KarzFilterTab.OVERDUE -> overdueCount
-                            KarzFilterTab.SETTLED -> settledCount
-                            KarzFilterTab.ALL -> allCount
+                        Button(
+                            onClick = onNavigateToAddGave,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("action_i_gave_karz"),
+                            shape = RoundedCornerShape(Radius.m),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.CallMade,
+                                contentDescription = null,
+                                tint = colors.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Money Lent",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                         }
 
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { selectedTab = tab },
-                            label = {
-                                Text(
-                                    text = "${tab.label} ($count)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = ClayAccentLime,
-                                selectedLabelColor = ClayInkDeep,
-                                containerColor = ClaySurface,
-                                labelColor = ClayTextSecondary
+                        OutlinedButton(
+                            onClick = onNavigateToAddTook,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("action_i_took_karz"),
+                            shape = RoundedCornerShape(Radius.m),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = colors.ink
                             ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isSelected,
-                                borderColor = if (isSelected) ClayAccentLime else ClayBorderHairline,
-                                selectedBorderColor = ClayAccentLime
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.testTag("tab_${tab.name.lowercase()}")
-                        )
+                            border = BorderStroke(1.dp, colors.outline)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.CallReceived,
+                                contentDescription = null,
+                                tint = colors.ink,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Borrowed",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
-            }
 
-            // Debt Records List
-            if (filteredDebts.isEmpty()) {
+                // Segmented Tabs: Owes you · You owe · Settled
                 item {
-                    ClayEmptyState(
-                        icon = Icons.Default.Handshake,
-                        title = when (selectedTab) {
-                            KarzFilterTab.ACTIVE -> "No active debts"
-                            KarzFilterTab.DUE_SOON -> "No debts due soon"
-                            KarzFilterTab.OVERDUE -> "No overdue debts"
-                            KarzFilterTab.SETTLED -> "No settled debts yet"
-                            KarzFilterTab.ALL -> "No debts recorded yet"
-                        },
-                        description = "Record money you lent to someone or borrowed from someone. Every repayment and advance maintains full audit history.",
-                        actionTitle = "+ I Gave Karz",
-                        onAction = onNavigateToAddGave,
-                        illustrationRes = if (searchQuery.isEmpty()) com.example.R.drawable.img_clay_karz_art else null
+                    HisaabFilterRow(
+                        options = tabOptions,
+                        selectedValue = selectedTab,
+                        onSelect = { selectedTab = it },
+                        contentPadding = PaddingValues(horizontal = horizontalGutter),
+                        showResetPill = searchQuery.isNotBlank(),
+                        onReset = { searchQuery = "" }
                     )
                 }
-            } else {
-                items(
-                    items = filteredDebts,
-                    key = { it.debt.id }
-                ) { item ->
-                    DebtCard(
-                        item = item,
-                        privacyMode = privacyMode,
-                        onClick = { onDebtSelected(item.debt.id) }
-                    )
+
+                // Debt Records List
+                if (filteredDebts.isEmpty()) {
+                    item {
+                        Box(modifier = Modifier.padding(horizontal = horizontalGutter)) {
+                            ClayEmptyState(
+                                icon = Icons.Default.Handshake,
+                                title = when (selectedTab) {
+                                    KarzFilterTab.OWES_YOU -> "No active receivables"
+                                    KarzFilterTab.YOU_OWE -> "No active payables"
+                                    KarzFilterTab.SETTLED -> "No settled debts yet"
+                                },
+                                description = "Record money you lent or borrowed. Every repayment and advance keeps an audit trail.",
+                                actionTitle = if (searchQuery.isNotBlank()) "Clear search" else "+ Record Loan",
+                                onAction = {
+                                    if (searchQuery.isNotBlank()) searchQuery = "" else onNavigateToAddGave()
+                                },
+                                illustrationRes = if (searchQuery.isEmpty()) com.example.R.drawable.img_clay_karz_art else null
+                            )
+                        }
+                    }
+                } else {
+                    items(
+                        items = filteredDebts,
+                        key = { it.debt.id }
+                    ) { item ->
+                        DebtCard(
+                            item = item,
+                            privacyMode = privacyMode,
+                            onClick = { onDebtSelected(item.debt.id) },
+                            modifier = Modifier.padding(horizontal = horizontalGutter)
+                        )
+                    }
                 }
             }
         }
     }
-}
 }
 
 @Composable
@@ -381,20 +328,21 @@ fun DebtCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     val debt = item.debt
     val isGave = debt.direction == DebtDirection.I_GAVE
     val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.US) }
 
     val statusBadgeColor = when {
-        debt.status == DebtStatus.SETTLED -> SemanticIncome
-        debt.status == DebtStatus.WRITTEN_OFF -> ClayTextSecondary
-        item.isOverdue -> SemanticExpense
-        item.isDueSoon -> ClayInkDeep
-        else -> ClayTextSecondary
+        debt.status == DebtStatus.SETTLED -> colors.income
+        debt.status == DebtStatus.WRITTEN_OFF -> colors.inkSecondary
+        item.isOverdue -> colors.error
+        item.isDueSoon -> colors.warning
+        else -> colors.inkSecondary
     }
 
     val statusBadgeText = when {
-        debt.status == DebtStatus.SETTLED -> "Settled (چکتا)"
+        debt.status == DebtStatus.SETTLED -> "Settled"
         debt.status == DebtStatus.WRITTEN_OFF -> "Written Off"
         item.isOverdue -> "Overdue"
         item.isDueSoon -> "Due Soon"
@@ -410,18 +358,17 @@ fun DebtCard(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(Radius.l))
+            .border(1.dp, colors.outline, RoundedCornerShape(Radius.l))
             .testTag("debt_card_${debt.id}"),
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(18.dp)
+        color = colors.surfaceRaised,
+        shape = RoundedCornerShape(Radius.l)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp)
+                .padding(Space.l)
         ) {
-            // Top Row: Avatar + Person Name + Direction Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -436,8 +383,8 @@ fun DebtCard(
                             .size(42.dp)
                             .clip(CircleShape)
                             .background(
-                                if (isGave) SemanticIncome.copy(alpha = 0.12f)
-                                else SemanticExpense.copy(alpha = 0.12f)
+                                if (isGave) colors.income.copy(alpha = 0.14f)
+                                else colors.expense.copy(alpha = 0.14f)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -445,7 +392,7 @@ fun DebtCard(
                             text = debt.personName.firstOrNull()?.uppercase() ?: "?",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isGave) SemanticIncome else SemanticExpense
+                            color = if (isGave) colors.income else colors.expense
                         )
                     }
 
@@ -456,7 +403,7 @@ fun DebtCard(
                             text = debt.personName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = ClayTextPrimary,
+                            color = colors.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -464,13 +411,13 @@ fun DebtCard(
                             Text(
                                 text = debt.phoneNumber,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ClayTextSecondary
+                                color = colors.inkSecondary
                             )
                         } else if (debt.description.isNotBlank()) {
                             Text(
                                 text = debt.description,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ClayTextSecondary,
+                                color = colors.inkSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -480,13 +427,12 @@ fun DebtCard(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Direction Badge
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(9999.dp))
+                        .clip(RoundedCornerShape(Radius.pill))
                         .background(
-                            if (isGave) SemanticIncome.copy(alpha = 0.12f)
-                            else SemanticExpense.copy(alpha = 0.12f)
+                            if (isGave) colors.income.copy(alpha = 0.14f)
+                            else colors.expense.copy(alpha = 0.14f)
                         )
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
@@ -494,14 +440,14 @@ fun DebtCard(
                         Icon(
                             imageVector = if (isGave) Icons.AutoMirrored.Filled.CallMade else Icons.AutoMirrored.Filled.CallReceived,
                             contentDescription = null,
-                            tint = if (isGave) SemanticIncome else SemanticExpense,
+                            tint = if (isGave) colors.income else colors.expense,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isGave) "I Gave" else "I Took",
+                            text = if (isGave) "Owes You" else "You Owe",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isGave) SemanticIncome else SemanticExpense,
+                            color = if (isGave) colors.income else colors.expense,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -510,7 +456,6 @@ fun DebtCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Outstanding Amount Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -520,25 +465,24 @@ fun DebtCard(
                     Text(
                         text = if (debt.kind == DebtKind.ITEM_SERVICE) "Item / Service Loan" else "Outstanding Balance",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                     Text(
-                        text = if (privacyMode) "₨ ••••••" else if (debt.kind == DebtKind.ITEM_SERVICE) {
+                        text = if (privacyMode) "Rs. ••••••" else if (debt.kind == DebtKind.ITEM_SERVICE) {
                             if (debt.itemQuantity != null) "${debt.itemQuantity} ${debt.itemUnit} ${debt.itemDescription}".trim()
                             else debt.itemDescription.ifBlank { "Item Loan" }
                         } else Money.formatPkr(item.outstandingPaisa),
                         style = MaterialTheme.typography.titleLarge,
-                        color = if (isGave) SemanticIncome else SemanticExpense,
+                        color = if (isGave) colors.income else colors.expense,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
-                    // Status Badge
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(statusBadgeColor.copy(alpha = 0.12f))
+                            .background(statusBadgeColor.copy(alpha = 0.14f))
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
@@ -554,7 +498,7 @@ fun DebtCard(
                         Text(
                             text = "Due: ${dateFormatter.format(Date(debt.dueDateEpochMs))}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
                     }
                 }
@@ -563,20 +507,18 @@ fun DebtCard(
             if (debt.kind == DebtKind.MONEY) {
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Progress Bar
                 LinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(CircleShape),
-                    color = if (isGave) SemanticIncome else SemanticExpense,
-                    trackColor = ClaySurface
+                    color = if (isGave) colors.income else colors.expense,
+                    trackColor = colors.surfaceSunken
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Repaid vs Total
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -584,12 +526,12 @@ fun DebtCard(
                     Text(
                         text = if (privacyMode) "Repaid: ••••••" else "Repaid: ${Money.formatPkr(item.totalRepaidPaisa)} (${(progress * 100).toInt()}%)",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                     Text(
                         text = if (privacyMode) "Total: ••••••" else "Total: ${Money.formatPkr(item.totalPrincipalPaisa)}",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                 }
             }

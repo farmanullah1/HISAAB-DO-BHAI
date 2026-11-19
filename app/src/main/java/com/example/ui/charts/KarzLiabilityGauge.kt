@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
@@ -32,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -41,20 +39,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.KarzSummary
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.theme.HisaabTheme
 
 @Composable
 fun KarzLiabilityGauge(
     karzSummary: KarzSummary?,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     val animationProgress = remember { Animatable(0f) }
 
     LaunchedEffect(karzSummary) {
@@ -73,9 +65,10 @@ fun KarzLiabilityGauge(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(20.dp))
+            .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
             .testTag("karz_liability_gauge"),
-        color = MaterialTheme.colorScheme.surface,
+        color = colors.surfaceRaised,
+        contentColor = colors.ink,
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(
@@ -87,25 +80,24 @@ fun KarzLiabilityGauge(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "KARZ RATIO & LIQUIDITY GAUGE",
+                        text = "DEBT RATIO & LIQUIDITY GAUGE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary,
+                        color = colors.inkSecondary,
                         letterSpacing = 0.8.sp
                     )
                     Text(
-                        text = "قرض تناسب و پوزیشن",
+                        text = "Receivables vs payables balance",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                 }
 
-                // Health Badge
                 val (badgeText, badgeBg, badgeColor) = when {
-                    receivables > payables * 1.5 -> Triple("Strong Asset", SemanticIncome.copy(alpha = 0.15f), SemanticIncome)
-                    receivables >= payables -> Triple("Balanced Position", ClayAccentLime, ClayInkDeep)
-                    else -> Triple("Heavy Payable", SemanticExpense.copy(alpha = 0.15f), SemanticExpense)
+                    receivables > payables * 1.5 -> Triple("Strong Asset", colors.income.copy(alpha = 0.15f), colors.income)
+                    receivables >= payables -> Triple("Balanced Position", colors.primaryContainer, colors.onPrimaryContainer)
+                    else -> Triple("Heavy Payable", colors.expense.copy(alpha = 0.15f), colors.expense)
                 }
 
                 Box(
@@ -125,23 +117,22 @@ fun KarzLiabilityGauge(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Semicircular Dual-Arc Gauge
+            val trackColor = colors.surfaceSunken
+            val incomeColor = colors.income
+            val expenseColor = colors.expense
             Box(
-                modifier = Modifier
-                    .size(width = 220.dp, height = 120.dp),
+                modifier = Modifier.size(width = 220.dp, height = 120.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Canvas(
-                    modifier = Modifier
-                        .size(width = 220.dp, height = 120.dp)
+                    modifier = Modifier.size(width = 220.dp, height = 120.dp)
                 ) {
                     val strokeWidth = 24.dp.toPx()
                     val arcSize = Size(size.width - strokeWidth, (size.width - strokeWidth))
                     val topLeft = Offset(strokeWidth / 2f, 0f)
 
-                    // Background track (180 degree semi-circle)
                     drawArc(
-                        color = Color(0xFFEBE8E1),
+                        color = trackColor,
                         startAngle = 180f,
                         sweepAngle = 180f,
                         useCenter = false,
@@ -150,11 +141,10 @@ fun KarzLiabilityGauge(
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     )
 
-                    // Receivables Arc (Starts at 180 deg, sweeps clockwise)
                     val recSweep = 180f * receivableRatio * animationProgress.value
                     if (recSweep > 0) {
                         drawArc(
-                            color = SemanticIncome,
+                            color = incomeColor,
                             startAngle = 180f,
                             sweepAngle = recSweep,
                             useCenter = false,
@@ -164,11 +154,10 @@ fun KarzLiabilityGauge(
                         )
                     }
 
-                    // Payables Arc (Starts at 0 deg, sweeps counter-clockwise)
                     val paySweep = 180f * (1f - receivableRatio) * animationProgress.value
                     if (paySweep > 0) {
                         drawArc(
-                            color = SemanticExpense,
+                            color = expenseColor,
                             startAngle = 0f,
                             sweepAngle = -paySweep,
                             useCenter = false,
@@ -179,7 +168,6 @@ fun KarzLiabilityGauge(
                     }
                 }
 
-                // Center Indicator
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(bottom = 6.dp)
@@ -187,25 +175,25 @@ fun KarzLiabilityGauge(
                     Text(
                         text = if (netBalance >= 0) "Net Receivable" else "Net Payable",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                     Text(
                         text = Money.formatPkr(kotlin.math.abs(netBalance)),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (netBalance >= 0) SemanticIncome else SemanticExpense
+                        color = if (netBalance >= 0) colors.income else colors.expense
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Sub Stats Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(ClaySurface)
+                    .background(colors.surface)
+                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -214,32 +202,33 @@ fun KarzLiabilityGauge(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.CallReceived,
                         contentDescription = null,
-                        tint = SemanticIncome,
+                        tint = colors.income,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
-                        Text("I Gave (Receivable)", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
-                        Text(Money.formatPkr(receivables), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = ClayInkDeep)
+                        Text("I Gave (Receivable)", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                        Text(Money.formatPkr(receivables), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.ink)
                     }
                 }
 
-                Box(modifier = Modifier.width(1.dp).height(24.dp).background(ClayBorderHairline))
+                Box(modifier = Modifier.width(1.dp).height(24.dp).background(colors.outline))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.CallMade,
                         contentDescription = null,
-                        tint = SemanticExpense,
+                        tint = colors.expense,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
-                        Text("I Took (Payable)", style = MaterialTheme.typography.labelSmall, color = ClayTextSecondary)
-                        Text(Money.formatPkr(payables), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = ClayInkDeep)
+                        Text("I Took (Payable)", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                        Text(Money.formatPkr(payables), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.ink)
                     }
                 }
             }
         }
     }
 }
+

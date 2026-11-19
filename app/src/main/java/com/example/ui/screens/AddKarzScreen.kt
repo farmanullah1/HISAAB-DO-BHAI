@@ -4,21 +4,23 @@ import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,15 +39,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,21 +62,20 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.AccountEntity
 import com.example.data.model.DebtDirection
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticIncome
+import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.InlineErrorText
+import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.components.hisaabSwitchColors
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
+import com.example.ui.theme.Space
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 enum class KarzConsiderationType(val label: String, val subtitle: String) {
-    MONEY("Money (نقدی)", "Cash or bank funds"),
+    MONEY("Money (Cash)", "Cash or bank funds"),
     ITEM_ON_CREDIT("Item / Bill on Credit", "Groceries, food, or paid bill"),
     NON_CASH_VALUE("Other Value", "Agreed goods or services")
 }
@@ -123,42 +120,32 @@ fun AddKarzScreen(
         mutableStateOf(accounts.firstOrNull()?.id)
     }
 
-    // Review dialog state
+    // Review & validation state
     var showReviewDialog by remember { mutableStateOf(false) }
+    var submitAttempted by remember { mutableStateOf(false) }
 
     // Validation
     val amountPaisa = Money.parsePaisa(amountInput) ?: 0L
-    val isFormValid = personName.isNotBlank() && amountPaisa > 0L
+    val personError = if (submitAttempted && personName.isBlank()) "Person name is required" else null
+    val amountError = if (submitAttempted && amountPaisa <= 0L) "Enter a valid amount greater than 0" else null
+    val needsAccount = recordCashMovement && considerationType == KarzConsiderationType.MONEY
+    val accountError = if (submitAttempted && needsAccount && selectedAccountId == null) "Select or create an account to track cash" else null
+    val isFormValid = personName.isNotBlank() && amountPaisa > 0L && (!needsAccount || selectedAccountId != null)
 
     val isGave = direction == DebtDirection.I_GAVE
 
+    val colors = HisaabTheme.colors
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = colors.canvas,
+        contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (isGave) "Record Karz Given (قرض دیا)" else "Record Karz Taken (قرض لیا)",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ClayTextPrimary
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.testTag("add_karz_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = ClayTextPrimary
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+            HisaabTopBar(
+                title = if (isGave) "Record Debt Given" else "Record Debt Taken",
+                subtitle = if (isGave) "Track money or credit lent to someone" else "Track money or credit borrowed",
+                onBack = onNavigateBack,
+                backTestTag = "add_karz_back_button"
             )
         }
     ) { innerPadding ->
@@ -167,16 +154,16 @@ fun AddKarzScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = Space.l, vertical = Space.m),
+            verticalArrangement = Arrangement.spacedBy(Space.l)
         ) {
             // Direction Toggle Selector
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp)),
-                color = ClaySurface,
+                    .border(1.dp, colors.outline, RoundedCornerShape(14.dp)),
+                color = colors.surfaceRaised,
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Row(
@@ -188,8 +175,10 @@ fun AddKarzScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = Sizes.minTouch)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (isGave) ClayInkDeep else Color.Transparent)
+                            .background(if (isGave) colors.primaryContainer else Color.Transparent)
+                            .then(if (isGave) Modifier.border(1.dp, colors.primary, RoundedCornerShape(10.dp)) else Modifier)
                             .clickable { direction = DebtDirection.I_GAVE }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -198,14 +187,14 @@ fun AddKarzScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.CallMade,
                                 contentDescription = null,
-                                tint = if (isGave) ClayAccentLime else ClayTextSecondary,
+                                tint = if (isGave) colors.primary else colors.inkSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "I Gave (Lent)",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isGave) Color.White else ClayTextSecondary,
+                                color = if (isGave) colors.onPrimaryContainer else colors.inkSecondary,
                                 fontWeight = if (isGave) FontWeight.Bold else FontWeight.Normal
                             )
                         }
@@ -215,8 +204,10 @@ fun AddKarzScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = Sizes.minTouch)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (!isGave) ClayInkDeep else Color.Transparent)
+                            .background(if (!isGave) colors.primaryContainer else Color.Transparent)
+                            .then(if (!isGave) Modifier.border(1.dp, colors.primary, RoundedCornerShape(10.dp)) else Modifier)
                             .clickable { direction = DebtDirection.I_TOOK }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -225,14 +216,14 @@ fun AddKarzScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.CallReceived,
                                 contentDescription = null,
-                                tint = if (!isGave) ClayAccentLime else ClayTextSecondary,
+                                tint = if (!isGave) colors.primary else colors.inkSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "I Took (Borrowed)",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (!isGave) Color.White else ClayTextSecondary,
+                                color = if (!isGave) colors.onPrimaryContainer else colors.inkSecondary,
                                 fontWeight = if (!isGave) FontWeight.Bold else FontWeight.Normal
                             )
                         }
@@ -245,7 +236,7 @@ fun AddKarzScreen(
                 Text(
                     text = if (isGave) "What are you providing to this person? *" else "What did you receive from this person? *",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ClayTextPrimary,
+                    color = colors.ink,
                     fontWeight = FontWeight.SemiBold
                 )
 
@@ -258,10 +249,11 @@ fun AddKarzScreen(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = Sizes.minTouch)
                                 .clip(RoundedCornerShape(12.dp))
                                 .border(
                                     1.dp,
-                                    if (isSelected) ClayInkDeep else ClayBorderHairline,
+                                    if (isSelected) colors.primary else colors.outline,
                                     RoundedCornerShape(12.dp)
                                 )
                                 .clickable {
@@ -273,7 +265,7 @@ fun AddKarzScreen(
                                     }
                                 }
                                 .testTag("consideration_${type.name.lowercase()}"),
-                            color = if (isSelected) ClayInkDeep else MaterialTheme.colorScheme.surface,
+                            color = if (isSelected) colors.primaryContainer else colors.surface,
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Column(
@@ -284,14 +276,14 @@ fun AddKarzScreen(
                                     text = type.label,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else ClayTextPrimary,
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.ink,
                                     maxLines = 1
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = type.subtitle,
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    color = if (isSelected) ClayAccentLime else ClayTextSecondary,
+                                    color = if (isSelected) colors.primary else colors.inkSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -304,7 +296,7 @@ fun AddKarzScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ClayAccentLime.copy(alpha = 0.35f))
+                            .background(colors.accentContainer)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         color = Color.Transparent
                     ) {
@@ -312,14 +304,14 @@ fun AddKarzScreen(
                             Icon(
                                 imageVector = Icons.Default.Info,
                                 contentDescription = null,
-                                tint = ClayInkDeep,
+                                tint = colors.ink,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Non-cash transaction: Records payable/receivable liability without falsely altering your liquid cash balance.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ClayInkDeep
+                                color = colors.ink
                             )
                         }
                     }
@@ -327,51 +319,53 @@ fun AddKarzScreen(
             }
 
             // Person Name Field
-            OutlinedTextField(
-                value = personName,
-                onValueChange = { personName = it },
-                label = { Text("Person's Name *") },
-                placeholder = { Text("e.g. Ahmed, Tariq, Uncle Aslam") },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("debt_person_name_input"),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ClayInkDeep,
-                    unfocusedBorderColor = ClayBorderHairline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    value = personName,
+                    onValueChange = { personName = it },
+                    label = { Text("Person's Name *") },
+                    placeholder = { Text("e.g. Ahmed, Tariq, Uncle Aslam") },
+                    singleLine = true,
+                    isError = personError != null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("debt_person_name_input"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = hisaabOutlinedTextFieldColors()
                 )
-            )
+                InlineErrorText(personError)
+            }
 
             // Principal Amount Field
-            OutlinedTextField(
-                value = amountInput,
-                onValueChange = { amountInput = it },
-                label = { Text("Amount (PKR) *") },
-                placeholder = { Text("0.00") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                leadingIcon = {
-                    Text(
-                        text = "Rs.",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = ClayTextSecondary,
-                        modifier = Modifier.padding(start = 12.dp)
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("debt_amount_input"),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ClayInkDeep,
-                    unfocusedBorderColor = ClayBorderHairline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    value = amountInput,
+                    onValueChange = { input ->
+                        if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
+                            amountInput = input
+                        }
+                    },
+                    label = { Text("Amount (PKR) *") },
+                    placeholder = { Text("0.00") },
+                    singleLine = true,
+                    isError = amountError != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    leadingIcon = {
+                        Text(
+                            text = "Rs.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.inkSecondary,
+                            modifier = Modifier.padding(start = 12.dp)
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("debt_amount_input"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = hisaabOutlinedTextFieldColors()
                 )
-            )
+                InlineErrorText(amountError)
+            }
 
             // Date Pickers Row
             Row(
@@ -383,23 +377,25 @@ fun AddKarzScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                         .clickable {
-                            val cal = Calendar.getInstance().apply { timeInMillis = dateEpochMs }
-                            DatePickerDialog(
-                                context,
-                                { _, y, m, d ->
-                                    val newCal = Calendar.getInstance().apply {
-                                        set(y, m, d)
-                                    }
-                                    dateEpochMs = newCal.timeInMillis
-                                },
-                                cal.get(Calendar.YEAR),
-                                cal.get(Calendar.MONTH),
-                                cal.get(Calendar.DAY_OF_MONTH)
-                            ).show()
+                            runCatching {
+                                val cal = Calendar.getInstance().apply { timeInMillis = dateEpochMs }
+                                DatePickerDialog(
+                                    context,
+                                    { _, y, m, d ->
+                                        val newCal = Calendar.getInstance().apply {
+                                            set(y, m, d)
+                                        }
+                                        dateEpochMs = newCal.timeInMillis
+                                    },
+                                    cal.get(Calendar.YEAR),
+                                    cal.get(Calendar.MONTH),
+                                    cal.get(Calendar.DAY_OF_MONTH)
+                                ).show()
+                            }
                         },
-                    color = MaterialTheme.colorScheme.surface,
+                    color = colors.surface,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(
@@ -409,7 +405,7 @@ fun AddKarzScreen(
                         Icon(
                             imageVector = Icons.Default.CalendarToday,
                             contentDescription = null,
-                            tint = ClayTextSecondary,
+                            tint = colors.inkSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -417,12 +413,12 @@ fun AddKarzScreen(
                             Text(
                                 text = if (isGave) "Given Date" else "Received Date",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ClayTextSecondary
+                                color = colors.inkSecondary
                             )
                             Text(
                                 text = dateFormatter.format(Date(dateEpochMs)),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = ClayTextPrimary
+                                color = colors.ink
                             )
                         }
                     }
@@ -433,26 +429,28 @@ fun AddKarzScreen(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                         .clickable {
-                            val cal = Calendar.getInstance().apply {
-                                timeInMillis = dueDateEpochMs ?: (System.currentTimeMillis() + 14 * 86400000L)
+                            runCatching {
+                                val cal = Calendar.getInstance().apply {
+                                    timeInMillis = dueDateEpochMs ?: (System.currentTimeMillis() + 14 * 86400000L)
+                                }
+                                DatePickerDialog(
+                                    context,
+                                    { _, y, m, d ->
+                                        val newCal = Calendar.getInstance().apply {
+                                            set(y, m, d)
+                                        }
+                                        dueDateEpochMs = newCal.timeInMillis
+                                        hasDueDate = true
+                                    },
+                                    cal.get(Calendar.YEAR),
+                                    cal.get(Calendar.MONTH),
+                                    cal.get(Calendar.DAY_OF_MONTH)
+                                ).show()
                             }
-                            DatePickerDialog(
-                                context,
-                                { _, y, m, d ->
-                                    val newCal = Calendar.getInstance().apply {
-                                        set(y, m, d)
-                                    }
-                                    dueDateEpochMs = newCal.timeInMillis
-                                    hasDueDate = true
-                                },
-                                cal.get(Calendar.YEAR),
-                                cal.get(Calendar.MONTH),
-                                cal.get(Calendar.DAY_OF_MONTH)
-                            ).show()
                         },
-                    color = MaterialTheme.colorScheme.surface,
+                    color = colors.surface,
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(
@@ -462,7 +460,7 @@ fun AddKarzScreen(
                         Icon(
                             imageVector = Icons.Default.CalendarToday,
                             contentDescription = null,
-                            tint = if (hasDueDate) ClayInkDeep else ClayTextSecondary,
+                            tint = if (hasDueDate) colors.primary else colors.inkSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -470,14 +468,14 @@ fun AddKarzScreen(
                             Text(
                                 text = "Due Date",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ClayTextSecondary
+                                color = colors.inkSecondary
                             )
                             Text(
                                 text = if (hasDueDate && dueDateEpochMs != null)
                                     dateFormatter.format(Date(dueDateEpochMs!!))
                                 else "Optional (None)",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (hasDueDate) ClayTextPrimary else ClayTextSecondary
+                                color = if (hasDueDate) colors.ink else colors.inkSecondary
                             )
                         }
                     }
@@ -495,12 +493,7 @@ fun AddKarzScreen(
                     .fillMaxWidth()
                     .testTag("debt_description_input"),
                 shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ClayInkDeep,
-                    unfocusedBorderColor = ClayBorderHairline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = hisaabOutlinedTextFieldColors()
             )
 
             // Phone Number
@@ -515,12 +508,7 @@ fun AddKarzScreen(
                     .fillMaxWidth()
                     .testTag("debt_phone_input"),
                 shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ClayInkDeep,
-                    unfocusedBorderColor = ClayBorderHairline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = hisaabOutlinedTextFieldColors()
             )
 
             // Notes
@@ -534,97 +522,120 @@ fun AddKarzScreen(
                     .fillMaxWidth()
                     .testTag("debt_notes_input"),
                 shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ClayInkDeep,
-                    unfocusedBorderColor = ClayBorderHairline,
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
-                )
+                colors = hisaabOutlinedTextFieldColors()
             )
 
-            // Accounting Behavior / Track Account Card
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp)),
-                color = ClaySurface,
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Column(
+            // Accounting Behavior / Track Account Card (Money only per §15.5)
+            if (considerationType == KarzConsiderationType.MONEY) {
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp)),
+                    color = colors.surfaceRaised,
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Track Cash Movement in Account",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = ClayTextPrimary
-                            )
-                            Text(
-                                text = if (recordCashMovement)
-                                    (if (isGave) "Deducts money from selected account as a loan asset"
-                                    else "Adds borrowed money to selected account as a liability")
-                                else
-                                    "Historical debt: tracks balance without altering cash ledger",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ClayTextSecondary
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Track Cash Movement in Account",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.ink
+                                )
+                                Text(
+                                    text = if (recordCashMovement)
+                                        (if (isGave) "Deducts money from selected account as a loan asset"
+                                        else "Adds borrowed money to selected account as a liability")
+                                    else
+                                        "Historical debt: tracks balance without altering cash ledger",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.inkSecondary
+                                )
+                            }
+
+                            Switch(
+                                checked = recordCashMovement,
+                                onCheckedChange = { recordCashMovement = it },
+                                colors = hisaabSwitchColors(),
+                                modifier = Modifier.testTag("debt_record_cash_toggle")
                             )
                         }
 
-                        Switch(
-                            checked = recordCashMovement,
-                            onCheckedChange = { recordCashMovement = it },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = ClayInkDeep,
-                                checkedTrackColor = ClayAccentLime
-                            ),
-                            modifier = Modifier.testTag("debt_record_cash_toggle")
-                        )
-                    }
+                        if (recordCashMovement) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = if (isGave) "Paid from account:" else "Deposited into account:",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkSecondary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
 
-                    if (recordCashMovement) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (isGave) "Paid from account:" else "Deposited into account:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ClayTextSecondary
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            accounts.forEach { acc ->
-                                val isSelected = selectedAccountId == acc.id
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isSelected) ClayInkDeep else MaterialTheme.colorScheme.surface)
-                                        .border(
-                                            1.dp,
-                                            if (isSelected) ClayInkDeep else ClayBorderHairline,
-                                            RoundedCornerShape(10.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                accounts.forEach { acc ->
+                                    val isSelected = selectedAccountId == acc.id
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = Sizes.minTouch)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isSelected) colors.primaryContainer else colors.surface)
+                                            .border(
+                                                1.dp,
+                                                if (isSelected) colors.primary else colors.outline,
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable { selectedAccountId = acc.id }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = acc.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isSelected) colors.onPrimaryContainer else colors.ink,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                         )
-                                        .clickable { selectedAccountId = acc.id }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = acc.name,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) Color.White else ClayTextPrimary,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                    )
+                                    }
                                 }
                             }
+                            InlineErrorText(accountError, modifier = Modifier.padding(top = 6.dp))
                         }
+                    }
+                }
+            } else {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp)),
+                    color = colors.surfaceRaised,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = "Reference only — does not change your balance",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.ink,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Non-cash obligations (items or services) track liability in Karz without debiting or crediting any bank or cash account.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
                     }
                 }
             }
@@ -633,16 +644,20 @@ fun AddKarzScreen(
 
             // Save / Review Button
             Button(
-                onClick = { showReviewDialog = true },
-                enabled = isFormValid,
+                onClick = {
+                    submitAttempted = true
+                    if (isFormValid) {
+                        showReviewDialog = true
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .testTag("debt_review_and_save_button"),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ClayInkDeep,
-                    contentColor = Color.White
+                    containerColor = if (isFormValid) colors.primary else colors.surfaceRaised,
+                    contentColor = if (isFormValid) colors.onPrimary else colors.inkSecondary
                 )
             ) {
                 Icon(
@@ -667,13 +682,13 @@ fun AddKarzScreen(
             onDismissRequest = { showReviewDialog = false },
             modifier = Modifier.widthIn(max = 500.dp),
             shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = colors.surface,
             title = {
                 Text(
                     text = "Confirm Karz Record",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = ClayTextPrimary
+                    color = colors.ink
                 )
             },
             text = {
@@ -691,24 +706,24 @@ fun AddKarzScreen(
                                 "You are recording that you received ${Money.formatPkr(amountPaisa)} of items/bill on credit from $personName."
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = ClayTextPrimary
+                        color = colors.ink
                     )
 
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Surface(
-                        color = ClaySurface,
+                        color = colors.surfaceRaised,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, ClayBorderHairline, RoundedCornerShape(10.dp))
+                            .border(1.dp, colors.outline, RoundedCornerShape(10.dp))
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Text(
                                 text = "Accounting Summary:",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = ClayTextPrimary
+                                color = colors.ink
                             )
                             if (recordCashMovement) {
                                 Text(
@@ -717,7 +732,7 @@ fun AddKarzScreen(
                                     else
                                         "• $selectedAccName balance will increase by ${Money.formatPkr(amountPaisa)}.\n• Payable liability of ${Money.formatPkr(amountPaisa)} will be created.",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ClayTextSecondary
+                                    color = colors.inkSecondary
                                 )
                             } else {
                                 Text(
@@ -726,7 +741,7 @@ fun AddKarzScreen(
                                     else
                                         "• Historical debt: Account balances will NOT change.\n• Only the debt tracking ledger will be updated.",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ClayTextSecondary
+                                    color = colors.inkSecondary
                                 )
                             }
                         }
@@ -742,6 +757,7 @@ fun AddKarzScreen(
                             else if (considerationType == KarzConsiderationType.NON_CASH_VALUE) "Non-cash value on credit"
                             else ""
                         }
+                        val effectiveCashMovement = recordCashMovement && (considerationType == KarzConsiderationType.MONEY)
                         onSaveDebt(
                             personName.trim(),
                             direction,
@@ -751,17 +767,17 @@ fun AddKarzScreen(
                             finalDesc,
                             phoneNumber.trim(),
                             notes.trim(),
-                            if (recordCashMovement) selectedAccountId else null,
-                            recordCashMovement
+                            if (effectiveCashMovement) selectedAccountId else null,
+                            effectiveCashMovement
                         )
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ClayInkDeep,
-                        contentColor = Color.White
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
                     ),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = Sizes.minTouch)
                         .testTag("confirm_save_debt_button")
                 ) {
                     Text("Confirm & Save")
@@ -771,9 +787,9 @@ fun AddKarzScreen(
                 TextButton(
                     onClick = { showReviewDialog = false },
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.heightIn(min = 44.dp)
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
                 ) {
-                    Text("Cancel", color = ClayTextSecondary)
+                    Text("Cancel", color = colors.inkSecondary)
                 }
             }
         )

@@ -24,19 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.BudgetProgressItem
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLimeDeep
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayPanelCoral
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
-import com.example.ui.theme.SemanticWarning
+import com.example.ui.theme.HisaabTheme
 
 @Composable
 fun BudgetSectionCard(
@@ -44,13 +36,15 @@ fun BudgetSectionCard(
     modifier: Modifier = Modifier
 ) {
     if (budgets.isEmpty()) return
+    val colors = HisaabTheme.colors
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(18.dp)),
-        color = MaterialTheme.colorScheme.surface,
+            .border(1.dp, colors.outline, RoundedCornerShape(18.dp)),
+        color = colors.surfaceRaised,
+        contentColor = colors.ink,
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(
@@ -61,7 +55,7 @@ fun BudgetSectionCard(
             Text(
                 text = "MONTHLY BUDGET PROGRESS",
                 style = MaterialTheme.typography.labelSmall,
-                color = ClayTextSecondary,
+                color = colors.inkSecondary,
                 letterSpacing = 0.8.sp
             )
 
@@ -73,15 +67,15 @@ fun BudgetSectionCard(
                     val isWarning = item.isWarningThreshold
 
                     val cardBackground = when {
-                        isExceeded -> ClayPanelCoral
-                        isWarning -> ClayPanelCoral.copy(alpha = 0.5f)
-                        else -> ClaySurface.copy(alpha = 0.4f)
+                        isExceeded -> colors.error.copy(alpha = 0.12f)
+                        isWarning -> colors.warning.copy(alpha = 0.12f)
+                        else -> colors.surface
                     }
 
                     val progressColor = when {
-                        isExceeded -> SemanticExpense
-                        isWarning -> SemanticWarning
-                        else -> ClayAccentLimeDeep
+                        isExceeded -> colors.error
+                        isWarning -> colors.warning
+                        else -> colors.income
                     }
 
                     Box(
@@ -91,7 +85,7 @@ fun BudgetSectionCard(
                             .background(cardBackground)
                             .border(
                                 width = 1.dp,
-                                color = if (isExceeded) SemanticExpense.copy(alpha = 0.4f) else ClayBorderHairline,
+                                color = if (isExceeded) colors.error.copy(alpha = 0.45f) else colors.outline,
                                 shape = RoundedCornerShape(12.dp)
                             )
                             .padding(12.dp)
@@ -113,7 +107,7 @@ fun BudgetSectionCard(
                                     Text(
                                         text = item.category.name,
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = ClayTextPrimary
+                                        color = colors.ink
                                     )
                                 }
 
@@ -122,21 +116,21 @@ fun BudgetSectionCard(
                                         Icon(
                                             imageVector = Icons.Default.Warning,
                                             contentDescription = "Over budget",
-                                            tint = SemanticExpense,
+                                            tint = colors.error,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = "Exceeded",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = SemanticExpense
+                                            color = colors.error
                                         )
                                     }
                                 } else {
                                     Text(
                                         text = "${(item.percentageUsed * 100).toInt()}% used",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ClayTextSecondary
+                                        color = colors.inkSecondary
                                     )
                                 }
                             }
@@ -150,7 +144,7 @@ fun BudgetSectionCard(
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(9999.dp)),
                                 color = progressColor,
-                                trackColor = ClayBorderHairline.copy(alpha = 0.4f),
+                                trackColor = colors.outline.copy(alpha = 0.4f),
                             )
 
                             Spacer(modifier = Modifier.height(6.dp))
@@ -162,12 +156,12 @@ fun BudgetSectionCard(
                                 Text(
                                     text = "Spent: ${Money.formatPkr(item.spentPaisa)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = ClayTextSecondary
+                                    color = colors.inkSecondary
                                 )
                                 Text(
                                     text = "Limit: ${Money.formatPkr(item.limitPaisa)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = ClayTextSecondary
+                                    color = colors.inkSecondary
                                 )
                             }
                         }
@@ -177,3 +171,4 @@ fun BudgetSectionCard(
         }
     }
 }
+

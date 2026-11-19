@@ -1,0 +1,552 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.dues.DueItem
+import com.example.core.dues.DueKind
+import com.example.core.dues.DueStatus
+import com.example.core.money.PkrFormatter
+import com.example.data.repository.DueRepository
+import com.example.ui.components.ClayButton
+import com.example.ui.components.ClayButtonStyle
+import com.example.ui.components.ClayCard
+import com.example.ui.components.EmptyState
+import com.example.ui.components.HisaabTopBar
+import com.example.ui.theme.HisaabIcons
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Space
+import com.example.ui.theme.WindowClass
+import com.example.ui.theme.rememberWindowClass
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DuesCalendarScreen(
+    dueRepository: DueRepository,
+    onNavigateBack: () -> Unit,
+    onOpenSource: (DueItem) -> Unit,
+    onError: (String) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val colors = HisaabTheme.colors
+    val windowClass = rememberWindowClass()
+    val context = LocalContext.current
+
+    var currentMonth by remember { mutableStateOf(YearMonth.now()) }
+    val today = remember { LocalDate.now() }
+    var selectedDate by remember { mutableStateOf(today) }
+
+    val startDay = currentMonth.atDay(1).toEpochDay()
+    val endDay = currentMonth.atEndOfMonth().toEpochDay()
+
+    val duesFlow = remember(currentMonth) {
+        dueRepository.observeRange(startDay - 7, endDay + 7)
+    }
+    val dues by duesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val overdueItems = remember(dues) {
+        dues.filter { it.status == DueStatus.OVERDUE }
+    }
+
+    val selectedDayItems = remember(dues, selectedDate) {
+        dues.filter { it.dateEpochDay == selectedDate.toEpochDay() }
+    }
+
+    val shareReminder: (DueItem) -> Unit = { item ->
+        val text = "Assalam-o-Alaikum, gentle reminder regarding ${item.title} of ${PkrFormatter.formatPaisa(item.amountPaisa ?: 0L)}."
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            action = Intent.ACTION_SEND
+            putExtra(Intent.EXTRA_TEXT, text)
+            type = "text/plain"
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(sendIntent, "Share Reminder"))
+        }.onFailure {
+            onError("No sharing app found on this device.")
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.navigationBars,
+        topBar = {
+            HisaabTopBar(
+                title = "Dues Calendar",
+                subtitle = if (overdueItems.isNotEmpty()) "${overdueItems.size} overdue" else "Upcoming bills & loans",
+                onBack = onNavigateBack
+            )
+        },
+        containerColor = colors.canvas,
+        modifier = modifier.fillMaxSize()
+    ) { innerPadding ->
+        if (windowClass == WindowClass.Expanded) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(Space.l)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight()
+                ) {
+                    CalendarGridSection(
+                        currentMonth = currentMonth,
+                        selectedDate = selectedDate,
+                        today = today,
+                        dues = dues,
+                        overdueCount = overdueItems.size,
+                        onMonthChange = { currentMonth = it },
+                        onSelectDate = { selectedDate = it }
+                    )
+                }
+
+                Spacer(Modifier.width(Space.l))
+
+                Box(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight()
+                ) {
+                    AgendaSection(
+                        date = selectedDate,
+                        items = selectedDayItems,
+                        overdueItems = overdueItems,
+                        onOpenSource = onOpenSource,
+                        onShareWhatsApp = shareReminder
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = Space.l),
+                contentPadding = PaddingValues(top = Space.s, bottom = Space.xxl)
+            ) {
+                item {
+                    CalendarGridSection(
+                        currentMonth = currentMonth,
+                        selectedDate = selectedDate,
+                        today = today,
+                        dues = dues,
+                        overdueCount = overdueItems.size,
+                        onMonthChange = { currentMonth = it },
+                        onSelectDate = { selectedDate = it }
+                    )
+                }
+
+                item {
+                    Spacer(Modifier.height(Space.l))
+                    AgendaSection(
+                        date = selectedDate,
+                        items = selectedDayItems,
+                        overdueItems = overdueItems,
+                        onOpenSource = onOpenSource,
+                        onShareWhatsApp = shareReminder
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarGridSection(
+    currentMonth: YearMonth,
+    selectedDate: LocalDate,
+    today: LocalDate,
+    dues: List<DueItem>,
+    overdueCount: Int,
+    onMonthChange: (YearMonth) -> Unit,
+    onSelectDate: (LocalDate) -> Unit
+) {
+    val colors = HisaabTheme.colors
+
+    ClayCard(modifier = Modifier.fillMaxWidth()) {
+        // Month Selector Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { onMonthChange(currentMonth.minusMonths(1)) }) {
+                Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Month", tint = colors.ink)
+            }
+
+            Text(
+                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.ink
+            )
+
+            IconButton(onClick = { onMonthChange(currentMonth.plusMonths(1)) }) {
+                Icon(Icons.Default.ChevronRight, contentDescription = "Next Month", tint = colors.ink)
+            }
+        }
+
+        if (overdueCount > 0) {
+            Spacer(Modifier.height(Space.s))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(colors.error.copy(alpha = 0.12f))
+                    .padding(horizontal = Space.m, vertical = Space.s),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "⚠️ $overdueCount overdue items require attention",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Space.m))
+
+        // Weekday labels
+        Row(modifier = Modifier.fillMaxWidth()) {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEach { day ->
+                Text(
+                    text = day,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Space.s))
+
+        // Calendar Day Cells
+        val firstDayOfMonth = currentMonth.atDay(1)
+        val dayOfWeekOffset = (firstDayOfMonth.dayOfWeek.value - 1) // 0 for Mon, 6 for Sun
+        val daysInMonth = currentMonth.lengthOfMonth()
+        val totalCells = ((dayOfWeekOffset + daysInMonth + 6) / 7) * 7
+
+        val duesByDay = remember(dues) {
+            dues.groupBy { it.dateEpochDay }
+        }
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            for (row in 0 until (totalCells / 7)) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    for (col in 0..6) {
+                        val cellIndex = row * 7 + col
+                        val dayNumber = cellIndex - dayOfWeekOffset + 1
+
+                        if (dayNumber in 1..daysInMonth) {
+                            val cellDate = currentMonth.atDay(dayNumber)
+                            val isSelected = cellDate == selectedDate
+                            val isToday = cellDate == today
+                            val dayDues = duesByDay[cellDate.toEpochDay()] ?: emptyList()
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .padding(2.dp)
+                                    .clip(RoundedCornerShape(Radius.s))
+                                    .background(
+                                        when {
+                                            isSelected -> colors.primary.copy(alpha = 0.18f)
+                                            isToday -> colors.surfaceRaised
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .then(
+                                        if (isToday) Modifier.border(1.dp, colors.primary, RoundedCornerShape(Radius.s))
+                                        else Modifier
+                                    )
+                                    .clickable { onSelectDate(cellDate) }
+                                    .semantics {
+                                        contentDescription = "${cellDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))}, ${dayDues.size} due items"
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Text(
+                                        text = dayNumber.toString(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isSelected) colors.primary else colors.ink
+                                    )
+
+                                    if (dayDues.isNotEmpty()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        DuesShapesCanvas(
+                                            kinds = dayDues.take(3).map { it.kind },
+                                            modifier = Modifier.size(18.dp, 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DuesShapesCanvas(
+    kinds: List<DueKind>,
+    modifier: Modifier = Modifier
+) {
+    val colors = HisaabTheme.colors
+
+    Canvas(modifier = modifier) {
+        val count = kinds.size
+        val cellWidth = size.width / count
+        val shapeSize = 4.dp.toPx()
+
+        kinds.forEachIndexed { i, kind ->
+            val cx = cellWidth * i + cellWidth / 2f
+            val cy = size.height / 2f
+
+            when (kind) {
+                DueKind.KARZ_YOU_OWE -> {
+                    // ▲ Up triangle
+                    val path = Path().apply {
+                        moveTo(cx, cy - shapeSize / 2f)
+                        lineTo(cx - shapeSize / 2f, cy + shapeSize / 2f)
+                        lineTo(cx + shapeSize / 2f, cy + shapeSize / 2f)
+                        close()
+                    }
+                    drawPath(path, color = colors.error)
+                }
+                DueKind.KARZ_OWES_YOU -> {
+                    // ▼ Down triangle
+                    val path = Path().apply {
+                        moveTo(cx, cy + shapeSize / 2f)
+                        lineTo(cx - shapeSize / 2f, cy - shapeSize / 2f)
+                        lineTo(cx + shapeSize / 2f, cy - shapeSize / 2f)
+                        close()
+                    }
+                    drawPath(path, color = colors.income)
+                }
+                DueKind.BILL -> {
+                    // ■ Square
+                    drawRect(
+                        color = colors.expense,
+                        topLeft = Offset(cx - shapeSize / 2f, cy - shapeSize / 2f),
+                        size = Size(shapeSize, shapeSize)
+                    )
+                }
+                DueKind.KAMETI_CONTRIBUTION, DueKind.KAMETI_PAYOUT -> {
+                    // ◆ Diamond
+                    val path = Path().apply {
+                        moveTo(cx, cy - shapeSize / 2f)
+                        lineTo(cx + shapeSize / 2f, cy)
+                        lineTo(cx, cy + shapeSize / 2f)
+                        lineTo(cx - shapeSize / 2f, cy)
+                        close()
+                    }
+                    drawPath(path, color = colors.accent)
+                }
+                DueKind.REMINDER -> {
+                    // ● Circle
+                    drawCircle(
+                        color = colors.primary,
+                        radius = shapeSize / 2f,
+                        center = Offset(cx, cy)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgendaSection(
+    date: LocalDate,
+    items: List<DueItem>,
+    overdueItems: List<DueItem>,
+    onOpenSource: (DueItem) -> Unit,
+    onShareWhatsApp: (DueItem) -> Unit
+) {
+    val colors = HisaabTheme.colors
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = colors.ink
+        )
+
+        Spacer(Modifier.height(Space.m))
+
+        if (items.isEmpty()) {
+            EmptyState(
+                icon = HisaabIcons.Calendar,
+                title = "Nothing due on this date",
+                body = "Select another day to see scheduled debts, bills, and reminders."
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                items.forEach { item ->
+                    DueAgendaCard(
+                        item = item,
+                        onOpen = { onOpenSource(item) },
+                        onShare = { onShareWhatsApp(item) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DueAgendaCard(
+    item: DueItem,
+    onOpen: () -> Unit,
+    onShare: () -> Unit
+) {
+    val colors = HisaabTheme.colors
+
+    ClayCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                ) {
+                    val badgeColor = when (item.kind) {
+                        DueKind.KARZ_YOU_OWE -> colors.error
+                        DueKind.KARZ_OWES_YOU -> colors.income
+                        DueKind.BILL -> colors.expense
+                        DueKind.KAMETI_CONTRIBUTION, DueKind.KAMETI_PAYOUT -> colors.accent
+                        DueKind.REMINDER -> colors.primary
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(badgeColor)
+                    )
+
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink
+                    )
+                }
+
+                if (!item.subtitle.isNullOrBlank()) {
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary
+                    )
+                }
+            }
+
+            if (item.amountPaisa != null) {
+                Text(
+                    text = PkrFormatter.formatPaisa(item.amountPaisa),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.ink
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Space.s))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (item.kind == DueKind.KARZ_OWES_YOU) {
+                IconButton(onClick = onShare) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "Share WhatsApp reminder",
+                        tint = colors.primary
+                    )
+                }
+            }
+
+            ClayButton(
+                onClick = onOpen,
+                style = ClayButtonStyle.Tonal
+            ) {
+                Text(text = "View details")
+            }
+        }
+    }
+}

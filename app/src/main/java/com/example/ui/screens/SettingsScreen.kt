@@ -2,7 +2,7 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,13 +42,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
@@ -80,15 +79,44 @@ import com.example.ui.components.AddAccountDialog
 import com.example.ui.components.AddCategoryDialog
 import com.example.ui.components.AddRecurringRuleDialog
 import com.example.ui.components.CategoryIconHelper
+import com.example.ui.components.CreateEncryptedBackupDialog
+import com.example.ui.components.RestoreEncryptedBackupDialog
+import com.example.ui.components.UnencryptedJsonWarningDialog
+import com.example.ui.components.BackupRestoreSummaryDialog
+import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.InlineErrorText
 import com.example.ui.components.ReconciliationDialog
 import com.example.ui.components.RestoreDataDialog
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
+import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.components.hisaabSwitchColors
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import com.example.core.backup.BackupRestoreSummary
 import kotlinx.coroutines.launch
+import android.os.Build
+import androidx.compose.material.icons.filled.BrightnessAuto
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.SlowMotionVideo
+import androidx.compose.ui.text.font.FontWeight
+import com.example.core.export.StatementFormat
+import com.example.data.model.TransactionItem
+import com.example.ui.components.StatementExportDialog
+import com.example.ui.theme.AccentPreset
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
+import com.example.ui.theme.Space
+import com.example.ui.theme.ThemeMode
 import java.io.File
 
 @Composable
@@ -96,6 +124,16 @@ fun SettingsScreen(
     accounts: List<AccountWithBalance>,
     categories: List<CategoryEntity>,
     recurringRules: List<RecurringRuleEntity>,
+    themeMode: ThemeMode = ThemeMode.LIGHT,
+    amoledMode: Boolean = true,
+    accentPreset: AccentPreset = AccentPreset.EMERALD_NOOR,
+    useWallpaperColors: Boolean = false,
+    reduceMotion: Boolean = false,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onAmoledModeChange: (Boolean) -> Unit = {},
+    onAccentPresetChange: (AccentPreset) -> Unit = {},
+    onUseWallpaperColorsChange: (Boolean) -> Unit = {},
+    onReduceMotionChange: (Boolean) -> Unit = {},
     onAddAccount: (name: String, type: AccountType, openingPaisa: Long, colorHex: String) -> Unit,
     onUpdateAccount: (AccountEntity) -> Unit,
     onAddCategory: (name: String, type: CategoryType, iconKey: String, colorHex: String, limitPaisa: Long?) -> Unit,
@@ -111,11 +149,21 @@ fun SettingsScreen(
         note: String
     ) -> Unit,
     onDeleteRecurringRule: (RecurringRuleEntity) -> Unit,
+    onExportEncryptedBackup: (suspend (CharArray) -> File)? = null,
+    onRestoreEncryptedBackup: (suspend (ByteArray, CharArray) -> Result<BackupRestoreSummary>)? = null,
     onExportJson: suspend () -> File,
     onRestoreJson: suspend (String) -> Result<String>,
+    allTransactions: List<TransactionItem> = emptyList(),
+    onGenerateStatement: (suspend (periodLabel: String, filtered: List<TransactionItem>, format: StatementFormat) -> File)? = null,
+    onNavigateToPrayerSettings: () -> Unit = {},
+    onNavigateToWidgets: () -> Unit = {},
+    onNavigateToDiagnostics: () -> Unit = {},
+    onReconcileAccount: ((accountId: Long, diffPaisa: Long, note: String) -> Unit)? = null,
+    onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = HisaabTheme.colors
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -134,12 +182,25 @@ fun SettingsScreen(
     var showAddRecurringDialog by remember { mutableStateOf(false) }
     var showReconciliationDialog by remember { mutableStateOf(false) }
     var showRestoreDialog by remember { mutableStateOf(false) }
+    var showEncryptedBackupDialog by remember { mutableStateOf(false) }
+    var showEncryptedRestoreDialog by remember { mutableStateOf(false) }
+    var showUnencryptedExportWarningDialog by remember { mutableStateOf(false) }
+    var showStatementExportDialog by remember { mutableStateOf(false) }
+    var restoreSummary by remember { mutableStateOf<BackupRestoreSummary?>(null) }
     var isExporting by remember { mutableStateOf(false) }
+    var isExportingEncrypted by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = colors.canvas,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            HisaabTopBar(
+                title = "Settings",
+                subtitle = "Accounts, categories, backup & theme"
+            )
+        }
     ) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
@@ -151,22 +212,329 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("settings_screen"),
-                contentPadding = PaddingValues(horizontal = if (isWideScreen) 24.dp else 20.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                contentPadding = PaddingValues(
+                    horizontal = if (isWideScreen) 24.dp else Space.l,
+                    vertical = Space.m
+                ),
+                verticalArrangement = Arrangement.spacedBy(Space.l)
             ) {
-            // Screen Header
+
+            // Appearance & Theme Section
             item {
-                Column {
-                    Text(
-                        text = "Settings & Ledger Management",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = ClayTextPrimary
-                    )
-                    Text(
-                        text = "Accounts, categories, recurring payments, and backup",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ClayTextSecondary
-                    )
+                ClaySectionCard(
+                    title = "APPEARANCE & THEME"
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Choose Light, Dark, or System mode, switch Pure Black AMOLED for OLED battery savings, and customize your accent palette.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
+
+                        // Live Theme & Surface Contrast Preview Card
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.canvas,
+                            border = BorderStroke(1.dp, colors.outlineStrong),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "LIVE PREVIEW · ${accentPreset.displayName.uppercase()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkSecondary
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(9999.dp),
+                                        color = colors.primaryContainer
+                                    ) {
+                                        Text(
+                                            text = if (colors.isDark) (if (amoledMode) "AMOLED" else "Dark") else "Light",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.surface,
+                                    border = BorderStroke(1.dp, colors.outline),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "Cash Wallet",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = colors.ink
+                                            )
+                                            Text(
+                                                text = "Sample card contrast check",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.inkSecondary
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = "+Rs. 12,500",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.income
+                                            )
+                                            Text(
+                                                text = "−Rs. 1,450",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.expense
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 3 Theme Options: Light (Default), Dark, System
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemeChoiceTile(
+                                title = "Light",
+                                subtitle = "Default",
+                                icon = Icons.Default.LightMode,
+                                isSelected = themeMode == ThemeMode.LIGHT,
+                                onClick = { onThemeModeChange(ThemeMode.LIGHT) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("theme_light_button")
+                            )
+
+                            ThemeChoiceTile(
+                                title = "Dark",
+                                subtitle = "Low light",
+                                icon = Icons.Default.DarkMode,
+                                isSelected = themeMode == ThemeMode.DARK,
+                                onClick = { onThemeModeChange(ThemeMode.DARK) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("theme_dark_button")
+                            )
+
+                            ThemeChoiceTile(
+                                title = "System",
+                                subtitle = "Auto sync",
+                                icon = Icons.Default.BrightnessAuto,
+                                isSelected = themeMode == ThemeMode.SYSTEM,
+                                onClick = { onThemeModeChange(ThemeMode.SYSTEM) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("theme_system_button")
+                            )
+                        }
+
+                        // Curated Accent Palette Presets
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Default.Palette, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = "Accent Palette",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.ink
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AccentPreset.entries.forEach { preset ->
+                                    val isSelected = accentPreset == preset
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isSelected) colors.primaryContainer else colors.surfaceRaised)
+                                            .border(
+                                                if (isSelected) 2.dp else 1.dp,
+                                                if (isSelected) colors.primary else colors.outline,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { onAccentPresetChange(preset) }
+                                            .padding(vertical = 10.dp, horizontal = 6.dp)
+                                            .testTag("accent_preset_${preset.name.lowercase()}"),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(preset.swatchHex))
+                                                .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = preset.displayName.substringBefore(' '),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) colors.onPrimaryContainer else colors.ink
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Pure Black AMOLED mode toggle (for OLED screens)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Contrast,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Pure Black AMOLED Theme",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.ink
+                                    )
+                                    Text(
+                                        text = "Pitch black background for OLED battery savings",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.inkSecondary
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = amoledMode,
+                                onCheckedChange = { onAmoledModeChange(it) },
+                                colors = hisaabSwitchColors(),
+                                modifier = Modifier.testTag("amoled_mode_switch")
+                            )
+                        }
+
+                        // Reduce Motion Toggle
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SlowMotionVideo,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Reduce Motion",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.ink
+                                    )
+                                    Text(
+                                        text = "Instant theme & progress transitions without animation",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.inkSecondary
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = reduceMotion,
+                                onCheckedChange = { onReduceMotionChange(it) },
+                                colors = hisaabSwitchColors(),
+                                modifier = Modifier.testTag("reduce_motion_switch")
+                            )
+                        }
+
+                        if (Build.VERSION.SDK_INT >= 31) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceRaised)
+                                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Wallpaper Dynamic Colors",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.ink
+                                    )
+                                    Text(
+                                        text = "Adapt Material controls to your device wallpaper",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.inkSecondary
+                                    )
+                                }
+                                Switch(
+                                    checked = useWallpaperColors,
+                                    onCheckedChange = { onUseWallpaperColorsChange(it) },
+                                    colors = hisaabSwitchColors()
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -181,14 +549,14 @@ fun SettingsScreen(
                         accounts.forEach { item ->
                             val color = runCatching {
                                 Color(android.graphics.Color.parseColor(item.account.colorHex))
-                            }.getOrDefault(ClayInkDeep)
+                            }.getOrDefault(colors.primary)
 
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(ClaySurface)
-                                    .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceRaised)
+                                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                                     .clickable { editingAccount = item.account }
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -206,7 +574,8 @@ fun SettingsScreen(
                                         Text(
                                             text = item.account.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = ClayTextPrimary
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.ink
                                         )
                                         val typeLabel = when (item.account.type) {
                                             AccountType.CASH_WALLET -> "Cash Wallet"
@@ -217,7 +586,7 @@ fun SettingsScreen(
                                         Text(
                                             text = typeLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = ClayTextSecondary
+                                            color = colors.inkSecondary
                                         )
                                     }
                                 }
@@ -225,7 +594,8 @@ fun SettingsScreen(
                                 Text(
                                     text = Money.formatPkr(item.balancePaisa),
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = ClayTextPrimary
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.ink
                                 )
                             }
                         }
@@ -242,16 +612,12 @@ fun SettingsScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         categories.forEach { cat ->
-                            val color = runCatching {
-                                Color(android.graphics.Color.parseColor(cat.colorHex))
-                            }.getOrDefault(ClayInkDeep)
-
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(ClaySurface)
-                                    .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                                    .background(colors.surfaceRaised)
+                                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                                     .clickable { editingCategory = cat }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -262,13 +628,13 @@ fun SettingsScreen(
                                         modifier = Modifier
                                             .size(28.dp)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(ClayAccentLime.copy(alpha = 0.5f)),
+                                            .background(colors.primaryContainer.copy(alpha = 0.5f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = CategoryIconHelper.getIcon(cat.iconKey),
                                             contentDescription = null,
-                                            tint = ClayInkDeep,
+                                            tint = colors.primary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -277,12 +643,13 @@ fun SettingsScreen(
                                         Text(
                                             text = cat.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = ClayTextPrimary
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.ink
                                         )
                                         Text(
                                             text = cat.type.name,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = ClayTextSecondary
+                                            color = colors.inkSecondary
                                         )
                                     }
                                 }
@@ -291,7 +658,7 @@ fun SettingsScreen(
                                     Text(
                                         text = "Limit: ${Money.formatPkr(limit)}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ClayTextSecondary
+                                        color = colors.inkSecondary
                                     )
                                 }
                             }
@@ -312,7 +679,7 @@ fun SettingsScreen(
                             Text(
                                 text = "No recurring rules set. Add rent, salary, or utility schedules for automated due reminders.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = ClayTextSecondary
+                                color = colors.inkSecondary
                             )
                         } else {
                             recurringRules.forEach { rule ->
@@ -320,8 +687,8 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(ClaySurface)
-                                        .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                                        .background(colors.surfaceRaised)
+                                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -330,7 +697,7 @@ fun SettingsScreen(
                                         Icon(
                                             imageVector = Icons.Default.Alarm,
                                             contentDescription = null,
-                                            tint = ClayInkDeep,
+                                            tint = colors.ink,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
@@ -338,21 +705,24 @@ fun SettingsScreen(
                                             Text(
                                                 text = rule.title,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = ClayTextPrimary
+                                                color = colors.ink
                                             )
                                             Text(
                                                 text = "${rule.frequency.name.lowercase().replaceFirstChar { it.uppercase() }} · ${Money.formatPkr(rule.amountPaisa)}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = ClayTextSecondary
+                                                color = colors.inkSecondary
                                             )
                                         }
                                     }
 
-                                    IconButton(onClick = { onDeleteRecurringRule(rule) }) {
+                                    IconButton(
+                                        onClick = { onDeleteRecurringRule(rule) },
+                                        modifier = Modifier.size(Sizes.minTouch)
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Default.DeleteOutline,
                                             contentDescription = "Delete rule",
-                                            tint = ClayTextSecondary,
+                                            tint = colors.inkSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -371,8 +741,8 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(ClaySurface)
-                                .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                                 .clickable { showReconciliationDialog = true }
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -380,7 +750,7 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.Default.Balance,
                                 contentDescription = "Reconciliation",
-                                tint = ClayInkDeep,
+                                tint = colors.ink,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
@@ -388,12 +758,12 @@ fun SettingsScreen(
                                 Text(
                                     text = "Account Reconciliation Tool",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = ClayTextPrimary
+                                    color = colors.ink
                                 )
                                 Text(
                                     text = "Compare physical wallet/statement with Hisaab balance without automatic distortion",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = ClayTextSecondary
+                                    color = colors.inkSecondary
                                 )
                             }
                         }
@@ -410,8 +780,8 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(ClaySurface)
-                                .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -423,7 +793,7 @@ fun SettingsScreen(
                                 Icon(
                                     imageVector = Icons.Default.Lock,
                                     contentDescription = null,
-                                    tint = ClayInkDeep,
+                                    tint = colors.ink,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -431,12 +801,12 @@ fun SettingsScreen(
                                     Text(
                                         text = "Require Lock to Open App",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = ClayTextPrimary
+                                        color = colors.ink
                                     )
                                     Text(
                                         text = "Locks app after 15s in background or on launch",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = ClayTextSecondary
+                                        color = colors.inkSecondary
                                     )
                                 }
                             }
@@ -449,12 +819,7 @@ fun SettingsScreen(
                                         securityManager.setLockConfigured(enabled)
                                     }
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = ClayInkDeep,
-                                    checkedTrackColor = ClayAccentLime,
-                                    uncheckedThumbColor = ClayTextSecondary,
-                                    uncheckedTrackColor = ClaySurface
-                                ),
+                                colors = hisaabSwitchColors(),
                                 modifier = Modifier.testTag("app_lock_switch")
                             )
                         }
@@ -464,8 +829,8 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(ClaySurface)
-                                .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -477,7 +842,7 @@ fun SettingsScreen(
                                 Icon(
                                     imageVector = Icons.Default.Fingerprint,
                                     contentDescription = null,
-                                    tint = ClayInkDeep,
+                                    tint = colors.ink,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -485,12 +850,12 @@ fun SettingsScreen(
                                     Text(
                                         text = "Enable Fingerprint Biometrics",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = ClayTextPrimary
+                                        color = colors.ink
                                     )
                                     Text(
                                         text = "Fast biometric unlock with device sensor",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = ClayTextSecondary
+                                        color = colors.inkSecondary
                                     )
                                 }
                             }
@@ -498,10 +863,7 @@ fun SettingsScreen(
                                 checked = isBiometricEnabled,
                                 onCheckedChange = { securityManager.setBiometricEnabled(it) },
                                 enabled = isLockConfigured,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = ClayInkDeep,
-                                    checkedTrackColor = ClayAccentLime
-                                ),
+                                colors = hisaabSwitchColors(),
                                 modifier = Modifier.testTag("biometric_switch")
                             )
                         }
@@ -511,8 +873,8 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(ClaySurface)
-                                .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                                 .clickable { showSetPinDialog = true }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -522,7 +884,7 @@ fun SettingsScreen(
                                 Icon(
                                     imageVector = Icons.Default.Password,
                                     contentDescription = null,
-                                    tint = ClayInkDeep,
+                                    tint = colors.ink,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -530,20 +892,22 @@ fun SettingsScreen(
                                     Text(
                                         text = "Change 4-Digit Vault PIN",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = ClayTextPrimary
+                                        color = colors.ink
                                     )
                                     Text(
                                         text = if (securityManager.hasVaultPin()) "Custom PIN configured" else "Default PIN: 1234",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = ClayTextSecondary
+                                        color = colors.inkSecondary
                                     )
                                 }
                             }
                             OutlinedButton(
                                 onClick = { showSetPinDialog = true },
-                                modifier = Modifier.heightIn(min = 40.dp).testTag("change_pin_button")
+                                border = BorderStroke(1.dp, colors.outline),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
+                                modifier = Modifier.heightIn(min = Sizes.minTouch).testTag("change_pin_button")
                             ) {
-                                Text("Edit PIN", style = MaterialTheme.typography.labelSmall, color = ClayInkDeep)
+                                Text("Edit PIN", style = MaterialTheme.typography.labelSmall)
                             }
                         }
 
@@ -552,8 +916,8 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(ClaySurface)
-                                .border(1.dp, ClayBorderHairline, RoundedCornerShape(12.dp))
+                                .background(colors.surfaceRaised)
+                                .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -565,7 +929,7 @@ fun SettingsScreen(
                                 Icon(
                                     imageVector = Icons.Default.Security,
                                     contentDescription = null,
-                                    tint = ClayInkDeep,
+                                    tint = colors.ink,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -573,12 +937,12 @@ fun SettingsScreen(
                                     Text(
                                         text = "Recent Apps Privacy Shield",
                                         style = MaterialTheme.typography.titleSmall,
-                                        color = ClayTextPrimary
+                                        color = colors.ink
                                     )
                                     Text(
                                         text = "Blocks system screenshots in app switcher",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = ClayTextSecondary
+                                        color = colors.inkSecondary
                                     )
                                 }
                             }
@@ -588,10 +952,7 @@ fun SettingsScreen(
                                     val activity = context as? android.app.Activity
                                     securityManager.setFlagSecureEnabled(activity, enabled)
                                 },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = ClayInkDeep,
-                                    checkedTrackColor = ClayAccentLime
-                                ),
+                                colors = hisaabSwitchColors(),
                                 modifier = Modifier.testTag("flag_secure_switch")
                             )
                         }
@@ -602,62 +963,173 @@ fun SettingsScreen(
             // Data Export & Restore Section
             item {
                 ClaySectionCard(title = "DATA BACKUP & RESTORE") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = "Export your entire ledger (accounts, categories, transactions, needs, rules) as a validated JSON file, or restore from an existing backup.",
+                            text = "Hisaab backups are 100% offline and encrypted using AES-256-GCM authenticated encryption (PBKDF2-HMAC-SHA256, 310,000 iterations). Your passphrase protects your data anywhere you store it.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
 
+                        // Primary Encrypted Actions
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = {
-                                    if (isExporting) return@Button
-                                    isExporting = true
-                                    scope.launch {
-                                        try {
-                                            val file = onExportJson()
-                                            isExporting = false
-                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "application/json"
-                                                putExtra(Intent.EXTRA_SUBJECT, "Hisaab Backup JSON")
-                                                putExtra(Intent.EXTRA_TEXT, "Hisaab JSON Backup file created on ${file.name}")
-                                            }
-                                            context.startActivity(
-                                                Intent.createChooser(shareIntent, "Save or share backup")
-                                            )
-                                            snackbarHostState.showSnackbar("Backup created: ${file.name}")
-                                        } catch (e: Exception) {
-                                            isExporting = false
-                                            snackbarHostState.showSnackbar("Export failed: ${e.message}")
-                                        }
-                                    }
-                                },
+                                onClick = { showEncryptedBackupDialog = true },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = ClayInkDeep,
-                                    contentColor = Color.White
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary
                                 ),
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_json_button")
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("create_hisaab_backup_button")
+                            ) {
+                                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (isExportingEncrypted) "Encrypting..." else "Encrypted Backup (.hisaab)")
+                            }
+
+                            Button(
+                                onClick = { showEncryptedRestoreDialog = true },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accentContainer,
+                                    contentColor = colors.ink
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("restore_hisaab_backup_button")
+                            ) {
+                                Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Restore .hisaab")
+                            }
+                        }
+
+                        HorizontalDivider(color = colors.outline, thickness = 1.dp)
+
+                        // Secondary Plain JSON Actions
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Unencrypted Plain JSON (Advanced)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                color = colors.ink
+                            )
+                            Text(
+                                text = "Exports plaintext JSON without password protection. Use with caution.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showUnencryptedExportWarningDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, colors.outline),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = Sizes.minTouch)
+                                    .testTag("export_json_button")
                             ) {
                                 Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isExporting) "Exporting..." else "Export JSON")
+                                Text(if (isExporting) "Exporting..." else "Plain JSON (Unencrypted)")
                             }
 
                             OutlinedButton(
                                 onClick = { showRestoreDialog = true },
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("restore_json_button")
+                                border = BorderStroke(1.dp, colors.outline),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = Sizes.minTouch)
+                                    .testTag("restore_json_button")
                             ) {
                                 Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Restore JSON")
+                                Text("Restore Plain JSON")
                             }
                         }
+
+                        if (onGenerateStatement != null) {
+                            HorizontalDivider(color = colors.outline, thickness = 1.dp)
+                            OutlinedButton(
+                                onClick = { showStatementExportDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, colors.primary),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_export_statement_button")
+                            ) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Export Monthly Statement (PDF & CSV)")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Prayer & Mosques Timetable
+            item {
+                ClaySectionCard(
+                    title = "PRAYER & MOSQUES TIMETABLE",
+                    actionTitle = "Configure",
+                    onAction = onNavigateToPrayerSettings
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Configure astronomical calculation methods (Karachi, MWL), Hanafi/Shafi Asr rules, minute adjustments, and manage your local mosque's jamaat timetable.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                }
+            }
+
+            // Home-Screen Widgets & Finance Reminders
+            item {
+                ClaySectionCard(
+                    title = "HOME-SCREEN WIDGETS",
+                    actionTitle = "Configure",
+                    onAction = onNavigateToWidgets
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Configure privacy masking for prices/dues on home screen widgets, set daily dues reminders, and add widgets to your home screen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                }
+            }
+
+            // Diagnostics & System Health
+            item {
+                ClaySectionCard(
+                    title = "DIAGNOSTICS & SYSTEM HEALTH",
+                    actionTitle = "Inspect",
+                    onAction = onNavigateToDiagnostics
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Inspect Room database schema version (v6), table metrics, alarm/notification status, and generate non-sensitive technical logs.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
                     }
                 }
             }
@@ -670,27 +1142,27 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.Default.Security,
                                 contentDescription = null,
-                                tint = ClayInkDeep,
+                                tint = colors.primary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "100% Offline & Local Privacy",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = ClayTextPrimary
+                                color = colors.ink
                             )
                         }
 
                         Text(
                             text = "Hisaab Do Bhai operates entirely on your device with no accounts, no telemetry, and no external AI dependencies. All monetary math uses exact integer paisa arithmetic, and account balances are derived deterministically from the ledger.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = ClayTextSecondary
+                            color = colors.inkSecondary
                         )
 
                         Text(
-                            text = "Version 2.0 (Clay Edition) · Pakistani Rupee (PKR)",
+                            text = "Version 5.1 (Clay Noor) · Pakistani Rupee (PKR) · 100% Offline",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ClayTextSecondary.copy(alpha = 0.7f)
+                            color = colors.inkSecondary
                         )
                     }
                 }
@@ -777,7 +1249,8 @@ fun SettingsScreen(
     if (showReconciliationDialog) {
         ReconciliationDialog(
             accounts = accounts,
-            onDismiss = { showReconciliationDialog = false }
+            onDismiss = { showReconciliationDialog = false },
+            onRecordAdjustment = onReconcileAccount
         )
     }
 
@@ -791,7 +1264,105 @@ fun SettingsScreen(
                     if (result.isSuccess) {
                         snackbarHostState.showSnackbar("Restore successful: ${result.getOrNull()}")
                     } else {
-                        snackbarHostState.showSnackbar("Restore error: ${result.exceptionOrNull()?.message}")
+                        val msg = result.exceptionOrNull()?.message ?: "Invalid backup data"
+                        onError("Restore failed: $msg")
+                    }
+                }
+            }
+        )
+    }
+
+    if (showEncryptedBackupDialog) {
+        CreateEncryptedBackupDialog(
+            onDismiss = { showEncryptedBackupDialog = false },
+            onConfirm = { passphrase ->
+                showEncryptedBackupDialog = false
+                if (onExportEncryptedBackup != null) {
+                    isExportingEncrypted = true
+                    scope.launch {
+                        try {
+                            val file = onExportEncryptedBackup(passphrase)
+                            isExportingEncrypted = false
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/octet-stream"
+                                putExtra(Intent.EXTRA_SUBJECT, "Hisaab Encrypted Backup (.hisaab)")
+                                putExtra(Intent.EXTRA_TEXT, "Hisaab encrypted backup (${file.name}). Protect your passphrase.")
+                            }
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(shareIntent, "Save or share encrypted backup")
+                                )
+                            }.onFailure {
+                                onError("No sharing app available on this device")
+                            }
+                            snackbarHostState.showSnackbar("Backup verified & created: ${file.name}")
+                        } catch (e: Exception) {
+                            isExportingEncrypted = false
+                            onError("Encrypted backup failed: ${e.message ?: "Unknown error"}")
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    if (showEncryptedRestoreDialog) {
+        RestoreEncryptedBackupDialog(
+            onDismiss = { showEncryptedRestoreDialog = false },
+            onRestore = { bytes, passphrase ->
+                showEncryptedRestoreDialog = false
+                if (onRestoreEncryptedBackup != null) {
+                    scope.launch {
+                        try {
+                            val result = onRestoreEncryptedBackup(bytes, passphrase)
+                            if (result.isSuccess) {
+                                restoreSummary = result.getOrNull()
+                            } else {
+                                onError("Restore failed: ${result.exceptionOrNull()?.message ?: "Invalid passphrase or file"}")
+                            }
+                        } catch (e: Exception) {
+                            onError("Restore failed: ${e.message ?: "Unknown error"}")
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    restoreSummary?.let { summary ->
+        BackupRestoreSummaryDialog(
+            summary = summary,
+            onDismiss = { restoreSummary = null }
+        )
+    }
+
+    if (showUnencryptedExportWarningDialog) {
+        UnencryptedJsonWarningDialog(
+            onDismiss = { showUnencryptedExportWarningDialog = false },
+            onConfirm = {
+                showUnencryptedExportWarningDialog = false
+                if (isExporting) return@UnencryptedJsonWarningDialog
+                isExporting = true
+                scope.launch {
+                    try {
+                        val file = onExportJson()
+                        isExporting = false
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/json"
+                            putExtra(Intent.EXTRA_SUBJECT, "Hisaab Backup JSON")
+                            putExtra(Intent.EXTRA_TEXT, "Hisaab JSON Backup file created on ${file.name}")
+                        }
+                        runCatching {
+                            context.startActivity(
+                                Intent.createChooser(shareIntent, "Save or share backup")
+                            )
+                        }.onFailure {
+                            onError("No sharing app available on this device")
+                        }
+                        snackbarHostState.showSnackbar("Backup created: ${file.name}")
+                    } catch (e: Exception) {
+                        isExporting = false
+                        onError("Backup export failed: ${e.message ?: "Unknown error"}")
                     }
                 }
             }
@@ -806,13 +1377,13 @@ fun SettingsScreen(
             onDismissRequest = { showSetPinDialog = false },
             modifier = Modifier.widthIn(max = 500.dp),
             shape = RoundedCornerShape(20.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = colors.surface,
             title = {
                 Text(
                     text = "Configure 4-Digit Vault PIN",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = ClayTextPrimary
+                    fontWeight = FontWeight.Bold,
+                    color = colors.ink
                 )
             },
             text = {
@@ -820,7 +1391,7 @@ fun SettingsScreen(
                     Text(
                         text = "Enter a 4-digit numeric code to unlock your private ledger if fingerprint is unavailable.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
                     OutlinedTextField(
                         value = newPin,
@@ -832,23 +1403,15 @@ fun SettingsScreen(
                         },
                         label = { Text("4-Digit PIN") },
                         singleLine = true,
+                        isError = pinError.isNotEmpty(),
                         shape = RoundedCornerShape(12.dp),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("vault_pin_input"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ClayInkDeep,
-                            unfocusedBorderColor = ClayBorderHairline
-                        )
+                        colors = hisaabOutlinedTextFieldColors()
                     )
-                    if (pinError.isNotEmpty()) {
-                        Text(
-                            text = pinError,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = com.example.ui.theme.SemanticExpense
-                        )
-                    }
+                    InlineErrorText(error = pinError.ifEmpty { null })
                 }
             },
             confirmButton = {
@@ -858,14 +1421,16 @@ fun SettingsScreen(
                             securityManager.setVaultPin(newPin)
                             securityManager.setLockConfigured(true)
                             showSetPinDialog = false
-                            Toast.makeText(context, "Vault PIN updated & lock enabled!", Toast.LENGTH_SHORT).show()
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Vault PIN updated and lock enabled")
+                            }
                         } else {
                             pinError = "PIN must be exactly 4 digits"
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.heightIn(min = 44.dp).testTag("save_pin_button")
+                    modifier = Modifier.heightIn(min = Sizes.minTouch).testTag("save_pin_button")
                 ) {
                     Text("Save PIN")
                 }
@@ -873,28 +1438,39 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(
                     onClick = { showSetPinDialog = false },
-                    modifier = Modifier.heightIn(min = 44.dp)
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
                 ) {
-                    Text("Cancel", color = ClayTextSecondary)
+                    Text("Cancel", color = colors.inkSecondary)
                 }
             }
+        )
+    }
+
+    if (showStatementExportDialog && onGenerateStatement != null) {
+        StatementExportDialog(
+            allTransactions = allTransactions,
+            onGenerateFile = onGenerateStatement,
+            onDismiss = { showStatementExportDialog = false },
+            onSuccess = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+            onError = onError
         )
     }
 }
 
 @Composable
-private fun ClaySectionCard(
+internal fun ClaySectionCard(
     title: String,
     actionTitle: String? = null,
     onAction: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
+    val colors = HisaabTheme.colors
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, ClayBorderHairline, RoundedCornerShape(18.dp)),
-        color = MaterialTheme.colorScheme.surface,
+            .border(1.dp, colors.outline, RoundedCornerShape(18.dp)),
+        color = colors.surface,
         shape = RoundedCornerShape(18.dp)
     ) {
         Column(
@@ -910,25 +1486,33 @@ private fun ClaySectionCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelSmall,
-                    color = ClayTextSecondary,
+                    color = colors.inkSecondary,
                     letterSpacing = 0.8.sp
                 )
 
                 if (actionTitle != null && onAction != null) {
                     Box(
                         modifier = Modifier
+                            .heightIn(min = Sizes.minTouch)
                             .clip(RoundedCornerShape(9999.dp))
-                            .background(ClayAccentLime.copy(alpha = 0.25f))
-                            .border(1.dp, ClayAccentLime.copy(alpha = 0.6f), RoundedCornerShape(9999.dp))
                             .clickable { onAction() }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = actionTitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = ClayInkDeep
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9999.dp))
+                                .background(colors.accentContainer)
+                                .border(1.dp, colors.accent.copy(alpha = 0.6f), RoundedCornerShape(9999.dp))
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = actionTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.ink
+                            )
+                        }
                     }
                 }
             }
@@ -937,5 +1521,52 @@ private fun ClaySectionCard(
 
             content()
         }
+    }
+}
+
+@Composable
+private fun ThemeChoiceTile(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = HisaabTheme.colors
+    val bgColor = if (isSelected) colors.primaryContainer else colors.surfaceRaised
+    val borderColor = if (isSelected) colors.primary else colors.outline
+    val iconColor = if (isSelected) colors.primary else colors.inkSecondary
+    val titleColor = if (isSelected) colors.ink else colors.inkSecondary
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .border(if (isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconColor,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+            ),
+            color = titleColor
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isSelected) colors.primary else colors.inkSecondary
+        )
     }
 }

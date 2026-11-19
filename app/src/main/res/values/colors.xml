@@ -7,4 +7,14 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="widget_preview_bg">#FF1E1E1E</color>
+    <color name="widget_preview_card">#FF2A2A2A</color>
+    <color name="widget_preview_text">#FFEAEAEA</color>
+    <color name="widget_preview_subtext">#FFA0A0A0</color>
+    <color name="widget_preview_prayer">#FF10B981</color>
+    <color name="widget_preview_primary">#FF3B82F6</color>
+    <color name="widget_preview_expense">#FFEF4444</color>
+    <color name="widget_preview_income">#FF10B981</color>
+    <color name="widget_preview_transfer">#FF6366F1</color>
+    <color name="widget_preview_debt">#FFF59E0B</color>
 </resources>

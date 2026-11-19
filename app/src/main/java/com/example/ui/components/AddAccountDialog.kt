@@ -3,25 +3,23 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -41,7 +38,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.domain.Money
-import com.example.ui.theme.ClayBorderHairline
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun AddAccountDialog(
@@ -49,6 +47,7 @@ fun AddAccountDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, type: AccountType, openingBalancePaisa: Long, colorHex: String) -> Unit
 ) {
+    val colors = HisaabTheme.colors
     var name by remember { mutableStateOf(initialAccount?.name ?: "") }
     var selectedType by remember { mutableStateOf(initialAccount?.type ?: AccountType.CASH_WALLET) }
     var openingBalanceText by remember {
@@ -66,17 +65,34 @@ fun AddAccountDialog(
     var selectedColor by remember {
         mutableStateOf(initialAccount?.colorHex ?: colorPalette.first())
     }
-    var nameError by remember { mutableStateOf(false) }
+    var submitAttempted by remember { mutableStateOf(false) }
+
+    val parsedOpening = if (openingBalanceText.isBlank()) 0L else Money.parsePaisa(openingBalanceText)
+    val nameError = if (submitAttempted && name.isBlank()) "Account name cannot be blank" else null
+    val balanceError = if (submitAttempted && (parsedOpening == null || parsedOpening < 0L)) "Enter a valid non-negative balance" else null
+
+    val typeOptions = remember {
+        AccountType.values().map { type ->
+            val displayLabel = when (type) {
+                AccountType.CASH_WALLET -> "Cash Wallet"
+                AccountType.BANK -> "Bank"
+                AccountType.SAVINGS -> "Savings"
+                AccountType.OTHER -> "Other"
+            }
+            FilterPillOption(type, displayLabel)
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
         shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = colors.surface,
         title = {
             Text(
                 text = if (initialAccount == null) "New Account" else "Edit Account",
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink
             )
         },
         text = {
@@ -86,55 +102,30 @@ fun AddAccountDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = {
-                        name = it
-                        nameError = it.isBlank()
-                    },
+                    onValueChange = { name = it },
                     label = { Text("Account Name *") },
-                    isError = nameError,
-                    supportingText = if (nameError) { { Text("Account name cannot be blank") } } else null,
+                    isError = nameError != null,
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("account_name_input")
                 )
+                InlineErrorText(nameError)
 
                 Text(
                     text = "Account Type",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = colors.inkSecondary
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    AccountType.values().forEach { type ->
-                        val displayLabel = when (type) {
-                            AccountType.CASH_WALLET -> "Cash Wallet"
-                            AccountType.BANK -> "Bank"
-                            AccountType.SAVINGS -> "Savings"
-                            AccountType.OTHER -> "Other"
-                        }
-                        FilterChip(
-                            selected = selectedType == type,
-                            onClick = { selectedType = type },
-                            label = { Text(displayLabel, style = MaterialTheme.typography.labelSmall) },
-                            shape = RoundedCornerShape(10.dp),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedType == type,
-                                borderColor = ClayBorderHairline,
-                                selectedBorderColor = MaterialTheme.colorScheme.primary
-                            ),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                selectedLabelColor = MaterialTheme.colorScheme.primary
-                            )
-                        )
-                    }
-                }
+                HisaabFilterRow(
+                    options = typeOptions,
+                    selectedValue = selectedType,
+                    onSelect = { selectedType = it },
+                    contentPadding = PaddingValues(0.dp)
+                )
 
                 OutlinedTextField(
                     value = openingBalanceText,
@@ -144,22 +135,27 @@ fun AddAccountDialog(
                         }
                     },
                     label = { Text("Opening Balance (PKR)") },
+                    isError = balanceError != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("account_opening_balance_input")
                 )
+                InlineErrorText(balanceError)
 
                 Text(
                     text = "Color Accent",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
+                    color = colors.inkSecondary
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     colorPalette.forEach { hex ->
@@ -168,16 +164,23 @@ fun AddAccountDialog(
 
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(Sizes.minTouch)
                                 .clip(CircleShape)
-                                .background(color)
-                                .border(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else ClayBorderHairline,
-                                    shape = CircleShape
-                                )
-                                .clickable { selectedColor = hex }
-                        )
+                                .clickable { selectedColor = hex },
+                            contentAlignment = androidx.compose.ui.Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .border(
+                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        color = if (isSelected) colors.ink else colors.outline,
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
                     }
                 }
             }
@@ -185,20 +188,19 @@ fun AddAccountDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isBlank()) {
-                        nameError = true
+                    submitAttempted = true
+                    if (name.isBlank() || parsedOpening == null || parsedOpening < 0L) {
                         return@Button
                     }
-                    val openingPaisa = Money.parsePaisa(openingBalanceText) ?: 0L
-                    onSave(name.trim(), selectedType, openingPaisa, selectedColor)
+                    onSave(name.trim(), selectedType, parsedOpening, selectedColor)
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = Sizes.minTouch)
                     .testTag("account_save_button")
             ) {
                 Text("Save")
@@ -208,10 +210,11 @@ fun AddAccountDialog(
             TextButton(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Cancel", color = MaterialTheme.colorScheme.secondary)
+                Text("Cancel", color = colors.inkSecondary)
             }
         }
     )
 }
+

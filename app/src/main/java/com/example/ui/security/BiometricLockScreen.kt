@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -50,7 +52,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -59,14 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
-import com.example.ui.theme.SemanticExpense
+import com.example.ui.theme.HisaabTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -169,21 +163,27 @@ fun BiometricLockScreen(
         }
     }
 
+    val colors = HisaabTheme.colors
+
     Surface(
         modifier = modifier
             .fillMaxSize()
             .testTag("biometric_lock_screen"),
-        color = MaterialTheme.colorScheme.background
+        color = colors.canvas,
+        contentColor = colors.ink
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 440.dp)
-                    .padding(horizontal = 24.dp, vertical = 28.dp),
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
@@ -196,14 +196,14 @@ fun BiometricLockScreen(
                     modifier = Modifier
                         .size(76.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(ClaySurface)
-                        .border(1.5.dp, ClayBorderHairline, RoundedCornerShape(24.dp)),
+                        .background(colors.surfaceRaised)
+                        .border(1.5.dp, colors.outline, RoundedCornerShape(24.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Vault Locked",
-                        tint = ClayInkDeep,
+                        tint = colors.primary,
                         modifier = Modifier.size(36.dp)
                     )
                 }
@@ -214,13 +214,13 @@ fun BiometricLockScreen(
                     text = "Hisaab Do Bhai",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = ClayTextPrimary
+                    color = colors.ink
                 )
 
                 Text(
-                    text = "حفاظتی والٹ • Private Financial Vault",
+                    text = "Private Financial Vault",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = ClayTextSecondary,
+                    color = colors.inkSecondary,
                     textAlign = TextAlign.Center
                 )
 
@@ -241,14 +241,14 @@ fun BiometricLockScreen(
                                 .clip(CircleShape)
                                 .background(
                                     when {
-                                        isError -> SemanticExpense
-                                        isFilled -> ClayAccentLime
-                                        else -> ClaySurface
+                                        isError -> colors.error
+                                        isFilled -> colors.primary
+                                        else -> colors.surfaceRaised
                                     }
                                 )
                                 .border(
                                     width = 1.5.dp,
-                                    color = if (isError) SemanticExpense else if (isFilled) ClayInkDeep else ClayBorderHairline,
+                                    color = if (isError) colors.error else if (isFilled) colors.primary else colors.outline,
                                     shape = CircleShape
                                 )
                         )
@@ -258,7 +258,7 @@ fun BiometricLockScreen(
                 Text(
                     text = statusMessage,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isError) SemanticExpense else ClayTextSecondary,
+                    color = if (isError) colors.error else colors.inkSecondary,
                     modifier = Modifier.padding(top = 8.dp),
                     textAlign = TextAlign.Center
                 )
@@ -275,8 +275,8 @@ fun BiometricLockScreen(
                         modifier = Modifier
                             .scale(pulseScale)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(ClaySurface)
-                            .border(1.5.dp, ClayBorderHairline, RoundedCornerShape(20.dp))
+                            .background(colors.surfaceRaised)
+                            .border(1.5.dp, colors.outline, RoundedCornerShape(20.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(),
@@ -293,7 +293,7 @@ fun BiometricLockScreen(
                             Icon(
                                 imageVector = Icons.Default.Fingerprint,
                                 contentDescription = "Scan Fingerprint",
-                                tint = ClayInkDeep,
+                                tint = colors.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -301,7 +301,7 @@ fun BiometricLockScreen(
                                 text = "Scan Fingerprint",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = ClayInkDeep
+                                color = colors.ink
                             )
                         }
                     }
@@ -334,8 +334,8 @@ fun BiometricLockScreen(
                                             .weight(1f)
                                             .height(58.dp)
                                             .clip(RoundedCornerShape(16.dp))
-                                            .background(ClaySurface)
-                                            .border(1.dp, ClayBorderHairline, RoundedCornerShape(16.dp))
+                                            .background(colors.surfaceRaised)
+                                            .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
                                             .clickable(
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = ripple(),
@@ -350,7 +350,7 @@ fun BiometricLockScreen(
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.Backspace,
                                                 contentDescription = "Backspace",
-                                                tint = ClayInkDeep,
+                                                tint = colors.ink,
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         } else {
@@ -358,7 +358,7 @@ fun BiometricLockScreen(
                                                 text = char.toString(),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = ClayInkDeep
+                                                color = colors.ink
                                             )
                                         }
                                     }

@@ -6,12 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -27,10 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 import java.io.File
 
 @Composable
@@ -38,6 +33,7 @@ fun ReceiptViewerDialog(
     filePath: String,
     onDismiss: () -> Unit
 ) {
+    val colors = HisaabTheme.colors
     val bitmap = remember(filePath) {
         val file = File(filePath)
         if (file.exists()) {
@@ -49,9 +45,15 @@ fun ReceiptViewerDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 500.dp),
         shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = colors.surfaceRaised,
+        titleContentColor = colors.ink,
+        textContentColor = colors.ink,
         title = {
-            Text(text = "Receipt Attachment", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "Receipt Attachment",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.ink
+            )
         },
         text = {
             Column(
@@ -64,8 +66,8 @@ fun ReceiptViewerDialog(
                             .fillMaxWidth()
                             .height(280.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp))
-                            .background(ClaySurface),
+                            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+                            .background(colors.surface),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
@@ -81,14 +83,14 @@ fun ReceiptViewerDialog(
                             .fillMaxWidth()
                             .height(180.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, ClayBorderHairline, RoundedCornerShape(14.dp))
-                            .background(ClaySurface),
+                            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+                            .background(colors.surface),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Receipt image not found on local storage",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = colors.inkSecondary
                         )
                     }
                 }
@@ -98,14 +100,15 @@ fun ReceiptViewerDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ClayInkDeep,
-                    contentColor = androidx.compose.ui.graphics.Color.White
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
                 Text("Close")
             }
         }
     )
 }
+

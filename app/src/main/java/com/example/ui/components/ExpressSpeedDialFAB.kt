@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.FlashOn
@@ -41,8 +40,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
@@ -57,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -66,17 +64,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.Money
-import com.example.ui.theme.ClayAccentLime
-import com.example.ui.theme.ClayBorderHairline
-import com.example.ui.theme.ClayInkDeep
-import com.example.ui.theme.ClaySurface
-import com.example.ui.theme.ClayTextPrimary
-import com.example.ui.theme.ClayTextSecondary
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 data class SpeedDialPreset(
     val id: String,
     val title: String,
-    val urduTitle: String,
+    val subtitle: String,
     val amountPaisa: Long,
     val categoryName: String,
     val icon: ImageVector,
@@ -88,6 +82,7 @@ fun ExpressSpeedDialFAB(
     onQuickLog: (title: String, amountPaisa: Long, categoryName: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = HisaabTheme.colors
     var expanded by remember { mutableStateOf(false) }
     var showCustomQuickDialog by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
@@ -103,8 +98,8 @@ fun ExpressSpeedDialFAB(
             SpeedDialPreset(
                 id = "chai",
                 title = "Chai / Tea",
-                urduTitle = "چائے",
-                amountPaisa = 100_00L, // PKR 100
+                subtitle = "Snacks",
+                amountPaisa = 100_00L,
                 categoryName = "Food & Dining",
                 icon = Icons.Default.LocalCafe,
                 accentColor = Color(0xFFD4A373)
@@ -112,44 +107,44 @@ fun ExpressSpeedDialFAB(
             SpeedDialPreset(
                 id = "fuel",
                 title = "Petrol / Fuel",
-                urduTitle = "پٹرول",
-                amountPaisa = 1000_00L, // PKR 1,000
+                subtitle = "Commute",
+                amountPaisa = 1000_00L,
                 categoryName = "Fuel & Transport",
                 icon = Icons.Default.DirectionsCar,
                 accentColor = Color(0xFFE07A5F)
             ),
             SpeedDialPreset(
                 id = "sauda",
-                title = "Daily Sauda",
-                urduTitle = "سودا سلف",
-                amountPaisa = 500_00L, // PKR 500
+                title = "Daily Groceries",
+                subtitle = "Pantry",
+                amountPaisa = 500_00L,
                 categoryName = "Groceries",
                 icon = Icons.Default.ShoppingCart,
                 accentColor = Color(0xFF81B29A)
             ),
             SpeedDialPreset(
                 id = "khana",
-                title = "Lunch / Khana",
-                urduTitle = "کھانا",
-                amountPaisa = 400_00L, // PKR 400
+                title = "Lunch / Meal",
+                subtitle = "Dining",
+                amountPaisa = 400_00L,
                 categoryName = "Food & Dining",
                 icon = Icons.Default.Fastfood,
                 accentColor = Color(0xFFF2CC8F)
             ),
             SpeedDialPreset(
                 id = "load",
-                title = "Mobile Load",
-                urduTitle = "موبائل لوڈ",
-                amountPaisa = 250_00L, // PKR 250
+                title = "Mobile Top-up",
+                subtitle = "Airtime",
+                amountPaisa = 250_00L,
                 categoryName = "Bills & Utilities",
                 icon = Icons.Default.PhoneAndroid,
-                accentColor = Color(0xFF3D5A80)
+                accentColor = Color(0xFF5B8DEF)
             ),
             SpeedDialPreset(
                 id = "dawa",
-                title = "Medicine / Dawa",
-                urduTitle = "دوا",
-                amountPaisa = 300_00L, // PKR 300
+                title = "Medicine",
+                subtitle = "Pharmacy",
+                amountPaisa = 300_00L,
                 categoryName = "Healthcare",
                 icon = Icons.Default.MedicalServices,
                 accentColor = Color(0xFFE76F51)
@@ -162,40 +157,38 @@ fun ExpressSpeedDialFAB(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Expanded Preset Items
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn() + scaleIn(transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
-            exit = fadeOut() + scaleOut(transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f))
+            enter = fadeIn() + scaleIn(transformOrigin = TransformOrigin(1f, 1f)),
+            exit = fadeOut() + scaleOut(transformOrigin = TransformOrigin(1f, 1f))
         ) {
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Header badge
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(ClayInkDeep)
+                        .background(colors.primaryContainer)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "⚡ 1-TAP QUICK EXPENSES",
+                        text = "1-TAP QUICK EXPENSES",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = ClayAccentLime,
+                        color = colors.onPrimaryContainer,
                         fontSize = 10.sp
                     )
                 }
 
-                // Preset Pills
                 presets.forEach { preset ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
+                            .heightIn(min = Sizes.minTouch)
                             .clip(RoundedCornerShape(24.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.5.dp, ClayBorderHairline, RoundedCornerShape(24.dp))
+                            .background(colors.surfaceRaised)
+                            .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(),
@@ -210,22 +203,22 @@ fun ExpressSpeedDialFAB(
                     ) {
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "${preset.title} • ${preset.urduTitle}",
+                                text = "${preset.title} · ${preset.subtitle}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = ClayTextPrimary
+                                color = colors.ink
                             )
                             Text(
                                 text = Money.formatPkr(preset.amountPaisa),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ClayInkDeep,
+                                color = colors.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         Spacer(modifier = Modifier.width(10.dp))
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .background(preset.accentColor.copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center
@@ -240,13 +233,13 @@ fun ExpressSpeedDialFAB(
                     }
                 }
 
-                // Custom Fast Amount Button
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(ClaySurface)
-                        .border(1.5.dp, ClayBorderHairline, RoundedCornerShape(24.dp))
+                        .background(colors.surfaceRaised)
+                        .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(),
@@ -262,37 +255,37 @@ fun ExpressSpeedDialFAB(
                         text = "Custom Fast Log...",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = ClayInkDeep
+                        color = colors.ink
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(ClayAccentLime),
+                            .background(colors.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.FlashOn,
                             contentDescription = null,
-                            tint = ClayInkDeep,
-                            modifier = Modifier.size(20.dp)
+                            tint = colors.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
         }
 
-        // Refined Tactile Clay FAB Button
         Box(
             modifier = Modifier
+                .heightIn(min = Sizes.minTouch)
                 .shadow(elevation = 6.dp, shape = RoundedCornerShape(22.dp))
                 .clip(RoundedCornerShape(22.dp))
-                .background(ClayInkDeep)
-                .border(1.5.dp, ClayAccentLime.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+                .background(colors.primary)
+                .border(1.dp, colors.outlineStrong.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = ClayAccentLime),
+                    indication = ripple(color = colors.onPrimary),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         expanded = !expanded
@@ -310,26 +303,17 @@ fun ExpressSpeedDialFAB(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Express Speed Dial",
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(22.dp)
                         .rotate(rotation),
-                    tint = ClayAccentLime
+                    tint = colors.onPrimary
                 )
 
-                if (!expanded) {
-                    Text(
-                        text = "⚡ Express",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                } else {
-                    Text(
-                        text = "Close",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = ClayAccentLime
-                    )
-                }
+                Text(
+                    text = if (expanded) "Close" else "Quick Log",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onPrimary
+                )
             }
         }
     }
@@ -337,26 +321,30 @@ fun ExpressSpeedDialFAB(
     if (showCustomQuickDialog) {
         var quickAmountText by remember { mutableStateOf("") }
         var quickNote by remember { mutableStateOf("") }
+        var quickError by remember { mutableStateOf<String?>(null) }
 
         AlertDialog(
             onDismissRequest = { showCustomQuickDialog = false },
+            containerColor = colors.surfaceRaised,
+            titleContentColor = colors.ink,
+            textContentColor = colors.ink,
+            shape = RoundedCornerShape(20.dp),
             title = {
                 Text(
                     text = "Fast 5-Second Expense",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = ClayTextPrimary
+                    color = colors.ink
                 )
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Instantly logs into Cash Wallet under Food/Miscellaneous.",
+                        text = "Instantly logs into Cash Wallet under Food & Dining.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = ClayTextSecondary
+                        color = colors.inkSecondary
                     )
 
-                    // Quick Increment Buttons in Custom Dialog
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -365,21 +353,22 @@ fun ExpressSpeedDialFAB(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = Sizes.minTouch)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(ClaySurface)
-                                    .border(1.dp, ClayBorderHairline, RoundedCornerShape(10.dp))
+                                    .background(colors.surface)
+                                    .border(1.dp, colors.outline, RoundedCornerShape(10.dp))
                                     .clickable {
                                         val cur = quickAmountText.toLongOrNull() ?: 0L
                                         quickAmountText = (cur + inc).toString()
-                                    }
-                                    .padding(vertical = 6.dp),
+                                        quickError = null
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "+$inc",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = ClayInkDeep
+                                    color = colors.primary
                                 )
                             }
                         }
@@ -387,50 +376,69 @@ fun ExpressSpeedDialFAB(
 
                     OutlinedTextField(
                         value = quickAmountText,
-                        onValueChange = { if (it.all { c -> c.isDigit() }) quickAmountText = it },
-                        label = { Text("Amount (PKR)") },
+                        onValueChange = {
+                            if (it.all { c -> c.isDigit() }) {
+                                quickAmountText = it
+                                quickError = null
+                            }
+                        },
+                        label = { Text("Amount (PKR) *") },
                         singleLine = true,
+                        isError = quickError != null,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth().testTag("quick_amount_input"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ClayInkDeep,
-                            unfocusedBorderColor = ClayBorderHairline
-                        )
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("quick_amount_input"),
+                        colors = hisaabOutlinedTextFieldColors(),
+                        shape = RoundedCornerShape(12.dp)
                     )
                     OutlinedTextField(
                         value = quickNote,
                         onValueChange = { quickNote = it },
-                        label = { Text("Quick Note (Optional, e.g. Bakery, Rickshaw)") },
+                        label = { Text("Quick Note (Optional, e.g. Bakery)") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("quick_note_input"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ClayInkDeep,
-                            unfocusedBorderColor = ClayBorderHairline
-                        )
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("quick_note_input"),
+                        colors = hisaabOutlinedTextFieldColors(),
+                        shape = RoundedCornerShape(12.dp)
                     )
+                    InlineErrorText(error = quickError)
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         val amountPaisa = (quickAmountText.toLongOrNull() ?: 0L) * 100L
-                        if (amountPaisa > 0) {
-                            val note = quickNote.ifBlank { "Quick Expense" }
-                            onQuickLog(note, amountPaisa, "Food & Dining")
-                            showCustomQuickDialog = false
+                        if (amountPaisa <= 0L) {
+                            quickError = "Enter an amount greater than 0"
+                            return@Button
                         }
+                        val note = quickNote.trim().ifBlank { "Quick Expense" }
+                        onQuickLog(note, amountPaisa, "Food & Dining")
+                        showCustomQuickDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ClayInkDeep, contentColor = Color.White),
-                    modifier = Modifier.testTag("save_quick_custom_button")
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("save_quick_custom_button")
                 ) {
                     Text("Log Now")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCustomQuickDialog = false }) {
-                    Text("Cancel", color = ClayTextSecondary)
+                TextButton(
+                    onClick = { showCustomQuickDialog = false },
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
                 }
             }
         )
     }
 }
+
