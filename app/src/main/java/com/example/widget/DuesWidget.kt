@@ -41,7 +41,7 @@ class DuesWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val privacy = WidgetData.privacy(context)
         val data = WidgetData.dues(context, privacy)
-        provideContent { DuesContent(context, data) }
+        provideContent { DuesContent(context, data, privacy) }
     }
 }
 
@@ -50,15 +50,16 @@ class DuesWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 @Composable
-private fun DuesContent(context: Context, data: DuesWidgetData) {
+private fun DuesContent(context: Context, data: DuesWidgetData, privacy: WidgetPrivacy) {
+    val palette = WidgetColors.palette(privacy.themeStyle)
     val height = LocalSize.current.height
-    val maxLines = if (height >= 130.dp) 3 else 2
+    val maxLines = if (height >= 130.dp || privacy.compactMode) 3 else 2
 
     Column(
         modifier = GlanceModifier.fillMaxSize()
-            .background(WidgetColors.canvas)
+            .background(palette.canvas)
             .cornerRadius(20.dp)
-            .padding(12.dp)
+            .padding(if (privacy.compactMode) 10.dp else 12.dp)
             .clickable(openApp(context, "hisaab://dues"))
     ) {
         // Header
@@ -68,40 +69,40 @@ private fun DuesContent(context: Context, data: DuesWidgetData) {
         ) {
             Text(
                 text = context.getString(R.string.widget_dues_title),
-                style = TextStyle(color = WidgetColors.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                 modifier = GlanceModifier.defaultWeight()
             )
             Text(
                 text = data.dueCount.toString(),
-                style = TextStyle(color = WidgetColors.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                style = TextStyle(color = palette.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             )
         }
 
         if (data.overdueCount > 0) {
             Text(
                 text = context.getString(R.string.widget_dues_overdue, data.overdueCount),
-                style = TextStyle(color = WidgetColors.warning, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = palette.warning, fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1
             )
         }
 
-        Spacer(GlanceModifier.height(4.dp))
+        Spacer(GlanceModifier.height(if (privacy.compactMode) 2.dp else 4.dp))
 
         if (data.dueCount == 0 && data.overdueCount == 0) {
             Text(
                 text = context.getString(R.string.widget_dues_empty),
-                style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 13.sp)
+                style = TextStyle(color = palette.inkSecondary, fontSize = 13.sp)
             )
         } else {
             val visibleLines = data.lines.take(maxLines)
             for (line in visibleLines) {
                 Row(
-                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
+                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = if (privacy.compactMode) 1.dp else 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "${line.dateLabel} · ${line.title}",
-                        style = TextStyle(color = WidgetColors.ink, fontSize = 12.sp),
+                        style = TextStyle(color = palette.ink, fontSize = 12.sp),
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight()
                     )
@@ -109,7 +110,7 @@ private fun DuesContent(context: Context, data: DuesWidgetData) {
                     line.amountText?.let { amt ->
                         Text(
                             text = amt,
-                            style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                            style = TextStyle(color = palette.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                             maxLines = 1
                         )
                     }

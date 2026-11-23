@@ -1,13 +1,17 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,10 +28,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ImageNotSupported
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,17 +44,20 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -59,12 +69,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
 import com.example.core.finance.TransactionTagCodec
 import com.example.core.money.PkrFormatter
+import com.example.data.model.RecurringFrequency
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.ui.components.ClayButton
@@ -79,7 +88,9 @@ import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -94,6 +105,8 @@ fun TransactionDetailScreen(
     onUndoDelete: () -> Unit,
     onEdit: ((Long) -> Unit)? = null,
     onSaveAsTemplate: ((label: String, item: TransactionItem) -> Unit)? = null,
+    onDuplicate: ((TransactionItem) -> Unit)? = null,
+    onMakeRecurring: ((TransactionItem, RecurringFrequency) -> Unit)? = null,
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -104,6 +117,7 @@ fun TransactionDetailScreen(
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showTemplateDialog by remember { mutableStateOf(false) }
+    var showRecurringDialog by remember { mutableStateOf(false) }
 
     if (item == null) {
         Scaffold(
@@ -254,42 +268,92 @@ fun TransactionDetailScreen(
                 }
             }
 
-            if (canEditOrTemplate && (onEdit != null || onSaveAsTemplate != null)) {
+            val recurringAccountId = if (tx.type == TransactionType.INCOME) tx.toAccountId else tx.fromAccountId
+            val canMakeRecurring = (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.INCOME) &&
+                tx.categoryId != null &&
+                recurringAccountId != null
+            val hasPrimaryActions = canEditOrTemplate && (onEdit != null || onSaveAsTemplate != null)
+            val hasSecondaryActions = canEditOrTemplate && (onDuplicate != null || (onMakeRecurring != null && canMakeRecurring))
+
+            if (hasPrimaryActions || hasSecondaryActions) {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Space.s)
-                    ) {
-                        if (onEdit != null) {
-                            Button(
-                                onClick = { onEdit(tx.id) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.primary,
-                                    contentColor = colors.onPrimary
-                                ),
-                                shape = RoundedCornerShape(Radius.m),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        if (hasPrimaryActions) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Space.s)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Edit Entry")
+                                if (onEdit != null) {
+                                    Button(
+                                        onClick = { onEdit(tx.id) },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = colors.primary,
+                                            contentColor = colors.onPrimary
+                                        ),
+                                        shape = RoundedCornerShape(Radius.m),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = Sizes.minTouch)
+                                    ) {
+                                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Edit Entry", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+
+                                if (onSaveAsTemplate != null && (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.INCOME)) {
+                                    OutlinedButton(
+                                        onClick = { showTemplateDialog = true },
+                                        border = BorderStroke(1.dp, colors.outline),
+                                        shape = RoundedCornerShape(Radius.m),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = Sizes.minTouch)
+                                    ) {
+                                        Icon(Icons.Default.BookmarkAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Save Template", color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
 
-                        if (onSaveAsTemplate != null && (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.INCOME)) {
-                            OutlinedButton(
-                                onClick = { showTemplateDialog = true },
-                                border = BorderStroke(1.dp, colors.outline),
-                                shape = RoundedCornerShape(Radius.m),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
+                        if (hasSecondaryActions) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Space.s)
                             ) {
-                                Icon(Icons.Default.BookmarkAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Save Template", color = colors.ink)
+                                if (onDuplicate != null) {
+                                    OutlinedButton(
+                                        onClick = { onDuplicate(item) },
+                                        border = BorderStroke(1.dp, colors.outline),
+                                        shape = RoundedCornerShape(Radius.m),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = Sizes.minTouch)
+                                            .testTag("duplicate_transaction_button")
+                                    ) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Duplicate Today", color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+
+                                if (onMakeRecurring != null && canMakeRecurring) {
+                                    OutlinedButton(
+                                        onClick = { showRecurringDialog = true },
+                                        border = BorderStroke(1.dp, colors.outline),
+                                        shape = RoundedCornerShape(Radius.m),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = Sizes.minTouch)
+                                            .testTag("make_recurring_transaction_button")
+                                    ) {
+                                        Icon(Icons.Default.Repeat, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Make Recurring", color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                     }
@@ -362,6 +426,16 @@ fun TransactionDetailScreen(
 
             if (!tx.receiptPath.isNullOrBlank()) {
                 item {
+                    val receiptPath = tx.receiptPath
+                    val bitmapState by produceState<ReceiptBitmapState>(
+                        initialValue = ReceiptBitmapState.Loading,
+                        key1 = receiptPath
+                    ) {
+                        value = withContext(Dispatchers.IO) {
+                            loadDownsampledReceiptBitmap(receiptPath)
+                        }
+                    }
+
                     ClayCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "Attached Receipt",
@@ -372,19 +446,26 @@ fun TransactionDetailScreen(
 
                         Spacer(Modifier.height(Space.s))
 
-                        val receiptFile = File(tx.receiptPath)
-                        if (receiptFile.exists()) {
-                            val bitmap = remember(tx.receiptPath) {
-                                try {
-                                    BitmapFactory.decodeFile(receiptFile.absolutePath)
-                                } catch (e: Exception) {
-                                    null
+                        when (val state = bitmapState) {
+                            ReceiptBitmapState.Loading -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(140.dp)
+                                        .clip(RoundedCornerShape(Radius.m))
+                                        .background(colors.surfaceSunken),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "Loading receipt...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.inkSecondary
+                                    )
                                 }
                             }
-
-                            if (bitmap != null) {
+                            is ReceiptBitmapState.Ready -> {
                                 Image(
-                                    bitmap = bitmap.asImageBitmap(),
+                                    bitmap = state.bitmap.asImageBitmap(),
                                     contentDescription = "Receipt photo",
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -392,11 +473,10 @@ fun TransactionDetailScreen(
                                         .clip(RoundedCornerShape(Radius.m)),
                                     contentScale = ContentScale.Crop
                                 )
-                            } else {
+                            }
+                            ReceiptBitmapState.Missing -> {
                                 ReceiptMissingPlaceholder()
                             }
-                        } else {
-                            ReceiptMissingPlaceholder()
                         }
                     }
                 }
@@ -453,6 +533,76 @@ fun TransactionDetailScreen(
         )
     }
 
+    if (showRecurringDialog && onMakeRecurring != null) {
+        var selectedFrequency by remember { mutableStateOf(RecurringFrequency.MONTHLY) }
+        AlertDialog(
+            onDismissRequest = { showRecurringDialog = false },
+            containerColor = colors.surfaceRaised,
+            title = { Text("Create Recurring Schedule", color = colors.ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Text(
+                        text = "Repeat ${PkrFormatter.formatPaisa(tx.amountPaisa)} automatically for future due reminders.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary
+                    )
+                    Spacer(Modifier.height(Space.xs))
+                    RecurringFrequency.entries.forEach { freq ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
+                                .clip(RoundedCornerShape(Radius.s))
+                                .clickable { selectedFrequency = freq }
+                                .padding(horizontal = Space.xs),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedFrequency == freq,
+                                onClick = { selectedFrequency = freq },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = colors.primary,
+                                    unselectedColor = colors.inkSecondary
+                                )
+                            )
+                            Spacer(Modifier.width(Space.xs))
+                            Text(
+                                text = freq.name.lowercase().replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.ink
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onMakeRecurring(item, selectedFrequency)
+                        showRecurringDialog = false
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Recurring schedule created")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("confirm_make_recurring_button")
+                ) {
+                    Text("Create Rule")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showRecurringDialog = false },
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
+                }
+            }
+        )
+    }
+
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -496,6 +646,38 @@ fun TransactionDetailScreen(
             },
             containerColor = colors.surfaceRaised
         )
+    }
+}
+
+private sealed interface ReceiptBitmapState {
+    data object Loading : ReceiptBitmapState
+    data class Ready(val bitmap: Bitmap) : ReceiptBitmapState
+    data object Missing : ReceiptBitmapState
+}
+
+private fun loadDownsampledReceiptBitmap(path: String, maxDimensionPx: Int = 1024): ReceiptBitmapState {
+    return try {
+        val file = File(path)
+        if (!file.exists()) return ReceiptBitmapState.Missing
+        val boundsOptions = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeFile(file.absolutePath, boundsOptions)
+        val rawWidth = boundsOptions.outWidth
+        val rawHeight = boundsOptions.outHeight
+        if (rawWidth <= 0 || rawHeight <= 0) return ReceiptBitmapState.Missing
+
+        var sampleSize = 1
+        while ((rawWidth / sampleSize) > maxDimensionPx || (rawHeight / sampleSize) > maxDimensionPx) {
+            sampleSize *= 2
+        }
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+        }
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
+        if (bitmap != null) ReceiptBitmapState.Ready(bitmap) else ReceiptBitmapState.Missing
+    } catch (_: Exception) {
+        ReceiptBitmapState.Missing
     }
 }
 

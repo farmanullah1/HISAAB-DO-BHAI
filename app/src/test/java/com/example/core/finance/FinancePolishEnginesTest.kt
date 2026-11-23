@@ -290,4 +290,159 @@ class FinancePolishEnginesTest {
         assertTrue(alerts.any { it.id == "debt_overdue_2" && it.target == SmartAlertTarget.DEBT_DETAIL && it.targetId == 2L })
         assertTrue(alerts.any { it.id == "goal_done_4" && it.target == SmartAlertTarget.GOALS })
     }
+
+    @Test
+    fun smartAlertEngine_emitsCommitteeAndSpendingSurgeAlerts() {
+        val zone = ZoneOffset.UTC
+        val today = LocalDate.of(2026, 5, 15)
+
+        val activePool = KametiEntity(
+            id = 7L,
+            name = "Family Committee",
+            memberCount = 10,
+            contributionPaisa = 20_000_00L,
+            cadence = KametiCadence.MONTHLY,
+            startDateEpochDay = 20_000L,
+            totalInstallments = 10,
+            myPayoutInstallment = 3,
+            status = KametiStatus.ACTIVE,
+            archived = false
+        )
+        val archivedPool = activePool.copy(id = 8L, name = "Old Pool", archived = true)
+
+        val txs = listOf(
+            com.example.data.model.TransactionItem(
+                transaction = com.example.data.model.TransactionEntity(
+                    id = 1L,
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = 10_000_00L,
+                    note = "Last month groceries",
+                    dateEpochMs = LocalDate.of(2026, 4, 10).atStartOfDay(zone).toInstant().toEpochMilli() + 3_600_000L
+                ),
+                categoryName = "Groceries",
+                categoryIconKey = "cart",
+                categoryColorHex = "#165B40",
+                fromAccountName = "Cash",
+                toAccountName = null
+            ),
+            com.example.data.model.TransactionItem(
+                transaction = com.example.data.model.TransactionEntity(
+                    id = 2L,
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = 15_000_00L,
+                    note = "May groceries (+50%)",
+                    dateEpochMs = LocalDate.of(2026, 5, 10).atStartOfDay(zone).toInstant().toEpochMilli() + 3_600_000L
+                ),
+                categoryName = "Groceries",
+                categoryIconKey = "cart",
+                categoryColorHex = "#165B40",
+                fromAccountName = "Cash",
+                toAccountName = null
+            )
+        )
+
+        val alerts = SmartAlertEngine.evaluate(
+            debts = emptyList(),
+            pendingRecurring = emptyList(),
+            budgets = emptyList(),
+            goals = emptyList(),
+            today = today,
+            zoneId = zone,
+            kametis = listOf(activePool, archivedPool),
+            transactions = txs
+        )
+
+        val surgeAlert = alerts.firstOrNull { it.target == SmartAlertTarget.INSIGHTS }
+        assertNotNull(surgeAlert)
+        assertEquals(SmartAlertSeverity.WARNING, surgeAlert!!.severity)
+        assertTrue(surgeAlert.title.contains("50%"))
+
+        val kametiAlert = alerts.firstOrNull { it.target == SmartAlertTarget.KAMETI }
+        assertNotNull(kametiAlert)
+        assertTrue(kametiAlert!!.title.contains("1 active committee pool"))
+        assertTrue(kametiAlert.subtitle.contains("Family Committee"))
+    }
+
+    @Test
+    fun smartAlertEngine_emitsBackupFreshnessAlertsOnlyWhenEligible() {
+        val zone = ZoneOffset.UTC
+        val today = LocalDate.of(2026, 6, 15)
+        val todayEpoch = today.atStartOfDay(zone).toInstant().toEpochMilli()
+
+        fun sampleTx(id: Long, voided: Boolean = false) = com.example.data.model.TransactionItem(
+            transaction = com.example.data.model.TransactionEntity(
+                id = id,
+                type = TransactionType.EXPENSE,
+                amountPaisa = 50_000L,
+                note = "Entry $id",
+                dateEpochMs = todayEpoch,
+                voidedAtEpochMs = if (voided) todayEpoch else null
+            ),
+            categoryName = "Groceries",
+            categoryIconKey = "cart",
+            categoryColorHex = "#165B40",
+            fromAccountName = "Cash",
+            toAccountName = null
+        )
+
+        val nineActivePlusTwoVoided = (1L..9L).map { sampleTx(it) } + (10L..11L).map { sampleTx(it, voided = true) }
+        val belowThreshold = SmartAlertEngine.evaluate(
+            debts = emptyList(),
+            pendingRecurring = emptyList(),
+            budgets = emptyList(),
+            goals = emptyList(),
+            today = today,
+            zoneId = zone,
+            transactions = nineActivePlusTwoVoided,
+            lastBackupEpochMs = null,
+            includeBackupCheck = true
+        )
+        assertFalse(belowThreshold.any { it.target == SmartAlertTarget.SETTINGS })
+
+        val tenActive = (1L..10L).map { sampleTx(it) }
+        val missingBackupAlerts = SmartAlertEngine.evaluate(
+            debts = emptyList(),
+            pendingRecurring = emptyList(),
+            budgets = emptyList(),
+            goals = emptyList(),
+            today = today,
+            zoneId = zone,
+            transactions = tenActive,
+            lastBackupEpochMs = null,
+            includeBackupCheck = true
+        )
+        val missingAlert = missingBackupAlerts.firstOrNull { it.target == SmartAlertTarget.SETTINGS }
+        assertNotNull(missingAlert)
+        assertEquals("backup_missing", missingAlert!!.id)
+
+        val staleEpoch = today.minusDays(35).atStartOfDay(zone).toInstant().toEpochMilli()
+        val staleBackupAlerts = SmartAlertEngine.evaluate(
+            debts = emptyList(),
+            pendingRecurring = emptyList(),
+            budgets = emptyList(),
+            goals = emptyList(),
+            today = today,
+            zoneId = zone,
+            transactions = tenActive,
+            lastBackupEpochMs = staleEpoch,
+            includeBackupCheck = true
+        )
+        val staleAlert = staleBackupAlerts.firstOrNull { it.target == SmartAlertTarget.SETTINGS }
+        assertNotNull(staleAlert)
+        assertEquals("backup_stale_1", staleAlert!!.id)
+
+        val freshEpoch = today.minusDays(5).atStartOfDay(zone).toInstant().toEpochMilli()
+        val freshBackupAlerts = SmartAlertEngine.evaluate(
+            debts = emptyList(),
+            pendingRecurring = emptyList(),
+            budgets = emptyList(),
+            goals = emptyList(),
+            today = today,
+            zoneId = zone,
+            transactions = tenActive,
+            lastBackupEpochMs = freshEpoch,
+            includeBackupCheck = true
+        )
+        assertFalse(freshBackupAlerts.any { it.target == SmartAlertTarget.SETTINGS })
+    }
 }

@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -61,6 +62,7 @@ import com.example.core.export.StatementFormat
 import com.example.core.finance.TransactionTagCodec
 import com.example.core.money.PkrFormatter
 import com.example.data.model.AccountEntity
+import com.example.data.model.RecurringFrequency
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.ui.components.EmptyState
@@ -77,11 +79,15 @@ import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 private enum class DateWindowFilter(val label: String) {
@@ -90,6 +96,14 @@ private enum class DateWindowFilter(val label: String) {
     DAYS_30("30 Days"),
     THIS_MONTH("This Month")
 }
+
+private val LEDGER_GROUP_DATE_FMT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())
+
+private data class LedgerComputedState(
+    val filtered: List<TransactionItem> = emptyList(),
+    val groupedByDate: Map<String, List<TransactionItem>> = emptyMap()
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,10 +116,14 @@ fun LedgerScreen(
     onUndoDelete: () -> Unit,
     onEditTransaction: ((Long) -> Unit)? = null,
     onSaveAsTemplate: ((label: String, item: TransactionItem) -> Unit)? = null,
+    onDuplicateTransaction: ((TransactionItem) -> Unit)? = null,
+    onMakeRecurring: ((TransactionItem, RecurringFrequency) -> Unit)? = null,
     onGenerateStatement: (suspend (periodLabel: String, filtered: List<TransactionItem>, format: StatementFormat) -> File)? = null,
     accounts: List<AccountEntity> = emptyList(),
     checkDuplicateFingerprint: (suspend (String) -> Boolean)? = null,
     onImportBankTransaction: ((TransactionType, Long, Long, String, Long, String) -> Unit)? = null,
+    initialCategoryFilter: String? = null,
+    initialSearchQuery: String = "",
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -113,11 +131,35 @@ fun LedgerScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var searchQuery by remember { mutableStateOf("") }
+    val cleanInitialTag = remember(initialSearchQuery) {
+        if (initialSearchQuery.startsWith("#") && initialSearchQuery.length > 1) {
+            initialSearchQuery.removePrefix("#").trim().lowercase()
+        } else {
+            null
+        }
+    }
+    var searchQuery by remember(initialSearchQuery, cleanInitialTag) {
+        mutableStateOf(if (cleanInitialTag == null) initialSearchQuery else "")
+    }
+    var debouncedSearchQuery by remember(initialSearchQuery, cleanInitialTag) {
+        mutableStateOf(if (cleanInitialTag == null) initialSearchQuery else "")
+    }
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isBlank()) {
+            debouncedSearchQuery = ""
+        } else {
+            delay(120)
+            debouncedSearchQuery = searchQuery
+        }
+    }
+
     var selectedTypeFilter by remember { mutableStateOf<TransactionType?>(null) }
+    var selectedCategoryFilter by remember(initialCategoryFilter) {
+        mutableStateOf(initialCategoryFilter?.takeIf { it.isNotBlank() })
+    }
     var selectedAccountId by remember { mutableStateOf<Long?>(null) }
     var selectedDateWindow by remember { mutableStateOf(DateWindowFilter.ALL) }
-    var selectedTag by remember { mutableStateOf<String?>(null) }
+    var selectedTag by remember(cleanInitialTag) { mutableStateOf(cleanInitialTag) }
     var selectedTxId by remember { mutableStateOf<Long?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -132,8 +174,13 @@ fun LedgerScreen(
         }
     }
 
-    val availableTags = remember(transactions) {
-        TransactionTagCodec.extractAllTags(transactions)
+    val availableTags by produceState<List<Pair<String, Int>>>(
+        initialValue = emptyList(),
+        key1 = transactions
+    ) {
+        value = withContext(Dispatchers.Default) {
+            TransactionTagCodec.extractAllTags(transactions)
+        }
     }
 
     val cutoffStartMs = remember(selectedDateWindow) {
@@ -167,34 +214,52 @@ fun LedgerScreen(
         }
     }
 
-    val filteredTransactions = remember(
+    val ledgerComputed by produceState(
+        initialValue = LedgerComputedState(),
         transactions,
-        searchQuery,
+        debouncedSearchQuery,
         selectedTypeFilter,
+        selectedCategoryFilter,
         selectedAccountId,
         cutoffStartMs,
         selectedTag
     ) {
-        transactions.filter { item ->
-            val tx = item.transaction
-            val parsed = TransactionTagCodec.parse(tx.note)
-            val matchesQuery = searchQuery.isBlank() ||
-                tx.note.contains(searchQuery, ignoreCase = true) ||
-                parsed.cleanNote.contains(searchQuery, ignoreCase = true) ||
-                parsed.tags.any { it.contains(searchQuery, ignoreCase = true) } ||
-                (item.categoryName?.contains(searchQuery, ignoreCase = true) == true) ||
-                (item.fromAccountName?.contains(searchQuery, ignoreCase = true) == true) ||
-                (item.toAccountName?.contains(searchQuery, ignoreCase = true) == true)
+        value = withContext(Dispatchers.Default) {
+            val q = debouncedSearchQuery.trim()
+            val zone = ZoneId.systemDefault()
+            val filtered = transactions.filter { item ->
+                val tx = item.transaction
+                val parsed = TransactionTagCodec.parse(tx.note)
+                val matchesQuery = q.isEmpty() ||
+                    tx.note.contains(q, ignoreCase = true) ||
+                    parsed.cleanNote.contains(q, ignoreCase = true) ||
+                    parsed.tags.any { it.contains(q, ignoreCase = true) } ||
+                    (item.categoryName?.contains(q, ignoreCase = true) == true) ||
+                    (item.fromAccountName?.contains(q, ignoreCase = true) == true) ||
+                    (item.toAccountName?.contains(q, ignoreCase = true) == true)
 
-            val matchesType = selectedTypeFilter == null || tx.type == selectedTypeFilter
-            val matchesAccount = selectedAccountId == null ||
-                tx.fromAccountId == selectedAccountId ||
-                tx.toAccountId == selectedAccountId
-            val matchesDate = cutoffStartMs == null || tx.dateEpochMs >= cutoffStartMs
-            val matchesTag = selectedTag == null || selectedTag in parsed.tags
-            matchesQuery && matchesType && matchesAccount && matchesDate && matchesTag
+                val matchesType = selectedTypeFilter == null || tx.type == selectedTypeFilter
+                val matchesCategory = selectedCategoryFilter == null ||
+                    item.categoryName.equals(selectedCategoryFilter, ignoreCase = true)
+                val matchesAccount = selectedAccountId == null ||
+                    tx.fromAccountId == selectedAccountId ||
+                    tx.toAccountId == selectedAccountId
+                val matchesDate = cutoffStartMs == null || tx.dateEpochMs >= cutoffStartMs
+                val matchesTag = selectedTag == null || selectedTag in parsed.tags
+                matchesQuery && matchesType && matchesCategory && matchesAccount && matchesDate && matchesTag
+            }
+            val grouped = filtered.groupBy { item ->
+                Instant.ofEpochMilli(item.transaction.dateEpochMs)
+                    .atZone(zone)
+                    .toLocalDate()
+                    .format(LEDGER_GROUP_DATE_FMT)
+            }
+            LedgerComputedState(filtered = filtered, groupedByDate = grouped)
         }
     }
+
+    val filteredTransactions = ledgerComputed.filtered
+    val groupedByDate = ledgerComputed.groupedByDate
 
     val selectedItem = remember(transactions, selectedTxId) {
         transactions.find { it.transaction.id == selectedTxId }
@@ -228,6 +293,7 @@ fun LedgerScreen(
 
     val hasActiveFilters = searchQuery.isNotBlank() ||
         selectedTypeFilter != null ||
+        selectedCategoryFilter != null ||
         selectedAccountId != null ||
         selectedDateWindow != DateWindowFilter.ALL ||
         selectedTag != null
@@ -334,6 +400,7 @@ fun LedgerScreen(
                         onReset = {
                             searchQuery = ""
                             selectedTypeFilter = null
+                            selectedCategoryFilter = null
                             selectedAccountId = null
                             selectedDateWindow = DateWindowFilter.ALL
                             selectedTag = null
@@ -346,11 +413,21 @@ fun LedgerScreen(
                         onSelect = { selectedDateWindow = it }
                     )
 
-                    if (accountOptions.size > 1 || availableTags.isNotEmpty()) {
+                    if (selectedCategoryFilter != null || accountOptions.size > 1 || availableTags.isNotEmpty()) {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = Space.l),
                             horizontalArrangement = Arrangement.spacedBy(Space.s)
                         ) {
+                            selectedCategoryFilter?.let { cat ->
+                                item(key = "active_cat_filter") {
+                                    HisaabFilterChip(
+                                        label = "Category: $cat ×",
+                                        selected = true,
+                                        onClick = { selectedCategoryFilter = null },
+                                        modifier = Modifier.testTag("ledger_clear_category_filter")
+                                    )
+                                }
+                            }
                             if (accountOptions.size > 1) {
                                 items(accountOptions, key = { "acc_${it.value}" }) { opt ->
                                     HisaabFilterChip(
@@ -390,6 +467,7 @@ fun LedgerScreen(
                                 if (hasActiveFilters) {
                                     searchQuery = ""
                                     selectedTypeFilter = null
+                                    selectedCategoryFilter = null
                                     selectedAccountId = null
                                     selectedDateWindow = DateWindowFilter.ALL
                                     selectedTag = null
@@ -399,13 +477,6 @@ fun LedgerScreen(
                             }
                         )
                     } else {
-                        val dateFormatter = remember { SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()) }
-                        val groupedByDate = remember(filteredTransactions) {
-                            filteredTransactions.groupBy { item ->
-                                dateFormatter.format(Date(item.transaction.dateEpochMs))
-                            }
-                        }
-
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
@@ -488,6 +559,8 @@ fun LedgerScreen(
                 onUndoDelete = onUndoDelete,
                 onEdit = onEditTransaction,
                 onSaveAsTemplate = onSaveAsTemplate,
+                onDuplicate = onDuplicateTransaction,
+                onMakeRecurring = onMakeRecurring,
                 onError = onError
             )
         },
@@ -568,7 +641,7 @@ private fun LedgerRow(
             }
 
             Column {
-                val parsed = TransactionTagCodec.parse(tx.note)
+                val parsed = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
                 Text(
                     text = parsed.cleanNote.ifBlank { item.categoryName ?: tx.type.name.replace('_', ' ') },
                     style = MaterialTheme.typography.bodyMedium,

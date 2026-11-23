@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,10 +33,27 @@ import com.example.data.model.TransactionType
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.HisaabFilterRow
 import com.example.ui.theme.HisaabTheme
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val ANALYTICS_WEEK_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM", Locale.US)
+
+private val ANALYTICS_PALETTE = listOf(
+    Color(0xFFE07A5F), Color(0xFF81B29A), Color(0xFFF2CC8F),
+    Color(0xFF5B8DEF), Color(0xFF9B5DE5), Color(0xFFE76F51),
+    Color(0xFF2A9D8F), Color(0xFFF4A261), Color(0xFF6BA88A)
+)
+
+private data class ClayAnalyticsComputed(
+    val categorySlices: List<ChartSlice> = emptyList(),
+    val totalWindowExpense: Long = 0L,
+    val barGroups: List<BarGroup> = emptyList()
+)
 
 enum class AnalyticsWindow(val label: String) {
     THIS_MONTH("This Month"),
@@ -53,81 +71,84 @@ fun ClayAnalyticsSection(
     val colors = HisaabTheme.colors
     var selectedWindow by remember { mutableStateOf(AnalyticsWindow.THIS_MONTH) }
 
-    val activeTransactions = remember(transactions) {
-        transactions.filter { it.transaction.voidedAtEpochMs == null }
-    }
-
-    val filteredTransactions = remember(activeTransactions, selectedWindow) {
-        val now = System.currentTimeMillis()
-        val cal = Calendar.getInstance()
-        when (selectedWindow) {
-            AnalyticsWindow.THIS_MONTH -> {
-                cal.set(Calendar.DAY_OF_MONTH, 1)
-                cal.set(Calendar.HOUR_OF_DAY, 0)
-                cal.set(Calendar.MINUTE, 0)
-                cal.set(Calendar.SECOND, 0)
-                val startOfMonth = cal.timeInMillis
-                activeTransactions.filter { it.transaction.dateEpochMs >= startOfMonth }
-            }
-            AnalyticsWindow.LAST_30_DAYS -> {
-                val thirtyDaysAgo = now - (30L * 24 * 60 * 60 * 1000L)
-                activeTransactions.filter { it.transaction.dateEpochMs >= thirtyDaysAgo }
-            }
-            AnalyticsWindow.ALL_TIME -> activeTransactions
-        }
-    }
-
-    val categorySlices = remember(filteredTransactions) {
-        val expenseTx = filteredTransactions.filter { it.transaction.type == TransactionType.EXPENSE }
-        val grouped = expenseTx.groupBy { it.categoryName ?: "Other" }
-
-        val palette = listOf(
-            Color(0xFFE07A5F), Color(0xFF81B29A), Color(0xFFF2CC8F),
-            Color(0xFF5B8DEF), Color(0xFF9B5DE5), Color(0xFFE76F51),
-            Color(0xFF2A9D8F), Color(0xFFF4A261), Color(0xFF6BA88A)
-        )
-
-        grouped.entries.mapIndexed { index, entry ->
-            val total = entry.value.sumOf { it.transaction.amountPaisa }
-            val color = try {
-                val hex = entry.value.firstOrNull()?.categoryColorHex
-                if (hex != null && hex.startsWith("#")) Color(android.graphics.Color.parseColor(hex))
-                else palette[index % palette.size]
-            } catch (_: Exception) {
-                palette[index % palette.size]
-            }
-            ChartSlice(
-                label = entry.key,
-                valuePaisa = total,
-                color = color
-            )
-        }.sortedByDescending { it.valuePaisa }
-    }
-
-    val totalWindowExpense = remember(categorySlices) {
-        categorySlices.sumOf { it.valuePaisa }
-    }
-
-    val barGroups = remember(filteredTransactions) {
-        val groups = mutableListOf<BarGroup>()
-        val dateFormatter = SimpleDateFormat("dd MMM", Locale.US)
-
-        for (i in 3 downTo 0) {
-            val endDaysAgo = i * 7
-            val startDaysAgo = (i + 1) * 7
+    val computed by produceState(
+        initialValue = ClayAnalyticsComputed(),
+        key1 = transactions,
+        key2 = selectedWindow
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
             val nowMs = System.currentTimeMillis()
-            val startMs = nowMs - (startDaysAgo * 24L * 60 * 60 * 1000L)
-            val endMs = nowMs - (endDaysAgo * 24L * 60 * 60 * 1000L)
+            val startOfMonthMs = today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val thirtyDaysAgoMs = today.minusDays(30).atStartOfDay(zone).toInstant().toEpochMilli()
 
-            val periodTxs = filteredTransactions.filter { it.transaction.dateEpochMs in startMs..endMs }
-            val inc = periodTxs.filter { it.transaction.type == TransactionType.INCOME }.sumOf { it.transaction.amountPaisa }
-            val exp = periodTxs.filter { it.transaction.type == TransactionType.EXPENSE }.sumOf { it.transaction.amountPaisa }
+            val activeTransactions = transactions.filter { it.transaction.voidedAtEpochMs == null }
+            val filteredTransactions = when (selectedWindow) {
+                AnalyticsWindow.THIS_MONTH -> activeTransactions.filter { it.transaction.dateEpochMs >= startOfMonthMs }
+                AnalyticsWindow.LAST_30_DAYS -> activeTransactions.filter { it.transaction.dateEpochMs >= thirtyDaysAgoMs }
+                AnalyticsWindow.ALL_TIME -> activeTransactions
+            }
 
-            val label = "W${4 - i} (${dateFormatter.format(Date(startMs))})"
-            groups.add(BarGroup(label = label, incomePaisa = inc, expensePaisa = exp))
+            val expenseByCategory = filteredTransactions
+                .filter { it.transaction.type == TransactionType.EXPENSE }
+                .groupBy { it.categoryName ?: "Other" }
+
+            val categorySlices = expenseByCategory.entries.mapIndexed { index, entry ->
+                val total = entry.value.sumOf { it.transaction.amountPaisa }
+                val color = try {
+                    val hex = entry.value.firstOrNull()?.categoryColorHex
+                    if (hex != null && hex.startsWith("#")) Color(android.graphics.Color.parseColor(hex))
+                    else ANALYTICS_PALETTE[index % ANALYTICS_PALETTE.size]
+                } catch (_: Exception) {
+                    ANALYTICS_PALETTE[index % ANALYTICS_PALETTE.size]
+                }
+                ChartSlice(
+                    label = entry.key,
+                    valuePaisa = total,
+                    color = color
+                )
+            }.sortedByDescending { it.valuePaisa }
+
+            val totalWindowExpense = categorySlices.sumOf { it.valuePaisa }
+
+            val barGroups = (3 downTo 0).map { i ->
+                val startDay = today.minusDays(((i + 1) * 7L) - 1L)
+                val endDay = today.minusDays(i * 7L)
+                val startMs = startDay.atStartOfDay(zone).toInstant().toEpochMilli()
+                val endMs = if (i == 0) nowMs else endDay.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+
+                var inc = 0L
+                var exp = 0L
+                for (item in filteredTransactions) {
+                    val tx = item.transaction
+                    if (tx.dateEpochMs in startMs..endMs) {
+                        when (tx.type) {
+                            TransactionType.INCOME -> inc += tx.amountPaisa
+                            TransactionType.EXPENSE -> exp += tx.amountPaisa
+                            else -> Unit
+                        }
+                    }
+                }
+                val startLabel = Instant.ofEpochMilli(startMs).atZone(zone).format(ANALYTICS_WEEK_DATE_FMT)
+                BarGroup(
+                    label = "W${4 - i} ($startLabel)",
+                    incomePaisa = inc,
+                    expensePaisa = exp
+                )
+            }
+
+            ClayAnalyticsComputed(
+                categorySlices = categorySlices,
+                totalWindowExpense = totalWindowExpense,
+                barGroups = barGroups
+            )
         }
-        groups
     }
+
+    val categorySlices = computed.categorySlices
+    val totalWindowExpense = computed.totalWindowExpense
+    val barGroups = computed.barGroups
 
     Column(
         modifier = modifier

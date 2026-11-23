@@ -153,4 +153,70 @@ class InsightsTagsCalculatorsTest {
         assertEquals(9_900L, split.finalTotalPaisa)
         assertEquals(3_300L, split.perPersonPaisa)
     }
+    @Test
+    fun spendingInsights_computesWalletSharesBusiestDayAndLargestExpense() {
+        val today = LocalDate.of(2026, 5, 15) // Friday
+        val txs = listOf(
+            TransactionItem(
+                transaction = TransactionEntity(
+                    id = 10L,
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = 25_000_00L,
+                    note = "Laptop Repair #work",
+                    dateEpochMs = LocalDate.of(2026, 5, 8).atStartOfDay(zone).toInstant().toEpochMilli() + 3_600_000L // Friday
+                ),
+                categoryName = "Tech",
+                categoryIconKey = "devices",
+                categoryColorHex = "#33499E",
+                fromAccountName = "Meezan Bank",
+                toAccountName = null
+            ),
+            TransactionItem(
+                transaction = TransactionEntity(
+                    id = 11L,
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = 15_000_00L,
+                    note = "Weekend Grocery",
+                    dateEpochMs = LocalDate.of(2026, 5, 15).atStartOfDay(zone).toInstant().toEpochMilli() + 3_600_000L // Friday
+                ),
+                categoryName = "Groceries",
+                categoryIconKey = "cart",
+                categoryColorHex = "#165B40",
+                fromAccountName = "Meezan Bank",
+                toAccountName = null
+            ),
+            TransactionItem(
+                transaction = TransactionEntity(
+                    id = 12L,
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = 10_000_00L,
+                    note = "Fuel",
+                    dateEpochMs = LocalDate.of(2026, 5, 11).atStartOfDay(zone).toInstant().toEpochMilli() + 3_600_000L // Monday
+                ),
+                categoryName = "Transport",
+                categoryIconKey = "car",
+                categoryColorHex = "#B8740E",
+                fromAccountName = "Cash Wallet",
+                toAccountName = null
+            )
+        )
+
+        val snapshot = SpendingInsightsCalculator.calculate(txs, SpendingPeriod.THIS_MONTH, zone, today)
+
+        assertEquals(2, snapshot.accountShares.size)
+        assertEquals("Meezan Bank", snapshot.accountShares.first().accountName)
+        assertEquals(40_000_00L, snapshot.accountShares.first().spentPaisa)
+        assertEquals(2, snapshot.accountShares.first().transactionCount)
+        assertEquals(80f, snapshot.accountShares.first().sharePercent, 0.1f)
+        assertEquals("Cash Wallet", snapshot.accountShares[1].accountName)
+
+        assertNotNull(snapshot.busiestDayOfWeek)
+        assertEquals(40_000_00L, snapshot.busiestDayOfWeek!!.spentPaisa)
+        assertEquals(2, snapshot.busiestDayOfWeek!!.count)
+
+        assertNotNull(snapshot.largestExpense)
+        assertEquals("Laptop Repair", snapshot.largestExpense!!.title)
+        assertEquals("Tech", snapshot.largestExpense!!.categoryName)
+        assertEquals(25_000_00L, snapshot.largestExpense!!.amountPaisa)
+    }
 }

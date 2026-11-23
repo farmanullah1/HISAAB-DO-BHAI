@@ -16,6 +16,8 @@ data class PrayerSettings(
     val startLeadMinutes: Int = 0,
     val remindJamaat: Boolean = true,
     val jamaatLeadMinutes: Int = 15,
+    val remindJumuah: Boolean = true,
+    val jumuahLeadMinutes: Int = 30,
     val remindPrayers: Set<Prayer> = setOf(Prayer.FAJR, Prayer.DHUHR, Prayer.ASR, Prayer.MAGHRIB, Prayer.ISHA),
     val exactAlarms: Boolean = false
 ) {
@@ -37,6 +39,8 @@ data class PrayerSettings(
         put("prayer.remind.startLead", startLeadMinutes.toString())
         put("prayer.remind.jamaat", remindJamaat.toString())
         put("prayer.remind.jamaatLead", jamaatLeadMinutes.toString())
+        put("prayer.remind.jumuah", remindJumuah.toString())
+        put("prayer.remind.jumuahLead", jumuahLeadMinutes.toString())
         put("prayer.remind.prayers", remindPrayers.joinToString(",") { it.key })
         put("prayer.remind.exact", exactAlarms.toString())
     }
@@ -59,6 +63,8 @@ data class PrayerSettings(
                 startLeadMinutes = m["prayer.remind.startLead"]?.toIntOrNull() ?: 0,
                 remindJamaat = m["prayer.remind.jamaat"] != "false",
                 jamaatLeadMinutes = m["prayer.remind.jamaatLead"]?.toIntOrNull() ?: 15,
+                remindJumuah = m["prayer.remind.jumuah"] != "false",
+                jumuahLeadMinutes = m["prayer.remind.jumuahLead"]?.toIntOrNull() ?: 30,
                 remindPrayers = m["prayer.remind.prayers"]?.split(",")?.mapNotNull { Prayer.fromKey(it) }?.toSet()
                     ?: setOf(Prayer.FAJR, Prayer.DHUHR, Prayer.ASR, Prayer.MAGHRIB, Prayer.ISHA),
                 exactAlarms = m["prayer.remind.exact"] == "true"

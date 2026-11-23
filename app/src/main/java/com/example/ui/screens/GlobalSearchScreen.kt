@@ -37,8 +37,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,9 +71,13 @@ import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
-import java.text.SimpleDateFormat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 private enum class SearchScope(val label: String) {
@@ -87,6 +93,15 @@ private enum class QuickAmountFilter(val label: String) {
     THIS_MONTH("This Month"),
     OVER_1000("Rs. 1,000+")
 }
+
+private val SEARCH_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US)
+
+private data class GlobalSearchResults(
+    val transactions: List<TransactionItem> = emptyList(),
+    val debts: List<DebtWithDetails> = emptyList(),
+    val kametis: List<KametiEntity> = emptyList(),
+    val needs: List<NeedEntity> = emptyList()
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,13 +120,28 @@ fun GlobalSearchScreen(
 ) {
     val colors = HisaabTheme.colors
     var query by remember { mutableStateOf("") }
+    var debouncedQuery by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query.isBlank()) {
+            debouncedQuery = ""
+        } else {
+            delay(120)
+            debouncedQuery = query
+        }
+    }
+
     var selectedScope by remember { mutableStateOf(SearchScope.ALL) }
     var txnTypeFilter by remember { mutableStateOf<TransactionType?>(null) }
     var quickFilter by remember { mutableStateOf(QuickAmountFilter.ANY) }
     var selectedTag by remember { mutableStateOf<String?>(null) }
 
-    val availableTags = remember(transactions) {
-        TransactionTagCodec.extractAllTags(transactions)
+    val availableTags by produceState<List<Pair<String, Int>>>(
+        initialValue = emptyList(),
+        key1 = transactions
+    ) {
+        value = withContext(Dispatchers.Default) {
+            TransactionTagCodec.extractAllTags(transactions)
+        }
     }
 
     val startOfMonthMs = remember {
@@ -124,61 +154,97 @@ fun GlobalSearchScreen(
         }.timeInMillis
     }
 
-    val matchedTransactions = remember(transactions, query, selectedScope, txnTypeFilter, quickFilter, selectedTag) {
-        if (selectedScope != SearchScope.ALL && selectedScope != SearchScope.TRANSACTIONS) return@remember emptyList()
-        transactions.filter { item ->
-            val tx = item.transaction
-            val parsed = TransactionTagCodec.parse(tx.note)
-            val matchesQuery = query.isBlank() ||
-                tx.note.contains(query, ignoreCase = true) ||
-                parsed.cleanNote.contains(query, ignoreCase = true) ||
-                parsed.tags.any { it.contains(query, ignoreCase = true) } ||
-                (item.categoryName?.contains(query, ignoreCase = true) == true) ||
-                (item.fromAccountName?.contains(query, ignoreCase = true) == true) ||
-                (item.toAccountName?.contains(query, ignoreCase = true) == true) ||
-                PkrFormatter.format(tx.amountPaisa).contains(query, ignoreCase = true)
-            val matchesType = txnTypeFilter == null || tx.type == txnTypeFilter
-            val matchesQuick = when (quickFilter) {
-                QuickAmountFilter.ANY -> true
-                QuickAmountFilter.THIS_MONTH -> tx.dateEpochMs >= startOfMonthMs
-                QuickAmountFilter.OVER_1000 -> tx.amountPaisa >= 100_000L
+    val searchResults by produceState(
+        initialValue = GlobalSearchResults(),
+        transactions,
+        debts,
+        kametis,
+        needs,
+        debouncedQuery,
+        selectedScope,
+        txnTypeFilter,
+        quickFilter,
+        selectedTag
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val q = debouncedQuery.trim()
+            val hasQuery = q.isNotEmpty()
+            val queryHasDigits = hasQuery && q.any { it.isDigit() }
+
+            val matchedTx = if (selectedScope == SearchScope.ALL || selectedScope == SearchScope.TRANSACTIONS) {
+                transactions.filter { item ->
+                    val tx = item.transaction
+                    val parsed = TransactionTagCodec.parse(tx.note)
+                    val matchesQuery = !hasQuery ||
+                        tx.note.contains(q, ignoreCase = true) ||
+                        parsed.cleanNote.contains(q, ignoreCase = true) ||
+                        parsed.tags.any { it.contains(q, ignoreCase = true) } ||
+                        (item.categoryName?.contains(q, ignoreCase = true) == true) ||
+                        (item.fromAccountName?.contains(q, ignoreCase = true) == true) ||
+                        (item.toAccountName?.contains(q, ignoreCase = true) == true) ||
+                        (queryHasDigits && (
+                            (tx.amountPaisa / 100L).toString().contains(q) ||
+                                PkrFormatter.format(tx.amountPaisa).contains(q, ignoreCase = true)
+                            ))
+                    val matchesType = txnTypeFilter == null || tx.type == txnTypeFilter
+                    val matchesQuick = when (quickFilter) {
+                        QuickAmountFilter.ANY -> true
+                        QuickAmountFilter.THIS_MONTH -> tx.dateEpochMs >= startOfMonthMs
+                        QuickAmountFilter.OVER_1000 -> tx.amountPaisa >= 100_000L
+                    }
+                    val matchesTag = selectedTag == null || selectedTag in parsed.tags
+                    matchesQuery && matchesType && matchesQuick && matchesTag
+                }
+            } else {
+                emptyList()
             }
-            val matchesTag = selectedTag == null || selectedTag in parsed.tags
-            matchesQuery && matchesType && matchesQuick && matchesTag
+
+            val matchedDebts = if (selectedScope == SearchScope.ALL || selectedScope == SearchScope.DEBTS) {
+                debts.filter { details ->
+                    !hasQuery ||
+                        details.debt.personName.contains(q, ignoreCase = true) ||
+                        details.debt.description.contains(q, ignoreCase = true) ||
+                        details.debt.notes.contains(q, ignoreCase = true)
+                }
+            } else {
+                emptyList()
+            }
+
+            val matchedKametis = if (selectedScope == SearchScope.ALL || selectedScope == SearchScope.COMMITTEES) {
+                kametis.filter { k ->
+                    !hasQuery ||
+                        k.name.contains(q, ignoreCase = true) ||
+                        k.note.contains(q, ignoreCase = true)
+                }
+            } else {
+                emptyList()
+            }
+
+            val matchedNeeds = if (selectedScope == SearchScope.ALL || selectedScope == SearchScope.WISHLIST) {
+                needs.filter { n ->
+                    !hasQuery ||
+                        n.name.contains(q, ignoreCase = true) ||
+                        n.whereToGet.contains(q, ignoreCase = true) ||
+                        n.note.contains(q, ignoreCase = true)
+                }
+            } else {
+                emptyList()
+            }
+
+            GlobalSearchResults(
+                transactions = matchedTx,
+                debts = matchedDebts,
+                kametis = matchedKametis,
+                needs = matchedNeeds
+            )
         }
     }
 
-    val matchedDebts = remember(debts, query, selectedScope) {
-        if (selectedScope != SearchScope.ALL && selectedScope != SearchScope.DEBTS) return@remember emptyList()
-        debts.filter { details ->
-            query.isBlank() ||
-                details.debt.personName.contains(query, ignoreCase = true) ||
-                details.debt.description.contains(query, ignoreCase = true) ||
-                details.debt.notes.contains(query, ignoreCase = true)
-        }
-    }
-
-    val matchedKametis = remember(kametis, query, selectedScope) {
-        if (selectedScope != SearchScope.ALL && selectedScope != SearchScope.COMMITTEES) return@remember emptyList()
-        kametis.filter { k ->
-            query.isBlank() ||
-                k.name.contains(query, ignoreCase = true) ||
-                k.note.contains(query, ignoreCase = true)
-        }
-    }
-
-    val matchedNeeds = remember(needs, query, selectedScope) {
-        if (selectedScope != SearchScope.ALL && selectedScope != SearchScope.WISHLIST) return@remember emptyList()
-        needs.filter { n ->
-            query.isBlank() ||
-                n.name.contains(query, ignoreCase = true) ||
-                n.whereToGet.contains(query, ignoreCase = true) ||
-                n.note.contains(query, ignoreCase = true)
-        }
-    }
-
+    val matchedTransactions = searchResults.transactions
+    val matchedDebts = searchResults.debts
+    val matchedKametis = searchResults.kametis
+    val matchedNeeds = searchResults.needs
     val totalMatches = matchedTransactions.size + matchedDebts.size + matchedKametis.size + matchedNeeds.size
-    val dateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.US) }
 
     val hasActiveFilters = query.isNotBlank() ||
         selectedScope != SearchScope.ALL ||
@@ -360,7 +426,13 @@ fun GlobalSearchScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        val parsed = TransactionTagCodec.parse(tx.note)
+                                        val parsed = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
+                                        val dateStr = remember(tx.dateEpochMs) {
+                                            Instant.ofEpochMilli(tx.dateEpochMs)
+                                                .atZone(ZoneId.systemDefault())
+                                                .toLocalDate()
+                                                .format(SEARCH_DATE_FMT)
+                                        }
                                         Text(
                                             text = parsed.cleanNote.ifBlank { item.categoryName ?: tx.type.name.replace('_', ' ') },
                                             style = MaterialTheme.typography.titleSmall,
@@ -372,7 +444,7 @@ fun GlobalSearchScreen(
                                             text = listOfNotNull(
                                                 item.categoryName,
                                                 item.fromAccountName ?: item.toAccountName,
-                                                dateFmt.format(Date(tx.dateEpochMs))
+                                                dateStr
                                             ).joinToString(" · "),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.inkSecondary

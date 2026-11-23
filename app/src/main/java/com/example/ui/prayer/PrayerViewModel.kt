@@ -162,6 +162,7 @@ class PrayerViewModel(
     fun updateSettings(settings: PrayerSettings) {
         viewModelScope.launch {
             repository.saveSettings(settings)
+            com.example.widget.HisaabWidgets.refreshSoon(getApplication())
         }
     }
 

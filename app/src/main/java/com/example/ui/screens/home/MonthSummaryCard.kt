@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.money.PkrFormatter
@@ -39,6 +40,7 @@ import com.example.ui.theme.Space
 fun MonthSummaryCard(
     summary: MonthlySummary,
     privacyMode: Boolean,
+    scopeLabel: String? = null,
     onOpenInsights: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -51,11 +53,15 @@ fun MonthSummaryCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val baseTitle = stringResource(R.string.home_month_summary_title)
             Text(
-                text = stringResource(R.string.home_month_summary_title),
+                text = if (scopeLabel != null) "$baseTitle · $scopeLabel" else baseTitle,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = colors.ink
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             if (onOpenInsights != null) {
                 TextButton(

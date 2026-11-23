@@ -85,6 +85,8 @@ enum class KarzConsiderationType(val label: String, val subtitle: String) {
 fun AddKarzScreen(
     initialDirection: DebtDirection,
     accounts: List<AccountEntity>,
+    initialAmountPaisa: Long? = null,
+    initialDescription: String = "",
     onSaveDebt: (
         personName: String,
         direction: DebtDirection,
@@ -106,11 +108,18 @@ fun AddKarzScreen(
     var direction by remember { mutableStateOf(initialDirection) }
     var considerationType by remember { mutableStateOf(KarzConsiderationType.MONEY) }
     var personName by remember { mutableStateOf("") }
-    var amountInput by remember { mutableStateOf("") }
+    var amountInput by remember(initialAmountPaisa) {
+        val text = initialAmountPaisa?.takeIf { it > 0L }?.let { p ->
+            val whole = p / 100L
+            val cents = (p % 100L).toInt()
+            if (cents == 0) whole.toString() else "$whole.${cents.toString().padStart(2, '0')}"
+        } ?: ""
+        mutableStateOf(text)
+    }
     var dateEpochMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var hasDueDate by remember { mutableStateOf(false) }
     var dueDateEpochMs by remember { mutableStateOf<Long?>(null) }
-    var description by remember { mutableStateOf("") }
+    var description by remember(initialDescription) { mutableStateOf(initialDescription) }
     var phoneNumber by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 

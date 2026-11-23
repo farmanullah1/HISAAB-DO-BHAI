@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -118,6 +120,9 @@ import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 import com.example.ui.theme.ThemeMode
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -153,6 +158,7 @@ fun SettingsScreen(
     onRestoreEncryptedBackup: (suspend (ByteArray, CharArray) -> Result<BackupRestoreSummary>)? = null,
     onExportJson: suspend () -> File,
     onRestoreJson: suspend (String) -> Result<String>,
+    lastBackupEpochMs: Long? = null,
     allTransactions: List<TransactionItem> = emptyList(),
     onGenerateStatement: (suspend (periodLabel: String, filtered: List<TransactionItem>, format: StatementFormat) -> File)? = null,
     onNavigateToPrayerSettings: () -> Unit = {},
@@ -964,6 +970,34 @@ fun SettingsScreen(
             item {
                 ClaySectionCard(title = "DATA BACKUP & RESTORE") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val backupBadgeInfo = remember(lastBackupEpochMs) {
+                            if (lastBackupEpochMs == null) {
+                                Pair("No local backup recorded yet", true)
+                            } else {
+                                val ageDays = ((System.currentTimeMillis() - lastBackupEpochMs).coerceAtLeast(0L)) / 86_400_000L
+                                val dateStr = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(lastBackupEpochMs))
+                                val label = if (ageDays == 0L) "Last backup: Today ($dateStr)" else "Last backup: ${ageDays}d ago ($dateStr)"
+                                Pair(label, ageDays >= 30L)
+                            }
+                        }
+                        val badgeColor = if (backupBadgeInfo.second) colors.warning else colors.income
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = badgeColor.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("backup_status_badge")
+                        ) {
+                            Text(
+                                text = backupBadgeInfo.first,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = badgeColor,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+
                         Text(
                             text = "Hisaab backups are 100% offline and encrypted using AES-256-GCM authenticated encryption (PBKDF2-HMAC-SHA256, 310,000 iterations). Your passphrase protects your data anywhere you store it.",
                             style = MaterialTheme.typography.bodySmall,
@@ -1283,18 +1317,15 @@ fun SettingsScreen(
                         try {
                             val file = onExportEncryptedBackup(passphrase)
                             isExportingEncrypted = false
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/octet-stream"
-                                putExtra(Intent.EXTRA_SUBJECT, "Hisaab Encrypted Backup (.hisaab)")
-                                putExtra(Intent.EXTRA_TEXT, "Hisaab encrypted backup (${file.name}). Protect your passphrase.")
-                            }
-                            runCatching {
-                                context.startActivity(
-                                    Intent.createChooser(shareIntent, "Save or share encrypted backup")
-                                )
-                            }.onFailure {
-                                onError("No sharing app available on this device")
-                            }
+                            shareExportedBackupFile(
+                                context = context,
+                                file = file,
+                                mimeType = "application/octet-stream",
+                                subject = "Hisaab Encrypted Backup (.hisaab)",
+                                text = "Hisaab encrypted backup (${file.name}). Protect your passphrase.",
+                                chooserTitle = "Save or share encrypted backup",
+                                onError = onError
+                            )
                             snackbarHostState.showSnackbar("Backup verified & created: ${file.name}")
                         } catch (e: Exception) {
                             isExportingEncrypted = false
@@ -1347,18 +1378,15 @@ fun SettingsScreen(
                     try {
                         val file = onExportJson()
                         isExporting = false
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/json"
-                            putExtra(Intent.EXTRA_SUBJECT, "Hisaab Backup JSON")
-                            putExtra(Intent.EXTRA_TEXT, "Hisaab JSON Backup file created on ${file.name}")
-                        }
-                        runCatching {
-                            context.startActivity(
-                                Intent.createChooser(shareIntent, "Save or share backup")
-                            )
-                        }.onFailure {
-                            onError("No sharing app available on this device")
-                        }
+                        shareExportedBackupFile(
+                            context = context,
+                            file = file,
+                            mimeType = "application/json",
+                            subject = "Hisaab Backup JSON",
+                            text = "Hisaab JSON Backup file created (${file.name}).",
+                            chooserTitle = "Save or share backup",
+                            onError = onError
+                        )
                         snackbarHostState.showSnackbar("Backup created: ${file.name}")
                     } catch (e: Exception) {
                         isExporting = false
@@ -1570,3 +1598,34 @@ private fun ThemeChoiceTile(
         )
     }
 }
+
+private fun shareExportedBackupFile(
+    context: Context,
+    file: File,
+    mimeType: String,
+    subject: String,
+    text: String,
+    chooserTitle: String,
+    onError: (String) -> Unit
+) {
+    val uri = runCatching {
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    }.getOrElse { err ->
+        onError("Unable to prepare backup file for sharing: ${err.message ?: "URI error"}")
+        return
+    }
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = mimeType
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, text)
+        putExtra(Intent.EXTRA_STREAM, uri)
+        clipData = ClipData.newRawUri(file.name, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
+    }.onFailure {
+        onError("No sharing app available on this device")
+    }
+}
+

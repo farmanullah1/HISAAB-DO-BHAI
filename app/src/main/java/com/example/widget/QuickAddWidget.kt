@@ -33,7 +33,8 @@ class QuickAddWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideContent { QuickAddContent(context) }
+        val privacy = WidgetData.privacy(context)
+        provideContent { QuickAddContent(context, privacy) }
     }
 }
 
@@ -42,21 +43,22 @@ class QuickAddWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 @Composable
-private fun QuickAddContent(context: Context) {
+private fun QuickAddContent(context: Context, privacy: WidgetPrivacy) {
+    val palette = WidgetColors.palette(privacy.themeStyle)
     Row(
         modifier = GlanceModifier.fillMaxSize()
-            .background(WidgetColors.canvas)
+            .background(palette.canvas)
             .cornerRadius(20.dp)
-            .padding(8.dp),
+            .padding(if (privacy.compactMode) 6.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        QuickTile(context, R.string.action_expense, "hisaab://add/expense", WidgetColors.expense)
+        QuickTile(context, R.string.action_expense, "hisaab://add/expense", palette.expense, palette.onTile)
         Spacer(GlanceModifier.width(6.dp))
-        QuickTile(context, R.string.action_income, "hisaab://add/income", WidgetColors.income)
+        QuickTile(context, R.string.action_income, "hisaab://add/income", palette.income, palette.onTile)
         Spacer(GlanceModifier.width(6.dp))
-        QuickTile(context, R.string.action_transfer, "hisaab://add/transfer", WidgetColors.transfer)
+        QuickTile(context, R.string.action_transfer, "hisaab://add/transfer", palette.transfer, palette.onTile)
         Spacer(GlanceModifier.width(6.dp))
-        QuickTile(context, R.string.action_karz, "hisaab://add/karz", WidgetColors.debt)
+        QuickTile(context, R.string.action_karz, "hisaab://add/karz", palette.debt, palette.onTile)
     }
 }
 
@@ -65,7 +67,8 @@ private fun RowScope.QuickTile(
     context: Context,
     @StringRes label: Int,
     uri: String,
-    color: ColorProvider
+    color: ColorProvider,
+    onTile: ColorProvider
 ) {
     Box(
         modifier = GlanceModifier.defaultWeight()
@@ -77,7 +80,7 @@ private fun RowScope.QuickTile(
     ) {
         Text(
             text = context.getString(label),
-            style = TextStyle(color = WidgetColors.onTile, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = onTile, fontSize = 12.sp, fontWeight = FontWeight.Bold),
             maxLines = 1
         )
     }

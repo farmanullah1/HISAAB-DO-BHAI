@@ -44,8 +44,9 @@ class NextPrayerWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val privacy = WidgetData.privacy(context)
         val data = WidgetData.prayer(context)
-        provideContent { NextPrayerContent(context, data) }
+        provideContent { NextPrayerContent(context, data, privacy) }
     }
 }
 
@@ -54,13 +55,15 @@ class NextPrayerWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 @Composable
-private fun NextPrayerContent(context: Context, data: PrayerWidgetData?) {
+private fun NextPrayerContent(context: Context, data: PrayerWidgetData?, privacy: WidgetPrivacy) {
+    val palette = WidgetColors.palette(privacy.themeStyle)
     val size = LocalSize.current
     val wide = size.width >= 250.dp
+    val pad = if (privacy.compactMode) 10.dp else 12.dp
     val base = GlanceModifier.fillMaxSize()
-        .background(WidgetColors.canvas)
+        .background(palette.canvas)
         .cornerRadius(20.dp)
-        .padding(12.dp)
+        .padding(pad)
 
     val next = data?.snapshot?.next
     if (data == null || next == null) {
@@ -70,7 +73,7 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?) {
         ) {
             Text(
                 text = context.getString(R.string.prayer_setup_cta_short),
-                style = TextStyle(color = WidgetColors.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                 maxLines = 2
             )
         }
@@ -92,19 +95,23 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_mosque),
                     contentDescription = null,
-                    colorFilter = ColorFilter.tint(WidgetColors.prayer),
+                    colorFilter = ColorFilter.tint(palette.prayer),
                     modifier = GlanceModifier.size(16.dp)
                 )
                 Spacer(GlanceModifier.width(6.dp))
                 Text(
                     text = label,
-                    style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = palette.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                     maxLines = 1
                 )
             }
             Text(
                 text = time,
-                style = TextStyle(color = WidgetColors.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(
+                    color = palette.ink,
+                    fontSize = if (privacy.compactMode) 24.sp else 28.sp,
+                    fontWeight = FontWeight.Bold
+                ),
                 maxLines = 1
             )
             // MOSQUE NAME ALWAYS SHOWN WITH A JAMAAT TIME (D-07)
@@ -112,7 +119,7 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?) {
             if (mosque != null) {
                 Text(
                     text = mosque,
-                    style = TextStyle(color = WidgetColors.prayer, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = palette.prayer, fontSize = 13.sp, fontWeight = FontWeight.Medium),
                     maxLines = 1
                 )
             } else if (next.kind == EventKind.START) {
@@ -124,7 +131,7 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?) {
                     } else {
                         context.getString(R.string.prayer_add_mosque_time)
                     },
-                    style = TextStyle(color = WidgetColors.prayer, fontSize = 12.sp),
+                    style = TextStyle(color = palette.prayer, fontSize = 12.sp),
                     maxLines = 1
                 )
             }
@@ -135,25 +142,32 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?) {
                 Column(GlanceModifier.padding(start = 12.dp)) {
                     Text(
                         text = context.getString(R.string.widget_then),
-                        style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 11.sp)
+                        style = TextStyle(color = palette.inkSecondary, fontSize = 11.sp)
                     )
                     Text(
                         text = context.getString(
                             if (f.kind == EventKind.JAMAAT) R.string.prayer_event_jamaat else R.string.prayer_event_starts,
                             context.getString(f.prayer.enRes())
                         ),
-                        style = TextStyle(color = WidgetColors.ink, fontSize = 12.sp),
+                        style = TextStyle(color = palette.ink, fontSize = 12.sp),
                         maxLines = 1
                     )
                     Text(
                         text = formatMinute(f.at.hour * 60 + f.at.minute, data.timeFormat, context),
-                        style = TextStyle(color = WidgetColors.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                         maxLines = 1
                     )
                     f.mosque?.let {
                         Text(
                             text = it.mosqueName,
-                            style = TextStyle(color = WidgetColors.prayer, fontSize = 11.sp),
+                            style = TextStyle(color = palette.prayer, fontSize = 11.sp),
+                            maxLines = 1
+                        )
+                    }
+                    if (privacy.showHijri) {
+                        Text(
+                            text = com.example.core.prayer.HijriFormatter.format(data.snapshot.date, data.hijriOffsetDays),
+                            style = TextStyle(color = palette.inkSecondary, fontSize = 10.sp),
                             maxLines = 1
                         )
                     }

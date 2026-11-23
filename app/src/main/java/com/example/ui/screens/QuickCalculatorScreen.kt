@@ -39,6 +39,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.FinancialCalculators
 import com.example.domain.Money
+import com.example.ui.components.ClayButton
+import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.HisaabFilterRow
@@ -59,18 +61,24 @@ enum class CalculatorMode(val label: String) {
 @Composable
 fun QuickCalculatorScreen(
     onNavigateBack: () -> Unit,
+    onSaveInstallmentAsDebt: (amountPaisa: Long, description: String) -> Unit = { _, _ -> },
+    onLogDownPayment: (amountPaisa: Long, note: String) -> Unit = { _, _ -> },
+    onCreateSavingsGoal: (name: String, targetPaisa: Long) -> Unit = { _, _ -> },
+    onSendToBillSplitter: (totalPaisa: Long, peopleCount: Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     var mode by remember { mutableStateOf(CalculatorMode.INSTALLMENT) }
 
     // Installment state
+    var instTitleInput by remember { mutableStateOf("Installment Purchase") }
     var instTotalInput by remember { mutableStateOf("60000") }
     var instDownInput by remember { mutableStateOf("12000") }
     var instMonthsInput by remember { mutableStateOf("6") }
     var instMarkupInput by remember { mutableStateOf("0") }
 
     // Savings target state
+    var goalNameInput by remember { mutableStateOf("Savings Plan") }
     var goalTargetInput by remember { mutableStateOf("100000") }
     var goalSavedInput by remember { mutableStateOf("25000") }
     var goalMonthsInput by remember { mutableStateOf("6") }
@@ -196,6 +204,18 @@ fun QuickCalculatorScreen(
                             Spacer(Modifier.height(Space.m))
 
                             OutlinedTextField(
+                                value = instTitleInput,
+                                onValueChange = { instTitleInput = it },
+                                label = { Text("Item / Plan Label") },
+                                singleLine = true,
+                                colors = hisaabOutlinedTextFieldColors(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("calc_inst_title_input")
+                            )
+                            Spacer(Modifier.height(Space.s))
+
+                            OutlinedTextField(
                                 value = instTotalInput,
                                 onValueChange = { instTotalInput = it },
                                 label = { Text("Total Price (PKR)") },
@@ -303,6 +323,40 @@ fun QuickCalculatorScreen(
                                         }
                                     }
                                 }
+
+                                val planLabel = instTitleInput.trim().ifBlank { "Installment Plan" }
+                                Spacer(Modifier.height(Space.m))
+                                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                                    ClayButton(
+                                        onClick = {
+                                            val financedWithMarkup = (result.totalPayableWithMarkupPaisa - result.downPaymentPaisa).coerceAtLeast(result.financedPaisa)
+                                            onSaveInstallmentAsDebt(
+                                                financedWithMarkup,
+                                                "$planLabel (${result.months}m EMI)"
+                                            )
+                                        },
+                                        style = ClayButtonStyle.Filled,
+                                        testTag = "calc_inst_save_debt_button",
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Save Financed Balance as Debt")
+                                    }
+                                    if (result.downPaymentPaisa > 0L) {
+                                        ClayButton(
+                                            onClick = {
+                                                onLogDownPayment(
+                                                    result.downPaymentPaisa,
+                                                    "$planLabel down payment"
+                                                )
+                                            },
+                                            style = ClayButtonStyle.Tonal,
+                                            testTag = "calc_inst_log_down_button",
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Log Down Payment Expense")
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -337,6 +391,18 @@ fun QuickCalculatorScreen(
                                 color = colors.ink
                             )
                             Spacer(Modifier.height(Space.m))
+
+                            OutlinedTextField(
+                                value = goalNameInput,
+                                onValueChange = { goalNameInput = it },
+                                label = { Text("Savings Jar Name") },
+                                singleLine = true,
+                                colors = hisaabOutlinedTextFieldColors(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("calc_goal_name_input")
+                            )
+                            Spacer(Modifier.height(Space.s))
 
                             OutlinedTextField(
                                 value = goalTargetInput,
@@ -416,6 +482,20 @@ fun QuickCalculatorScreen(
                                     CalculatorSummaryRow("Monthly Contribution", Money.formatPkr(result.monthlyContributionPaisa), bold = true)
                                     CalculatorSummaryRow("Weekly Contribution", Money.formatPkr(result.weeklyContributionPaisa))
                                     CalculatorSummaryRow("Daily Pace", Money.formatPkr(result.dailyContributionPaisa))
+                                    Spacer(Modifier.height(Space.m))
+                                    ClayButton(
+                                        onClick = {
+                                            onCreateSavingsGoal(
+                                                goalNameInput.trim().ifBlank { "Savings Plan" },
+                                                result.goalPaisa
+                                            )
+                                        },
+                                        style = ClayButtonStyle.Filled,
+                                        testTag = "calc_create_goal_button",
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Create Savings Jar")
+                                    }
                                 }
                             }
                         }
@@ -531,6 +611,17 @@ fun QuickCalculatorScreen(
                                 CalculatorSummaryRow("Discount Saved", "-${Money.formatPkr(result.discountPaisa)}")
                                 CalculatorSummaryRow("Tax / Service Added", "+${Money.formatPkr(result.taxPaisa)}")
                                 CalculatorSummaryRow("Final Total", Money.formatPkr(result.finalTotalPaisa), bold = true)
+                                Spacer(Modifier.height(Space.m))
+                                ClayButton(
+                                    onClick = {
+                                        onSendToBillSplitter(result.finalTotalPaisa, result.peopleCount)
+                                    },
+                                    style = ClayButtonStyle.Filled,
+                                    testTag = "calc_send_splitter_button",
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Split & Sync Shares in Bill Splitter")
+                                }
                             }
                         }
                     }

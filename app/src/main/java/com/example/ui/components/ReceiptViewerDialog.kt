@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,7 +18,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,7 +28,37 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
+
+private sealed interface DialogReceiptState {
+    data object Loading : DialogReceiptState
+    data class Ready(val bitmap: Bitmap) : DialogReceiptState
+    data object Missing : DialogReceiptState
+}
+
+private fun decodeDownsampledReceipt(path: String, maxDimensionPx: Int = 1024): DialogReceiptState {
+    return try {
+        val file = File(path)
+        if (!file.exists()) return DialogReceiptState.Missing
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val rawW = bounds.outWidth
+        val rawH = bounds.outHeight
+        if (rawW <= 0 || rawH <= 0) return DialogReceiptState.Missing
+
+        var sampleSize = 1
+        while ((rawW / sampleSize) > maxDimensionPx || (rawH / sampleSize) > maxDimensionPx) {
+            sampleSize *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bmp = BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+        if (bmp != null) DialogReceiptState.Ready(bmp) else DialogReceiptState.Missing
+    } catch (_: Exception) {
+        DialogReceiptState.Missing
+    }
+}
 
 @Composable
 fun ReceiptViewerDialog(
@@ -34,11 +66,13 @@ fun ReceiptViewerDialog(
     onDismiss: () -> Unit
 ) {
     val colors = HisaabTheme.colors
-    val bitmap = remember(filePath) {
-        val file = File(filePath)
-        if (file.exists()) {
-            BitmapFactory.decodeFile(file.absolutePath)
-        } else null
+    val receiptState by produceState<DialogReceiptState>(
+        initialValue = DialogReceiptState.Loading,
+        key1 = filePath
+    ) {
+        value = withContext(Dispatchers.IO) {
+            decodeDownsampledReceipt(filePath)
+        }
     }
 
     AlertDialog(
@@ -60,38 +94,58 @@ fun ReceiptViewerDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (bitmap != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(280.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                            .background(colors.surface),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Receipt photo",
-                            modifier = Modifier.fillMaxWidth(),
-                            contentScale = ContentScale.Fit
-                        )
+                when (val state = receiptState) {
+                    DialogReceiptState.Loading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+                                .background(colors.surface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Loading receipt...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.inkSecondary
+                            )
+                        }
                     }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(180.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
-                            .background(colors.surface),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Receipt image not found on local storage",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.inkSecondary
-                        )
+                    is DialogReceiptState.Ready -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(280.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+                                .background(colors.surface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = state.bitmap.asImageBitmap(),
+                                contentDescription = "Receipt photo",
+                                modifier = Modifier.fillMaxWidth(),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+                    }
+                    DialogReceiptState.Missing -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+                                .background(colors.surface),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Receipt image not found on local storage",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.inkSecondary
+                            )
+                        }
                     }
                 }
             }

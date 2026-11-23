@@ -38,6 +38,7 @@ import com.example.core.finance.SmartAlertSeverity
 import com.example.ui.components.ClayCard
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 
 @Composable
@@ -168,7 +169,7 @@ fun SmartAlertsCard(
                         }
                         IconButton(
                             onClick = { onDismissAlert(alert.id) },
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(Sizes.minTouch)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,

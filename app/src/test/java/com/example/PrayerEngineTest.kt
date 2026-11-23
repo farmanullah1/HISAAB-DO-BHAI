@@ -230,4 +230,47 @@ class PrayerEngineTest {
         val reqCodes = alarms.map { it.requestCode }
         assertEquals(reqCodes.size, reqCodes.distinct().size)
     }
+
+    @Test
+    fun testPrayerAlarmPlanner_fridayJumuahAndSettingsRoundTrip() {
+        val fridayMorning = LocalDateTime.of(2026, 10, 30, 8, 0) // Friday
+        val config = PrayerConfig(24.8607, 67.0011, CalcMethod.KARACHI, AsrMadhab.HANAFI, PrayerAdjustments.NONE)
+        val mosque = MosqueInfo(1L, "Masjid-e-Aqsa", isPrimary = true, archived = false)
+        val rules = listOf(
+            JamaatRule(1L, Prayer.DHUHR, JamaatMode.FIXED, toMinutes(13, 30), null, fridayMorning.toLocalDate().toEpochDay())
+        )
+
+        val reminderSettings = ReminderSettings(
+            enabled = true,
+            atStart = false,
+            startLeadMin = 5,
+            beforeJamaat = false,
+            jamaatLeadMin = 15,
+            prayers = emptySet(), // Even if standard daily prayers unselected, Friday Jumuah toggle still fires
+            remindJumuah = true,
+            jumuahLeadMin = 30
+        )
+
+        val alarms = PrayerAlarmPlanner.plan(fridayMorning, karachiZone, config, listOf(mosque), rules, reminderSettings)
+        val fridayJumuahAlarms = alarms.filter {
+            it.triggerAt.toLocalDate() == fridayMorning.toLocalDate() && it.displayPrayer == Prayer.JUMUAH
+        }
+        assertTrue("Friday Jumuah reminder should be scheduled", fridayJumuahAlarms.isNotEmpty())
+        assertTrue("Jumuah alarm must honor 30m lead", fridayJumuahAlarms.all { it.leadMinutes == 30 })
+
+        // Verify PrayerSettings persistence map preserves Jumuah fields
+        val settings = com.example.core.prayer.PrayerSettings(
+            cityKey = "karachi",
+            cityName = "Karachi",
+            latitude = 24.8607,
+            longitude = 67.0011,
+            remindJumuah = true,
+            jumuahLeadMinutes = 45,
+            startLeadMinutes = 10
+        )
+        val restored = com.example.core.prayer.PrayerSettings.fromMap(settings.toMap())
+        assertTrue(restored.remindJumuah)
+        assertEquals(45, restored.jumuahLeadMinutes)
+        assertEquals(10, restored.startLeadMinutes)
+    }
 }

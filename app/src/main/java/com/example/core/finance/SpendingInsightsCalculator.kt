@@ -6,6 +6,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlin.math.roundToLong
 
 enum class SpendingPeriod(val label: String) {
@@ -33,6 +35,25 @@ data class TagSpendItem(
     val count: Int
 )
 
+data class AccountInsightShare(
+    val accountName: String,
+    val spentPaisa: Long,
+    val sharePercent: Float,
+    val transactionCount: Int
+)
+
+data class WeekdaySpendStat(
+    val dayName: String,
+    val spentPaisa: Long,
+    val count: Int
+)
+
+data class LargestExpenseItem(
+    val title: String,
+    val categoryName: String,
+    val amountPaisa: Long
+)
+
 data class SpendingInsightsSnapshot(
     val period: SpendingPeriod,
     val incomePaisa: Long,
@@ -49,7 +70,10 @@ data class SpendingInsightsSnapshot(
     val categoryShares: List<CategoryInsightShare>,
     val weeklyBuckets: List<WeeklyFlowBucket>,
     val topTags: List<TagSpendItem>,
-    val transactionCount: Int
+    val transactionCount: Int,
+    val accountShares: List<AccountInsightShare> = emptyList(),
+    val busiestDayOfWeek: WeekdaySpendStat? = null,
+    val largestExpense: LargestExpenseItem? = null
 )
 
 object SpendingInsightsCalculator {
@@ -119,8 +143,11 @@ object SpendingInsightsCalculator {
         var expensePaisa = 0L
         val categoryTotals = linkedMapOf<String, Pair<String?, Long>>()
         val tagTotals = linkedMapOf<String, Pair<Long, Int>>()
+        val accountTotals = linkedMapOf<String, Pair<Long, Int>>()
+        val weekdayTotals = linkedMapOf<String, Pair<Long, Int>>()
+        var maxExpenseItem: LargestExpenseItem? = null
 
-        for ((item, _) in currentPeriodItems) {
+        for ((item, date) in currentPeriodItems) {
             val tx = item.transaction
             when (tx.type) {
                 TransactionType.INCOME -> incomePaisa += tx.amountPaisa
@@ -130,7 +157,25 @@ object SpendingInsightsCalculator {
                     val prev = categoryTotals[catName]
                     categoryTotals[catName] = (item.categoryColorHex ?: prev?.first) to ((prev?.second ?: 0L) + tx.amountPaisa)
 
-                    for (tag in TransactionTagCodec.parse(tx.note).tags) {
+                    val accName = item.fromAccountName?.takeIf { it.isNotBlank() } ?: "Cash / Wallet"
+                    val currAcc = accountTotals[accName]
+                    accountTotals[accName] = ((currAcc?.first ?: 0L) + tx.amountPaisa) to ((currAcc?.second ?: 0) + 1)
+
+                    val dayLabel = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+                    val currDay = weekdayTotals[dayLabel]
+                    weekdayTotals[dayLabel] = ((currDay?.first ?: 0L) + tx.amountPaisa) to ((currDay?.second ?: 0) + 1)
+
+                    val parsedNote = TransactionTagCodec.parse(tx.note)
+                    val title = parsedNote.cleanNote.ifBlank { catName }
+                    if (maxExpenseItem == null || tx.amountPaisa > maxExpenseItem.amountPaisa) {
+                        maxExpenseItem = LargestExpenseItem(
+                            title = title,
+                            categoryName = catName,
+                            amountPaisa = tx.amountPaisa
+                        )
+                    }
+
+                    for (tag in parsedNote.tags) {
                         val currTag = tagTotals[tag]
                         tagTotals[tag] = ((currTag?.first ?: 0L) + tx.amountPaisa) to ((currTag?.second ?: 0) + 1)
                     }
@@ -184,6 +229,24 @@ object SpendingInsightsCalculator {
             .take(6)
             .map { (tag, pair) -> TagSpendItem(tag = tag, spentPaisa = pair.first, count = pair.second) }
 
+        val accountShares = accountTotals.entries
+            .sortedByDescending { it.value.first }
+            .map { (name, pair) ->
+                val share = if (expensePaisa > 0L) (pair.first.toFloat() / expensePaisa.toFloat()) * 100f else 0f
+                AccountInsightShare(
+                    accountName = name,
+                    spentPaisa = pair.first,
+                    sharePercent = share,
+                    transactionCount = pair.second
+                )
+            }
+
+        val busiestDay = weekdayTotals.entries
+            .maxByOrNull { it.value.first }
+            ?.let { (day, pair) ->
+                WeekdaySpendStat(dayName = day, spentPaisa = pair.first, count = pair.second)
+            }
+
         return SpendingInsightsSnapshot(
             period = period,
             incomePaisa = incomePaisa,
@@ -200,7 +263,10 @@ object SpendingInsightsCalculator {
             categoryShares = categoryShares,
             weeklyBuckets = weeklyBuckets,
             topTags = topTags,
-            transactionCount = currentPeriodItems.size
+            transactionCount = currentPeriodItems.size,
+            accountShares = accountShares,
+            busiestDayOfWeek = busiestDay,
+            largestExpense = maxExpenseItem
         )
     }
 

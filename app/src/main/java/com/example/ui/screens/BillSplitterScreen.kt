@@ -76,6 +76,8 @@ import com.example.ui.theme.Space
 fun BillSplitterScreen(
     accounts: List<AccountEntity>,
     expenseCategories: List<CategoryEntity>,
+    initialTotalPaisa: Long? = null,
+    initialPeopleCount: Int? = null,
     onSaveSplit: (
         title: String,
         shares: List<ComputedParticipantShare>,
@@ -88,16 +90,26 @@ fun BillSplitterScreen(
 ) {
     val colors = HisaabTheme.colors
 
+    val prefillCount = (initialPeopleCount ?: 2).coerceIn(2, 12)
     var title by remember { mutableStateOf("") }
-    var totalText by remember { mutableStateOf("") }
+    var totalText by remember(initialTotalPaisa) {
+        val text = initialTotalPaisa?.takeIf { it > 0L }?.let { p ->
+            val whole = p / 100L
+            val cents = (p % 100L).toInt()
+            if (cents == 0) whole.toString() else "$whole.${cents.toString().padStart(2, '0')}"
+        } ?: ""
+        mutableStateOf(text)
+    }
     var splitMode by remember { mutableStateOf(SplitMode.EQUAL) }
-    var nextParticipantId by remember { mutableLongStateOf(3L) }
-    var participants by remember {
+    var nextParticipantId by remember(prefillCount) { mutableLongStateOf((prefillCount + 1).toLong()) }
+    var participants by remember(prefillCount) {
         mutableStateOf(
-            listOf(
-                BillParticipantInput(id = 1L, name = "You", isSelf = true),
-                BillParticipantInput(id = 2L, name = "", isSelf = false)
-            )
+            buildList {
+                add(BillParticipantInput(id = 1L, name = "You", isSelf = true))
+                for (i in 2..prefillCount) {
+                    add(BillParticipantInput(id = i.toLong(), name = "", isSelf = false))
+                }
+            }
         )
     }
     var customAmountTexts by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }

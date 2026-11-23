@@ -6,6 +6,7 @@ enum class HomeSectionKey(
     val defaultVisible: Boolean = true
 ) {
     QUICK_ACTIONS("Quick Actions", "Fast buttons for Expense, Income, Transfer, and Debt"),
+    QUICK_PRESETS("Quick Presets", "One-tap shortcut chips from your saved templates"),
     SMART_ALERTS("Smart Alerts", "Overdue dues, recurring bills, and budget warnings"),
     NEXT_PRAYER("Next Prayer", "Upcoming prayer countdown and mosque jamaat status"),
     BUDGET_PACE("Budget & Daily Pace", "Safe daily spending allowance and category alerts"),

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -89,6 +90,7 @@ fun NeedsScreen(
     onClearAllDone: () -> Unit,
     accounts: List<AccountEntity> = emptyList(),
     onBuyNeed: ((need: NeedEntity, accountId: Long, actualAmountPaisa: Long) -> Unit)? = null,
+    onSaveAsGoal: ((NeedEntity) -> Unit)? = null,
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -215,6 +217,14 @@ fun NeedsScreen(
                             onToggle = { onToggleDone(need) },
                             onEdit = { editingNeed = need },
                             onBuy = { buyingNeed = need },
+                            onSaveAsGoal = onSaveAsGoal?.let { cb ->
+                                {
+                                    cb(need)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Added \"${need.name}\" to Savings Jars")
+                                    }
+                                }
+                            },
                             onOpenUrl = { url ->
                                 runCatching {
                                     val trimmed = url.trim()
@@ -377,6 +387,7 @@ private fun NeedItemRow(
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onBuy: (() -> Unit)? = null,
+    onSaveAsGoal: (() -> Unit)? = null,
     onOpenUrl: ((String) -> Unit)? = null,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -464,6 +475,22 @@ private fun NeedItemRow(
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
+            }
+
+            if (!need.isDone && onSaveAsGoal != null && (need.expectedPricePaisa ?: 0L) > 0L) {
+                IconButton(
+                    onClick = onSaveAsGoal,
+                    modifier = Modifier
+                        .size(Sizes.minTouch)
+                        .testTag("need_to_goal_${need.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Savings,
+                        contentDescription = "Save as savings jar",
+                        tint = colors.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             if (need.externalUrl.isNotBlank() && onOpenUrl != null) {

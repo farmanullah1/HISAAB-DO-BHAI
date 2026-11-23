@@ -20,11 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -73,13 +78,21 @@ fun SpendingInsightsScreen(
     privacyMode: Boolean,
     onNavigateBack: () -> Unit,
     onOpenLedger: () -> Unit,
+    onFilterLedgerByCategory: (String) -> Unit = {},
+    onFilterLedgerByTag: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     var selectedPeriod by remember { mutableStateOf(SpendingPeriod.THIS_MONTH) }
 
-    val snapshot = remember(transactions, selectedPeriod) {
-        SpendingInsightsCalculator.calculate(transactions, selectedPeriod)
+    val snapshot by produceState(
+        initialValue = SpendingInsightsCalculator.calculate(emptyList(), selectedPeriod),
+        key1 = transactions,
+        key2 = selectedPeriod
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            SpendingInsightsCalculator.calculate(transactions, selectedPeriod)
+        }
     }
 
     val periodOptions = remember {
@@ -324,6 +337,71 @@ fun SpendingInsightsScreen(
                                     }
                                 }
                             }
+
+                            if (snapshot.busiestDayOfWeek != null || snapshot.largestExpense != null) {
+                                Spacer(Modifier.height(Space.s))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                                ) {
+                                    snapshot.busiestDayOfWeek?.let { busy ->
+                                        Surface(
+                                            shape = RoundedCornerShape(Radius.m),
+                                            color = colors.surfaceSunken,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s)) {
+                                                Text(
+                                                    text = "Busiest Day",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.inkSecondary
+                                                )
+                                                Text(
+                                                    text = busy.dayName,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.ink
+                                                )
+                                                Text(
+                                                    text = formatMoney(busy.spentPaisa),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.primary,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                    snapshot.largestExpense?.let { big ->
+                                        Surface(
+                                            shape = RoundedCornerShape(Radius.m),
+                                            color = colors.surfaceSunken,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s)) {
+                                                Text(
+                                                    text = "Largest Expense",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.inkSecondary
+                                                )
+                                                Text(
+                                                    text = big.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.ink,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = formatMoney(big.amountPaisa),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.expense,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -370,7 +448,11 @@ fun SpendingInsightsScreen(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = Space.xs)
+                                            .heightIn(min = Sizes.minTouch)
+                                            .clip(RoundedCornerShape(Radius.s))
+                                            .clickable { onFilterLedgerByCategory(share.categoryName) }
+                                            .padding(vertical = Space.xs, horizontal = Space.xs)
+                                            .testTag("insights_category_row_${share.categoryName}")
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -397,12 +479,20 @@ fun SpendingInsightsScreen(
                                                 )
                                             }
                                             Spacer(Modifier.width(Space.s))
-                                            Text(
-                                                text = "${String.format(Locale.US, "%.0f%%", share.sharePercent)} · ${formatMoney(share.spentPaisa)}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = colors.ink
-                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = "${String.format(Locale.US, "%.0f%%", share.sharePercent)} · ${formatMoney(share.spentPaisa)}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = colors.ink
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    contentDescription = "Filter ledger by ${share.categoryName}",
+                                                    tint = colors.inkSecondary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                         Spacer(Modifier.height(6.dp))
                                         LinearProgressIndicator(
@@ -412,6 +502,73 @@ fun SpendingInsightsScreen(
                                                 .height(6.dp)
                                                 .clip(RoundedCornerShape(Radius.pill)),
                                             color = dotColor,
+                                            trackColor = colors.surfaceSunken
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3b. Account Breakdown Card
+                    if (snapshot.accountShares.isNotEmpty()) {
+                        item(key = "account_breakdown") {
+                            ClayCard(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AccountBalanceWallet,
+                                        contentDescription = null,
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "Spend by Wallet",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.ink
+                                    )
+                                }
+                                Spacer(Modifier.height(Space.m))
+
+                                snapshot.accountShares.forEachIndexed { idx, accShare ->
+                                    val barColor = fallbackPalette[idx % fallbackPalette.size]
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = Space.xs)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = accShare.accountName,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = colors.ink,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(Modifier.width(Space.s))
+                                            Text(
+                                                text = "${String.format(Locale.US, "%.0f%%", accShare.sharePercent)} · ${formatMoney(accShare.spentPaisa)}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colors.ink
+                                            )
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        LinearProgressIndicator(
+                                            progress = { (accShare.sharePercent / 100f).coerceIn(0f, 1f) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(Radius.pill)),
+                                            color = barColor,
                                             trackColor = colors.surfaceSunken
                                         )
                                     }
@@ -497,11 +654,17 @@ fun SpendingInsightsScreen(
                                     if (index > 0) {
                                         HorizontalDivider(
                                             color = colors.outline.copy(alpha = 0.5f),
-                                            modifier = Modifier.padding(vertical = Space.s)
+                                            modifier = Modifier.padding(vertical = Space.xs)
                                         )
                                     }
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = Sizes.minTouch)
+                                            .clip(RoundedCornerShape(Radius.s))
+                                            .clickable { onFilterLedgerByTag(tagItem.tag) }
+                                            .padding(horizontal = Space.xs, vertical = Space.xs)
+                                            .testTag("insights_tag_row_${tagItem.tag}"),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -518,12 +681,20 @@ fun SpendingInsightsScreen(
                                                 color = colors.inkSecondary
                                             )
                                         }
-                                        Text(
-                                            text = formatMoney(tagItem.spentPaisa),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.expense
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                text = formatMoney(tagItem.spentPaisa),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.expense
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = "Filter ledger by #${tagItem.tag}",
+                                                tint = colors.inkSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }

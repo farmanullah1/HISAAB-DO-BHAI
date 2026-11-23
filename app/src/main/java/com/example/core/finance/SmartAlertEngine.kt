@@ -5,7 +5,9 @@ import com.example.data.model.BudgetProgressItem
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
+import com.example.data.model.KametiEntity
 import com.example.data.model.PendingRecurringItem
+import com.example.data.model.TransactionItem
 import com.example.data.repository.HisaabRepository
 import java.time.Instant
 import java.time.LocalDate
@@ -23,7 +25,11 @@ enum class SmartAlertTarget {
     KARZ,
     DUES,
     LEDGER,
-    GOALS
+    GOALS,
+    KAMETI,
+    INSIGHTS,
+    ZAKAT,
+    SETTINGS
 }
 
 data class SmartAlertItem(
@@ -44,7 +50,11 @@ object SmartAlertEngine {
         budgets: List<BudgetProgressItem>,
         goals: List<HisaabRepository.SavingsGoalProgress>,
         today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        kametis: List<KametiEntity> = emptyList(),
+        transactions: List<TransactionItem> = emptyList(),
+        lastBackupEpochMs: Long? = null,
+        includeBackupCheck: Boolean = false
     ): List<SmartAlertItem> {
         val alerts = mutableListOf<SmartAlertItem>()
 
@@ -137,6 +147,75 @@ object SmartAlertEngine {
                     target = SmartAlertTarget.GOALS
                 )
             )
+        }
+
+        // 5. Active committee pools summary reminder
+        val activeKametis = kametis.filter { !it.archived }
+        if (activeKametis.isNotEmpty()) {
+            val firstPool = activeKametis.first()
+            alerts.add(
+                SmartAlertItem(
+                    id = "kameti_active_${firstPool.id}",
+                    severity = SmartAlertSeverity.INFO,
+                    title = "${activeKametis.size} active committee pool${if (activeKametis.size == 1) "" else "s"}",
+                    subtitle = "Check upcoming contribution & payout turn for ${firstPool.name}",
+                    actionLabel = "Pools",
+                    target = SmartAlertTarget.KAMETI
+                )
+            )
+        }
+
+        // 6. Spending surge alert vs prior month (>= 25% up with meaningful spend)
+        if (transactions.isNotEmpty()) {
+            val insights = SpendingInsightsCalculator.calculate(
+                transactions = transactions,
+                period = SpendingPeriod.THIS_MONTH,
+                zoneId = zoneId,
+                today = today
+            )
+            val delta = insights.expenseDeltaPercent
+            if (delta != null && delta >= 25f && insights.expensePaisa > 0L) {
+                alerts.add(
+                    SmartAlertItem(
+                        id = "spending_surge_${today.year}_${today.monthValue}",
+                        severity = SmartAlertSeverity.WARNING,
+                        title = "Spending up ${delta.toInt()}% vs last month",
+                        subtitle = "${PkrFormatter.format(insights.expensePaisa)} spent so far this month",
+                        actionLabel = "Insights",
+                        target = SmartAlertTarget.INSIGHTS
+                    )
+                )
+            }
+        }
+
+        // 7. Backup freshness check (when enabled and ledger has meaningful activity)
+        val activeTxCount = transactions.count { it.transaction.voidedAtEpochMs == null }
+        if (includeBackupCheck && activeTxCount >= 10) {
+            val todayEpochMs = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
+            val backupAgeDays = lastBackupEpochMs?.let { (todayEpochMs - it) / 86_400_000L }
+            if (lastBackupEpochMs == null) {
+                alerts.add(
+                    SmartAlertItem(
+                        id = "backup_missing",
+                        severity = SmartAlertSeverity.INFO,
+                        title = "Back up your local ledger",
+                        subtitle = "$activeTxCount entries recorded with no encrypted backup yet",
+                        actionLabel = "Backup",
+                        target = SmartAlertTarget.SETTINGS
+                    )
+                )
+            } else if (backupAgeDays != null && backupAgeDays >= 30L) {
+                alerts.add(
+                    SmartAlertItem(
+                        id = "backup_stale_${backupAgeDays / 30L}",
+                        severity = SmartAlertSeverity.INFO,
+                        title = "Backup is ${backupAgeDays}d old",
+                        subtitle = "Export a fresh encrypted .hisaab backup to protect recent entries",
+                        actionLabel = "Backup",
+                        target = SmartAlertTarget.SETTINGS
+                    )
+                )
+            }
         }
 
         return alerts.sortedBy { it.severity.ordinal }

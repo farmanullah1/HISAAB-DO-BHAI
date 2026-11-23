@@ -43,10 +43,14 @@ import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+import androidx.compose.runtime.remember
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val RECENT_TX_DATE_FMT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 @Composable
 fun RecentTransactionsCard(
@@ -54,6 +58,7 @@ fun RecentTransactionsCard(
     onViewAll: () -> Unit,
     onTransactionClick: (Long) -> Unit,
     privacyMode: Boolean,
+    onAddTransaction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -98,12 +103,33 @@ fun RecentTransactionsCard(
         Spacer(Modifier.height(Space.s))
 
         if (recent.isEmpty()) {
-            Text(
-                text = "No transactions recorded yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.inkSecondary,
-                modifier = Modifier.padding(vertical = Space.s)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Space.s),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "No transactions recorded yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onAddTransaction != null) {
+                    TextButton(
+                        onClick = onAddTransaction,
+                        modifier = Modifier.heightIn(min = Sizes.minTouch)
+                    ) {
+                        Text(
+                            text = "Log first entry",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primary
+                        )
+                    }
+                }
+            }
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -163,7 +189,7 @@ fun RecentTransactionsCard(
                             }
 
                             Column {
-                                val parsed = TransactionTagCodec.parse(tx.note)
+                                val parsed = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
                                 val title = item.categoryName
                                     ?: parsed.cleanNote.ifBlank { tx.type.name.replace('_', ' ') }
                                 Text(
@@ -175,11 +201,12 @@ fun RecentTransactionsCard(
                                 )
 
                                 val accountLabel = item.fromAccountName ?: item.toAccountName ?: "Account"
-                                val dateFmt = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-                                val dateStr = Instant.ofEpochMilli(tx.dateEpochMs)
-                                    .atZone(ZoneId.systemDefault())
-                                    .toLocalDate()
-                                    .format(dateFmt)
+                                val dateStr = remember(tx.dateEpochMs) {
+                                    Instant.ofEpochMilli(tx.dateEpochMs)
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate()
+                                        .format(RECENT_TX_DATE_FMT)
+                                }
                                 val tagSuffix = parsed.tags.firstOrNull()?.let { " · #$it" }.orEmpty()
 
                                 Text(

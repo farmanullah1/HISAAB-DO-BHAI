@@ -15,12 +15,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -28,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.HomeSectionItemConfig
@@ -42,6 +46,8 @@ import androidx.compose.foundation.layout.heightIn
 @Composable
 fun HomeCustomizeSheet(
     sections: List<HomeSectionItemConfig>,
+    dismissedAlertCount: Int = 0,
+    onResetDismissedAlerts: () -> Unit = {},
     onUpdateSections: (List<HomeSectionItemConfig>) -> Unit,
     onResetDefault: () -> Unit,
     onDismiss: () -> Unit
@@ -173,6 +179,30 @@ fun HomeCustomizeSheet(
                             }
                         }
                     }
+                }
+            }
+
+            if (dismissedAlertCount > 0) {
+                Spacer(Modifier.height(Space.m))
+                OutlinedButton(
+                    onClick = onResetDismissedAlerts,
+                    border = BorderStroke(1.dp, colors.primary),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
+                    shape = RoundedCornerShape(Radius.m),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("restore_dismissed_alerts_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(Space.s))
+                    Text(
+                        text = "Restore $dismissedAlertCount dismissed alert${if (dismissedAlertCount == 1) "" else "s"}"
+                    )
                 }
             }
 

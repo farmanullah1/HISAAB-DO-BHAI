@@ -21,8 +21,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.money.PkrFormatter
@@ -41,6 +43,8 @@ fun BalanceHeroCard(
     incomeMonthPaisa: Long,
     spentMonthPaisa: Long,
     privacyMode: Boolean,
+    scopeTitle: String? = null,
+    onClearScope: (() -> Unit)? = null,
     onOpenNetWorth: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -92,23 +96,47 @@ fun BalanceHeroCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.home_current_balance),
+                    text = if (scopeTitle != null) "$scopeTitle Balance" else stringResource(R.string.home_current_balance),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.onHeroSecondary
+                    color = colors.onHeroSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                if (onOpenNetWorth != null) {
-                    androidx.compose.material3.Surface(
-                        onClick = onOpenNetWorth,
-                        shape = RoundedCornerShape(Radius.pill),
-                        color = colors.onHero.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            text = "Net Worth →",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.onHero,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (scopeTitle != null && onClearScope != null) {
+                        androidx.compose.material3.Surface(
+                            onClick = onClearScope,
+                            shape = RoundedCornerShape(Radius.pill),
+                            color = colors.onHero.copy(alpha = 0.22f),
+                            modifier = Modifier.testTag("hero_clear_wallet_filter")
+                        ) {
+                            Text(
+                                text = "All ×",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onHero,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (onOpenNetWorth != null) {
+                        androidx.compose.material3.Surface(
+                            onClick = onOpenNetWorth,
+                            shape = RoundedCornerShape(Radius.pill),
+                            color = colors.onHero.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = "Net Worth →",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onHero,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -126,7 +154,11 @@ fun BalanceHeroCard(
 
             val remainingFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(remainingBalancePaisa)
             Text(
-                text = stringResource(R.string.home_available_after_reserved, remainingFormatted),
+                text = if (scopeTitle != null) {
+                    "Scoped to $scopeTitle wallet · tap All × for global totals"
+                } else {
+                    stringResource(R.string.home_available_after_reserved, remainingFormatted)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onHeroSecondary
             )

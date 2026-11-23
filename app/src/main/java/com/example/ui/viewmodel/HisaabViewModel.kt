@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -86,7 +87,12 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     private val _bannerMessage = MutableStateFlow<UiBannerMessage?>(null)
     val bannerMessage: StateFlow<UiBannerMessage?> = _bannerMessage.asStateFlow()
 
-    private val _dismissedAlertIds = MutableStateFlow<Set<String>>(emptySet())
+    val lastBackupEpochMs: StateFlow<Long?> = repository.lastBackupEpochMs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val dismissedAlertCount: StateFlow<Int> = repository.dismissedAlertIds
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     init {
         launchSafe(
@@ -287,25 +293,57 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         allKametis
     ) { accounts, goals, debtList, kametis ->
         NetWorthCalculator.calculate(accounts, goals, debtList, kametis)
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         NetWorthSnapshot(0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, emptyList())
     )
 
     val smartAlerts: StateFlow<List<SmartAlertItem>> = combine(
-        debts,
-        pendingRecurringItems,
-        budgetProgressList,
-        savingsGoals,
-        _dismissedAlertIds
-    ) { debtList, pending, budgets, goals, dismissed ->
-        SmartAlertEngine.evaluate(debtList, pending, budgets, goals)
-            .filterNot { it.id in dismissed }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        combine(debts, pendingRecurringItems, budgetProgressList, savingsGoals) { debtList, pending, budgets, goals ->
+            SmartAlertCoreInputs(debtList, pending, budgets, goals)
+        },
+        combine(
+            allKametis,
+            transactions,
+            repository.dismissedAlertIds,
+            repository.lastBackupEpochMs
+        ) { kametis, txList, dismissed, lastBackup ->
+            SmartAlertContextInputs(kametis, txList, dismissed, lastBackup)
+        }
+    ) { core, extra ->
+        SmartAlertEngine.evaluate(
+            debts = core.debts,
+            pendingRecurring = core.pending,
+            budgets = core.budgets,
+            goals = core.goals,
+            kametis = extra.kametis,
+            transactions = extra.transactions,
+            lastBackupEpochMs = extra.lastBackupEpochMs,
+            includeBackupCheck = true
+        ).filterNot { it.id in extra.dismissedIds }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private data class SmartAlertCoreInputs(
+        val debts: List<DebtWithDetails>,
+        val pending: List<PendingRecurringItem>,
+        val budgets: List<BudgetProgressItem>,
+        val goals: List<HisaabRepository.SavingsGoalProgress>
+    )
+
+    private data class SmartAlertContextInputs(
+        val kametis: List<KametiEntity>,
+        val transactions: List<TransactionItem>,
+        val dismissedIds: Set<String>,
+        val lastBackupEpochMs: Long?
+    )
 
     fun dismissSmartAlert(id: String) {
-        _dismissedAlertIds.value = _dismissedAlertIds.value + id
+        repository.dismissSmartAlert(id)
+    }
+
+    fun resetDismissedAlerts() {
+        repository.resetDismissedAlerts()
     }
 
     fun getDebtDetails(debtId: Long): Flow<DebtWithDetails?> = repository.getDebtDetailsFlow(debtId)

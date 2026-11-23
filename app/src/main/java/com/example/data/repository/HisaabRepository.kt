@@ -155,6 +155,32 @@ class HisaabRepository(
         updateHomeLayoutConfig(defaults)
     }
 
+    private val _dismissedAlertIds = MutableStateFlow(
+        prefs.getStringSet("dismissed_alert_ids", emptySet())?.toSet() ?: emptySet()
+    )
+    val dismissedAlertIds: Flow<Set<String>> = _dismissedAlertIds
+
+    fun dismissSmartAlert(id: String) {
+        val updated = _dismissedAlertIds.value + id
+        prefs.edit().putStringSet("dismissed_alert_ids", updated).apply()
+        _dismissedAlertIds.value = updated
+    }
+
+    fun resetDismissedAlerts() {
+        prefs.edit().remove("dismissed_alert_ids").apply()
+        _dismissedAlertIds.value = emptySet()
+    }
+
+    private val _lastBackupEpochMs = MutableStateFlow(
+        prefs.getLong("last_backup_epoch_ms", -1L).takeIf { it > 0L }
+    )
+    val lastBackupEpochMs: Flow<Long?> = _lastBackupEpochMs
+
+    fun markBackupCompleted(epochMs: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong("last_backup_epoch_ms", epochMs).apply()
+        _lastBackupEpochMs.value = epochMs
+    }
+
 
     suspend fun seedInitialDataIfNeeded() = withContext(Dispatchers.IO) {
         val alreadySeeded = prefs.getBoolean("hisaab_seeded_v2", false)
@@ -294,9 +320,7 @@ class HisaabRepository(
     }.flowOn(Dispatchers.IO)
 
     val monthlySummary: Flow<MonthlySummary> = run {
-        val now = System.currentTimeMillis()
         val calendar = Calendar.getInstance().apply {
-            timeInMillis = now
             add(Calendar.DAY_OF_YEAR, -30)
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
@@ -306,8 +330,8 @@ class HisaabRepository(
         val startEpoch = calendar.timeInMillis
 
         combine(
-            dao.getPeriodIncomeFlow(startEpoch, now),
-            dao.getPeriodExpenseFlow(startEpoch, now)
+            dao.getPeriodIncomeSinceFlow(startEpoch),
+            dao.getPeriodExpenseSinceFlow(startEpoch)
         ) { income, expense ->
             MonthlySummary(
                 incomePaisa = income ?: 0L,
@@ -329,11 +353,10 @@ class HisaabRepository(
             set(Calendar.MILLISECOND, 0)
         }
         val startOfMonth = cal.timeInMillis
-        val now = System.currentTimeMillis()
 
         combine(
             dao.getCategoriesByTypeFlow(CategoryType.EXPENSE),
-            dao.getCategorySpendingFlow(startOfMonth, now)
+            dao.getCategorySpendingSinceFlow(startOfMonth)
         ) { categories, spendings ->
             val spentMap = spendings.associate { it.categoryId to it.spentPaisa }
             categories.filter { it.monthlyLimitPaisa != null && it.monthlyLimitPaisa > 0L }.map { cat ->
@@ -356,11 +379,10 @@ class HisaabRepository(
             set(java.util.Calendar.MILLISECOND, 0)
         }
         val startOfMonth = cal.timeInMillis
-        val now = System.currentTimeMillis()
 
         combine(
             dao.getCategoriesByTypeFlow(CategoryType.EXPENSE),
-            dao.getCategorySpendingFlow(startOfMonth, now)
+            dao.getCategorySpendingSinceFlow(startOfMonth)
         ) { categories, spendings ->
             val catMap = categories.associateBy { it.id }
             val totalSpent = spendings.sumOf { it.spentPaisa }
@@ -1818,6 +1840,7 @@ class HisaabRepository(
         val exportDir = File(context.filesDir, "exports").apply { mkdirs() }
         val exportFile = File(exportDir, "hisaab_backup_${System.currentTimeMillis()}.json")
         exportFile.writeText(root.toString(2))
+        markBackupCompleted()
         exportFile
     }
 
@@ -1957,7 +1980,9 @@ class HisaabRepository(
     }
 
     suspend fun createEncryptedBackup(passphrase: CharArray): ByteArray =
-        BackupManager.createEncryptedBackup(context, passphrase)
+        BackupManager.createEncryptedBackup(context, passphrase).also {
+            markBackupCompleted()
+        }
 
     suspend fun restoreEncryptedBackup(
         bytes: ByteArray,

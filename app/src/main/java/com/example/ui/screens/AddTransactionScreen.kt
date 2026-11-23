@@ -114,6 +114,10 @@ fun AddTransactionScreen(
     incomeCategories: List<CategoryEntity>,
     initialType: TransactionType = TransactionType.EXPENSE,
     editingTransaction: TransactionEntity? = null,
+    initialAmountPaisa: Long? = null,
+    initialNote: String = "",
+    initialAccountId: Long? = null,
+    initialCategoryId: Long? = null,
     templates: List<TxnTemplateEntity> = emptyList(),
     onUseTemplate: (Long) -> Unit = {},
     onSaveTemplate: ((label: String, type: TransactionType, amountPaisa: Long?, accountId: Long?, categoryId: Long?, note: String) -> Unit)? = null,
@@ -138,35 +142,51 @@ fun AddTransactionScreen(
         it == TransactionType.EXPENSE || it == TransactionType.INCOME || it == TransactionType.TRANSFER
     } ?: initialType
 
+    val validPrefillAccountId = remember(accounts, initialAccountId) {
+        initialAccountId?.takeIf { id -> accounts.any { it.id == id } }
+    }
+
     var selectedType by remember(editingTransaction?.id, initialType) { mutableStateOf(startingType) }
-    var keypadBuffer by remember(editingTransaction?.id) {
-        mutableStateOf(editingTransaction?.let { paisaToBufferString(it.amountPaisa) } ?: "")
+    var keypadBuffer by remember(editingTransaction?.id, initialAmountPaisa) {
+        val prefill = editingTransaction?.amountPaisa ?: initialAmountPaisa?.takeIf { it > 0L }
+        mutableStateOf(prefill?.let { paisaToBufferString(it) } ?: "")
     }
-    var selectedFromAccountId by remember(accounts, editingTransaction?.id) {
-        mutableStateOf(editingTransaction?.fromAccountId ?: accounts.firstOrNull()?.id)
+    var selectedFromAccountId by remember(accounts, editingTransaction?.id, validPrefillAccountId) {
+        val initialFrom = editingTransaction?.fromAccountId
+            ?: (if (startingType != TransactionType.INCOME) validPrefillAccountId else null)
+            ?: accounts.firstOrNull()?.id
+        mutableStateOf(initialFrom)
     }
-    var selectedToAccountId by remember(accounts, editingTransaction?.id) {
-        mutableStateOf(
-            editingTransaction?.toAccountId
-                ?: accounts.getOrNull(1)?.id
-                ?: accounts.firstOrNull()?.id
-        )
+    var selectedToAccountId by remember(accounts, editingTransaction?.id, validPrefillAccountId) {
+        val initialTo = editingTransaction?.toAccountId
+            ?: if (startingType == TransactionType.INCOME && validPrefillAccountId != null) {
+                validPrefillAccountId
+            } else {
+                val fromId = editingTransaction?.fromAccountId ?: validPrefillAccountId ?: accounts.firstOrNull()?.id
+                accounts.firstOrNull { it.id != fromId }?.id ?: accounts.firstOrNull()?.id
+            }
+        mutableStateOf(initialTo)
     }
-    var selectedCategoryId by remember(selectedType, expenseCategories, incomeCategories, editingTransaction?.id) {
+    var selectedCategoryId by remember(selectedType, expenseCategories, incomeCategories, editingTransaction?.id, initialCategoryId) {
         val initialCat = if (editingTransaction != null && editingTransaction.type == selectedType) {
             editingTransaction.categoryId
         } else if (selectedType == TransactionType.EXPENSE) {
-            expenseCategories.firstOrNull()?.id
+            initialCategoryId?.takeIf { id -> expenseCategories.any { it.id == id } }
+                ?: expenseCategories.firstOrNull()?.id
+        } else if (selectedType == TransactionType.INCOME) {
+            initialCategoryId?.takeIf { id -> incomeCategories.any { it.id == id } }
+                ?: incomeCategories.firstOrNull()?.id
         } else {
-            incomeCategories.firstOrNull()?.id
+            null
         }
         mutableStateOf(initialCat)
     }
-    val initialParsedNote = remember(editingTransaction?.id) {
-        TransactionTagCodec.parse(editingTransaction?.note)
+    val initialParsedNote = remember(editingTransaction?.id, initialNote) {
+        val rawNote = editingTransaction?.note ?: initialNote
+        TransactionTagCodec.parse(rawNote)
     }
-    var note by remember(editingTransaction?.id) { mutableStateOf(initialParsedNote.cleanNote) }
-    var selectedTags by remember(editingTransaction?.id) { mutableStateOf(initialParsedNote.tags.toSet()) }
+    var note by remember(editingTransaction?.id, initialNote) { mutableStateOf(initialParsedNote.cleanNote) }
+    var selectedTags by remember(editingTransaction?.id, initialNote) { mutableStateOf(initialParsedNote.tags.toSet()) }
     var customTagInput by remember { mutableStateOf("") }
     var selectedDateEpochMs by remember(editingTransaction?.id) {
         mutableLongStateOf(editingTransaction?.dateEpochMs ?: System.currentTimeMillis())

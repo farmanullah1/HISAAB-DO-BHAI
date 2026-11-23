@@ -94,6 +94,20 @@ fun ZakatScreen(
     val karzSummary by viewModel.karzSummary.collectAsStateWithLifecycle()
 
     var showCharityDialog by remember { mutableStateOf(false) }
+    var dialogInitialCategory by remember { mutableStateOf(CharityCategory.SADQAH) }
+    var dialogInitialAmount by remember { mutableStateOf("") }
+    var dialogInitialNote by remember { mutableStateOf("") }
+
+    fun openCharityDialog(
+        category: CharityCategory = CharityCategory.SADQAH,
+        amountText: String = "",
+        note: String = ""
+    ) {
+        dialogInitialCategory = category
+        dialogInitialAmount = amountText
+        dialogInitialNote = note
+        showCharityDialog = true
+    }
 
     val tabOptions = remember {
         ZakatTab.entries.map { FilterPillOption(it, it.label) }
@@ -111,7 +125,7 @@ fun ZakatScreen(
                 actions = {
                     if (selectedTab == ZakatTab.CHARITY_LOG) {
                         IconButton(
-                            onClick = { showCharityDialog = true },
+                            onClick = { openCharityDialog() },
                             modifier = Modifier.size(Sizes.minTouch)
                         ) {
                             Icon(Icons.Default.Add, contentDescription = "Add Charity", tint = colors.primary)
@@ -141,6 +155,16 @@ fun ZakatScreen(
                         privacyMode = privacyMode,
                         onSaveSnapshot = { calculation ->
                             viewModel.saveZakatCalculation(calculation)
+                        },
+                        onPayZakatNow = { amountPaisa ->
+                            val whole = amountPaisa / 100L
+                            val cents = (amountPaisa % 100L).toInt()
+                            val amtText = if (cents == 0) whole.toString() else "$whole.${cents.toString().padStart(2, '0')}"
+                            openCharityDialog(
+                                category = CharityCategory.ZAKAT,
+                                amountText = amtText,
+                                note = "Annual Zakat payment"
+                            )
                         }
                     )
                 }
@@ -148,7 +172,7 @@ fun ZakatScreen(
                     CharityLogContent(
                         records = charityRecords,
                         privacyMode = privacyMode,
-                        onAddClick = { showCharityDialog = true }
+                        onAddClick = { openCharityDialog() }
                     )
                 }
             }
@@ -157,10 +181,14 @@ fun ZakatScreen(
         if (showCharityDialog) {
             AddCharityPaymentDialog(
                 accounts = accounts,
+                initialCategory = dialogInitialCategory,
+                initialAmountText = dialogInitialAmount,
+                initialNote = dialogInitialNote,
                 onDismiss = { showCharityDialog = false },
                 onConfirm = { cat, recipient, amount, dateEpochDay, accId, trackCash, note ->
                     viewModel.recordCharityPayment(cat, recipient, amount, dateEpochDay, accId, trackCash, note)
                     showCharityDialog = false
+                    selectedTab = ZakatTab.CHARITY_LOG
                 }
             )
         }
@@ -173,7 +201,8 @@ fun ZakatCalculatorContent(
     receivablesPaisa: Long,
     payablesPaisa: Long,
     privacyMode: Boolean,
-    onSaveSnapshot: (ZakatCalculationEntity) -> Unit
+    onSaveSnapshot: (ZakatCalculationEntity) -> Unit,
+    onPayZakatNow: ((Long) -> Unit)? = null
 ) {
     var isSilverStandard by remember { mutableStateOf(true) }
     var silverRateGramInput by remember { mutableStateOf("320") } // e.g. PKR 320/gram default reference
@@ -507,6 +536,24 @@ fun ZakatCalculatorContent(
                             Text("Save Calculation Snapshot")
                         }
 
+                        if (onPayZakatNow != null && zakatPayablePaisa > 0L) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Button(
+                                onClick = { onPayZakatNow(zakatPayablePaisa) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.surfaceRaised,
+                                    contentColor = colors.primary
+                                ),
+                                border = BorderStroke(1.dp, colors.primary),
+                                shape = RoundedCornerShape(Radius.m),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("Pay & Log Zakat Now", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
                         if (snapshotSavedMessage != null) {
                             Text(
                                 text = snapshotSavedMessage!!,
@@ -654,6 +701,9 @@ fun CharityLogContent(
 @Composable
 fun AddCharityPaymentDialog(
     accounts: List<AccountEntity>,
+    initialCategory: CharityCategory = CharityCategory.SADQAH,
+    initialAmountText: String = "",
+    initialNote: String = "",
     onDismiss: () -> Unit,
     onConfirm: (
         category: CharityCategory,
@@ -666,12 +716,12 @@ fun AddCharityPaymentDialog(
     ) -> Unit
 ) {
     val colors = HisaabTheme.colors
-    var category by remember { mutableStateOf(CharityCategory.SADQAH) }
+    var category by remember(initialCategory) { mutableStateOf(initialCategory) }
     var recipient by remember { mutableStateOf("") }
-    var amountText by remember { mutableStateOf("") }
+    var amountText by remember(initialAmountText) { mutableStateOf(initialAmountText) }
     var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
     val recordCashMovement by remember { mutableStateOf(true) }
-    var note by remember { mutableStateOf("") }
+    var note by remember(initialNote) { mutableStateOf(initialNote) }
 
     val parsedAmount = Money.parsePaisa(amountText)
     val amountError = if (amountText.isNotBlank() && (parsedAmount == null || parsedAmount <= 0L)) {

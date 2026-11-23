@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,16 +14,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,21 +51,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.core.prayer.City
+import com.example.core.prayer.PrayerCities
 import com.example.data.model.AccountType
 import com.example.domain.Money
 import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonStyle
+import com.example.ui.components.FilterPillOption
+import com.example.ui.components.HisaabFilterChip
+import com.example.ui.components.HisaabFilterRow
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+import com.example.ui.theme.ThemeMode
+
+private enum class OnboardingAppearance(val label: String, val mode: ThemeMode, val amoled: Boolean) {
+    LIGHT("Light", ThemeMode.LIGHT, false),
+    DARK("Dark", ThemeMode.DARK, false),
+    AMOLED("AMOLED", ThemeMode.DARK, true)
+}
 
 @Composable
 fun OnboardingScreen(
     onFinished: () -> Unit,
     onCreateAccount: (name: String, type: AccountType, openingPaisa: Long) -> Unit,
+    selectedThemeMode: ThemeMode = ThemeMode.LIGHT,
+    amoledMode: Boolean = true,
+    onSelectAppearance: (mode: ThemeMode, amoled: Boolean) -> Unit = { _, _ -> },
+    selectedCityKey: String? = null,
+    onSelectCity: (City) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -69,6 +92,7 @@ fun OnboardingScreen(
     var accountName by remember { mutableStateOf("Cash Wallet") }
     var openingBalance by remember { mutableStateOf("0") }
     var accountStepError by remember { mutableStateOf<String?>(null) }
+    var chosenCityKey by remember(selectedCityKey) { mutableStateOf(selectedCityKey) }
 
     fun markDoneAndFinish() {
         context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
@@ -83,119 +107,142 @@ fun OnboardingScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(Space.l),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            // Top Stepper dots
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = Space.m)
-            ) {
-                for (step in 1..4) {
-                    val isActive = step == currentStep
-                    val isPast = step < currentStep
-                    Box(
-                        modifier = Modifier
-                            .size(if (isActive) 24.dp else 8.dp, 8.dp)
-                            .clip(RoundedCornerShape(Radius.pill))
-                            .background(
-                                when {
-                                    isActive -> colors.primary
-                                    isPast -> colors.primary.copy(alpha = 0.4f)
-                                    else -> colors.surfaceRaised
-                                }
-                            )
-                    )
-                }
-            }
-
-            // Step Content
-            AnimatedContent(targetState = currentStep, label = "onboarding_step") { step ->
-                when (step) {
-                    1 -> StepWelcome()
-                    2 -> StepAccount(
-                        accountName = accountName,
-                        onNameChange = {
-                            accountName = it
-                            accountStepError = null
-                        },
-                        openingBalance = openingBalance,
-                        onOpeningChange = { input ->
-                            if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
-                                openingBalance = input
-                                accountStepError = null
-                            }
-                        },
-                        errorMessage = accountStepError
-                    )
-                    3 -> StepPrayerSetup()
-                    4 -> StepSecurityDone()
-                }
-            }
-
-            // Bottom Buttons
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = Space.m),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .widthIn(max = Sizes.maxFormWidth)
+                    .imePadding()
+                    .padding(Space.l),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                if (currentStep > 1 && currentStep < 4) {
-                    TextButton(
-                        onClick = { currentStep-- },
-                        modifier = Modifier
-                            .heightIn(min = Sizes.minTouch)
-                            .testTag("onboarding_back_button")
-                    ) {
-                        Text("Back", color = colors.inkSecondary)
+                // Top 3-step indicator
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = Space.m)
+                ) {
+                    for (step in 1..3) {
+                        val isActive = step == currentStep
+                        val isPast = step < currentStep
+                        Box(
+                            modifier = Modifier
+                                .size(if (isActive) 28.dp else 8.dp, 8.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(
+                                    when {
+                                        isActive -> colors.primary
+                                        isPast -> colors.primary.copy(alpha = 0.4f)
+                                        else -> colors.surfaceRaised
+                                    }
+                                )
+                        )
                     }
-                } else if (currentStep < 4) {
-                    TextButton(
-                        onClick = { markDoneAndFinish() },
-                        modifier = Modifier
-                            .heightIn(min = Sizes.minTouch)
-                            .testTag("onboarding_skip_button")
-                    ) {
-                        Text("Skip All", color = colors.inkSecondary)
-                    }
-                } else {
-                    Spacer(Modifier.size(48.dp))
                 }
 
-                if (currentStep < 4) {
-                    ClayButton(
-                        onClick = {
-                            if (currentStep == 2) {
-                                if (accountName.isBlank()) {
-                                    accountStepError = "Enter an account name or tap Skip All"
-                                    return@ClayButton
-                                }
-                                val parsed = if (openingBalance.isBlank()) 0L else Money.parsePaisa(openingBalance)
-                                if (parsed == null || parsed < 0L) {
-                                    accountStepError = "Enter a valid non-negative opening balance"
-                                    return@ClayButton
-                                }
-                                onCreateAccount(accountName.trim(), AccountType.CASH_WALLET, parsed)
-                            }
-                            currentStep++
-                        },
-                        style = ClayButtonStyle.Filled
-                    ) {
-                        Text("Next")
+                // Step Content
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(targetState = currentStep, label = "onboarding_step") { step ->
+                        when (step) {
+                            1 -> StepWelcome(
+                                selectedThemeMode = selectedThemeMode,
+                                amoledMode = amoledMode,
+                                onSelectAppearance = onSelectAppearance
+                            )
+                            2 -> StepWalletAndPrayerCity(
+                                accountName = accountName,
+                                onNameChange = {
+                                    accountName = it
+                                    accountStepError = null
+                                },
+                                openingBalance = openingBalance,
+                                onOpeningChange = { input ->
+                                    if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
+                                        openingBalance = input
+                                        accountStepError = null
+                                    }
+                                },
+                                chosenCityKey = chosenCityKey,
+                                onCityPicked = { city ->
+                                    chosenCityKey = city.key
+                                    onSelectCity(city)
+                                },
+                                errorMessage = accountStepError
+                            )
+                            3 -> StepSecurityDone(chosenCityName = PrayerCities.byKey(chosenCityKey)?.en)
+                        }
                     }
-                } else {
-                    ClayButton(
-                        onClick = { markDoneAndFinish() },
-                        style = ClayButtonStyle.Filled
-                    ) {
-                        Text("Get Started")
+                }
+
+                // Bottom Navigation Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = Space.m),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (currentStep in 2..3) {
+                        TextButton(
+                            onClick = { currentStep-- },
+                            modifier = Modifier
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("onboarding_back_button")
+                        ) {
+                            Text("Back", color = colors.inkSecondary)
+                        }
+                    } else {
+                        TextButton(
+                            onClick = { markDoneAndFinish() },
+                            modifier = Modifier
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("onboarding_skip_button")
+                        ) {
+                            Text("Skip All", color = colors.inkSecondary)
+                        }
+                    }
+
+                    if (currentStep < 3) {
+                        ClayButton(
+                            onClick = {
+                                if (currentStep == 2) {
+                                    if (accountName.isBlank()) {
+                                        accountStepError = "Enter an account name or tap Skip All"
+                                        return@ClayButton
+                                    }
+                                    val parsed = if (openingBalance.isBlank()) 0L else Money.parsePaisa(openingBalance)
+                                    if (parsed == null || parsed < 0L) {
+                                        accountStepError = "Enter a valid non-negative opening balance"
+                                        return@ClayButton
+                                    }
+                                    onCreateAccount(accountName.trim(), AccountType.CASH_WALLET, parsed)
+                                }
+                                currentStep++
+                            },
+                            style = ClayButtonStyle.Filled,
+                            testTag = "onboarding_next_button"
+                        ) {
+                            Text("Next")
+                        }
+                    } else {
+                        ClayButton(
+                            onClick = { markDoneAndFinish() },
+                            style = ClayButtonStyle.Filled,
+                            testTag = "onboarding_finish_button"
+                        ) {
+                            Text("Get Started")
+                        }
                     }
                 }
             }
@@ -204,9 +251,27 @@ fun OnboardingScreen(
 }
 
 @Composable
-private fun StepWelcome() {
+private fun StepWelcome(
+    selectedThemeMode: ThemeMode,
+    amoledMode: Boolean,
+    onSelectAppearance: (mode: ThemeMode, amoled: Boolean) -> Unit
+) {
     val colors = HisaabTheme.colors
+    val currentAppearance = when {
+        selectedThemeMode == ThemeMode.DARK && amoledMode -> OnboardingAppearance.AMOLED
+        selectedThemeMode == ThemeMode.DARK -> OnboardingAppearance.DARK
+        else -> OnboardingAppearance.LIGHT
+    }
+    val appearanceOptions = remember {
+        OnboardingAppearance.entries.map { opt ->
+            FilterPillOption(opt, opt.label, testTag = "onboarding_theme_${opt.name.lowercase()}")
+        }
+    }
+
     Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -242,51 +307,74 @@ private fun StepWelcome() {
         Spacer(Modifier.height(Space.m))
 
         Text(
-            text = "A quiet, offline-first personal ledger built for Pakistan. Your financial data is stored 100% locally on this phone and never leaves your device.",
+            text = "A calm, 100% offline-first ledger and prayer timetable built for Pakistan. All records stay privately on your phone.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.inkSecondary,
             textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(Space.xl))
+
+        Text(
+            text = "Choose Theme Style",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.ink
+        )
+        Spacer(Modifier.height(Space.s))
+        HisaabFilterRow(
+            options = appearanceOptions,
+            selectedValue = currentAppearance,
+            onSelect = { onSelectAppearance(it.mode, it.amoled) },
+            contentPadding = PaddingValues(0.dp)
         )
     }
 }
 
 @Composable
-private fun StepAccount(
+private fun StepWalletAndPrayerCity(
     accountName: String,
     onNameChange: (String) -> Unit,
     openingBalance: String,
     onOpeningChange: (String) -> Unit,
+    chosenCityKey: String?,
+    onCityPicked: (City) -> Unit,
     errorMessage: String? = null
 ) {
     val colors = HisaabTheme.colors
+    val featuredCities = remember { PrayerCities.all.take(8) }
+
     Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
-                .size(80.dp)
+                .size(72.dp)
                 .clip(CircleShape)
                 .background(colors.income.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = colors.income, modifier = Modifier.size(40.dp))
+            Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = colors.income, modifier = Modifier.size(36.dp))
         }
 
-        Spacer(Modifier.height(Space.l))
+        Spacer(Modifier.height(Space.m))
 
         Text(
-            text = "Set Up Cash Wallet",
+            text = "Wallet & Prayer City",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = colors.ink,
             textAlign = TextAlign.Center
         )
 
-        Spacer(Modifier.height(Space.s))
+        Spacer(Modifier.height(Space.xs))
 
         Text(
-            text = "Optionally give your primary cash wallet a name and starting balance in Rupees.",
+            text = "Start with your primary cash wallet and optionally pick a city for prayer times.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.inkSecondary,
             textAlign = TextAlign.Center
@@ -325,51 +413,41 @@ private fun StepAccount(
             Spacer(Modifier.height(Space.s))
             InlineErrorText(error = errorMessage, modifier = Modifier.fillMaxWidth())
         }
-    }
-}
-
-@Composable
-private fun StepPrayerSetup() {
-    val colors = HisaabTheme.colors
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(80.dp)
-                .clip(CircleShape)
-                .background(colors.primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Default.Mosque, contentDescription = null, tint = colors.primary, modifier = Modifier.size(40.dp))
-        }
 
         Spacer(Modifier.height(Space.l))
 
         Text(
-            text = "Prayer Times & Mosques",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            text = "Quick Prayer City (Optional)",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
             color = colors.ink,
-            textAlign = TextAlign.Center
+            modifier = Modifier.fillMaxWidth()
         )
-
-        Spacer(Modifier.height(Space.s))
-
-        Text(
-            text = "The app includes astronomical prayer calculations with your local mosque's jamaat timetable. You can customize your city and add your local masjid anytime from Settings.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.inkSecondary,
-            textAlign = TextAlign.Center
-        )
+        Spacer(Modifier.height(Space.xs))
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            contentPadding = PaddingValues(vertical = Space.xs)
+        ) {
+            items(featuredCities, key = { it.key }) { city ->
+                HisaabFilterChip(
+                    label = city.en,
+                    selected = chosenCityKey == city.key,
+                    onClick = { onCityPicked(city) },
+                    modifier = Modifier.testTag("onboarding_city_${city.key}")
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun StepSecurityDone() {
+private fun StepSecurityDone(chosenCityName: String?) {
     val colors = HisaabTheme.colors
     Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -377,7 +455,7 @@ private fun StepSecurityDone() {
             modifier = Modifier
                 .size(80.dp)
                 .clip(CircleShape)
-                .background(colors.accent.copy(alpha = 0.12f)),
+                .background(colors.accent.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Default.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(40.dp))
@@ -395,11 +473,18 @@ private fun StepSecurityDone() {
 
         Spacer(Modifier.height(Space.s))
 
+        val cityLine = if (!chosenCityName.isNullOrBlank()) {
+            "Prayer times configured for $chosenCityName. "
+        } else {
+            "You can choose your prayer city anytime in Prayer Settings. "
+        }
+
         Text(
-            text = "Biometric lock and privacy shields are available in Settings. Tap below to begin using your ledger.",
+            text = "${cityLine}Biometric lock, custom widgets, and local encrypted backups are ready whenever you need them in Settings.",
             style = MaterialTheme.typography.bodyMedium,
             color = colors.inkSecondary,
             textAlign = TextAlign.Center
         )
     }
 }
+

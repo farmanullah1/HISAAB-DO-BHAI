@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,9 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.finance.android.FinanceReminderScheduler
@@ -56,8 +60,12 @@ import com.example.data.database.HisaabDatabase
 import com.example.data.repository.RoomSettingsStore
 import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonVariant
+import com.example.ui.components.FilterPillOption
+import com.example.ui.components.HisaabFilterRow
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.components.hisaabSwitchColors
+import com.example.ui.theme.HisaabAmoled
+import com.example.ui.theme.HisaabLight
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Space
 import com.example.widget.DuesWidgetReceiver
@@ -66,6 +74,7 @@ import com.example.widget.NeedsWidgetReceiver
 import com.example.widget.NextPrayerWidgetReceiver
 import com.example.widget.QuickAddWidgetReceiver
 import com.example.widget.TodayPrayersWidgetReceiver
+import com.example.widget.WidgetThemeStyle
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,6 +92,9 @@ fun WidgetsSettingsScreen(
     var showAmounts by remember { mutableStateOf(false) }
     var showDueNames by remember { mutableStateOf(false) }
     var showNeedNames by remember { mutableStateOf(true) }
+    var themeStyle by remember { mutableStateOf(WidgetThemeStyle.AUTO) }
+    var showHijri by remember { mutableStateOf(true) }
+    var compactMode by remember { mutableStateOf(false) }
 
     // Finance reminder state
     var dailyReminderEnabled by remember { mutableStateOf(false) }
@@ -109,6 +121,9 @@ fun WidgetsSettingsScreen(
         showAmounts = widgetSettings["widget.showAmounts"] == "true"
         showDueNames = widgetSettings["widget.showDueNames"] == "true"
         showNeedNames = widgetSettings["widget.showNeedNames"] != "false"
+        themeStyle = WidgetThemeStyle.fromString(widgetSettings["widget.themeStyle"])
+        showHijri = widgetSettings["widget.showHijri"] != "false"
+        compactMode = widgetSettings["widget.compactMode"] == "true"
 
         val reminderSettings = store.getAll("finance.reminder.")
         dailyReminderEnabled = reminderSettings["finance.reminder.enabled"] == "true"
@@ -124,7 +139,7 @@ fun WidgetsSettingsScreen(
         topBar = {
             HisaabTopBar(
                 title = stringResource(R.string.widget_settings_title),
-                subtitle = "Home screen privacy & alerts",
+                subtitle = "Appearance, privacy & reminders",
                 onBack = onNavigateBack
             )
         },
@@ -138,6 +153,92 @@ fun WidgetsSettingsScreen(
             contentPadding = PaddingValues(top = Space.s, bottom = Space.xxl),
             verticalArrangement = Arrangement.spacedBy(Space.l)
         ) {
+            // Live Widget Preview & Appearance Card
+            item {
+                ClaySectionCard(title = "APPEARANCE & LIVE PREVIEW") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        WidgetLivePreviewCard(
+                            themeStyle = themeStyle,
+                            showHijri = showHijri,
+                            compactMode = compactMode,
+                            showAmounts = showAmounts
+                        )
+
+                        Text(
+                            text = "Widget Surface Style",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.ink
+                        )
+                        val styleOptions = remember {
+                            listOf(
+                                FilterPillOption(WidgetThemeStyle.AUTO, "Match System"),
+                                FilterPillOption(WidgetThemeStyle.LIGHT, "Light Card"),
+                                FilterPillOption(WidgetThemeStyle.AMOLED, "AMOLED Dark")
+                            )
+                        }
+                        HisaabFilterRow(
+                            options = styleOptions,
+                            selectedValue = themeStyle,
+                            onSelect = { selected ->
+                                themeStyle = selected
+                                scope.launch {
+                                    store.putAll(mapOf("widget.themeStyle" to selected.name))
+                                    HisaabWidgets.refreshSoon(context)
+                                }
+                            },
+                            contentPadding = PaddingValues(0.dp)
+                        )
+
+                        PrivacySwitchRow(
+                            title = "Show Hijri Date on Prayer Widgets",
+                            subtitle = "Display lunar Islamic date alongside city header",
+                            checked = showHijri,
+                            onCheckedChange = { checked ->
+                                showHijri = checked
+                                scope.launch {
+                                    store.putAll(mapOf("widget.showHijri" to checked.toString()))
+                                    HisaabWidgets.refreshSoon(context)
+                                }
+                            }
+                        )
+
+                        PrivacySwitchRow(
+                            title = "Compact Widget Layout",
+                            subtitle = "Tighter padding to show more rows on small cells",
+                            checked = compactMode,
+                            onCheckedChange = { checked ->
+                                compactMode = checked
+                                scope.launch {
+                                    store.putAll(mapOf("widget.compactMode" to checked.toString()))
+                                    HisaabWidgets.refreshSoon(context)
+                                }
+                            }
+                        )
+
+                        ClayButton(
+                            onClick = {
+                                scope.launch {
+                                    HisaabWidgets.updateAll(context)
+                                    snackbarHostState.showSnackbar("All home screen widgets refreshed")
+                                }
+                            },
+                            variant = ClayButtonVariant.Tonal,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("refresh_widgets_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Refresh All Widgets Now")
+                        }
+                    }
+                }
+            }
 
             // Privacy Card
             item {
@@ -502,3 +603,104 @@ private fun WidgetPinRow(
         }
     }
 }
+
+@Composable
+private fun WidgetLivePreviewCard(
+    themeStyle: WidgetThemeStyle,
+    showHijri: Boolean,
+    compactMode: Boolean,
+    showAmounts: Boolean
+) {
+    val activeColors = HisaabTheme.colors
+    val previewColors = when (themeStyle) {
+        WidgetThemeStyle.AUTO -> if (activeColors.isDark) HisaabAmoled else HisaabLight
+        WidgetThemeStyle.LIGHT -> HisaabLight
+        WidgetThemeStyle.AMOLED -> HisaabAmoled
+    }
+    val onTile = if (previewColors.isDark) previewColors.canvas else Color.White
+    val pad = if (compactMode) 10.dp else 14.dp
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Mini Next Prayer Preview
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(previewColors.surfaceRaised)
+                .border(1.dp, previewColors.outline, RoundedCornerShape(18.dp))
+                .padding(pad),
+            verticalArrangement = Arrangement.spacedBy(if (compactMode) 3.dp else 6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Asr Starts",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = previewColors.inkSecondary
+                )
+                if (showHijri) {
+                    Text(
+                        text = "14 Ramadan",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = previewColors.prayer,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            Text(
+                text = "4:42 PM",
+                style = if (compactMode) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = previewColors.ink
+            )
+            Text(
+                text = "Jamaat 5:15 PM · Central Masjid",
+                style = MaterialTheme.typography.labelMedium,
+                color = previewColors.prayer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Mini Quick Add + Privacy Amount Preview
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(previewColors.surfaceRaised)
+                .border(1.dp, previewColors.outline, RoundedCornerShape(18.dp))
+                .padding(if (compactMode) 8.dp else 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val previewTiles: List<Pair<String, Color>> = listOf(
+                "Expense" to previewColors.expense,
+                "Income" to previewColors.income,
+                "Transfer" to previewColors.transfer,
+                (if (showAmounts) "₨ 1,250" else "Debt") to previewColors.debt
+            )
+            previewTiles.forEach { (label, bg) ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bg)
+                        .padding(vertical = if (compactMode) 7.dp else 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = onTile,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+

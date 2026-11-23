@@ -67,9 +67,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.prayer.AsrMadhab
 import com.example.core.prayer.CalcMethod
+import com.example.core.prayer.EventKind
 import com.example.core.prayer.Prayer
 import com.example.core.prayer.PrayerAdjustments
+import com.example.core.prayer.PrayerAlarmPlanner
 import com.example.core.prayer.PrayerSettings
+import com.example.core.prayer.ReminderSettings
+import com.example.data.model.toInfo
+import com.example.data.model.toRule
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonVariant
 import com.example.ui.components.ClayCard
@@ -96,7 +104,8 @@ fun PrayerSettingsScreen(
     val context = LocalContext.current
     val colors = HisaabTheme.colors
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val settings = (state as? UiState.Content)?.data?.settings ?: PrayerSettings()
+    val data = (state as? UiState.Content)?.data
+    val settings = data?.settings ?: PrayerSettings()
 
     var showCityPicker by remember { mutableStateOf(false) }
 
@@ -437,6 +446,26 @@ fun PrayerSettingsScreen(
                                 )
                             }
 
+                            if (settings.remindAtStart) {
+                                Spacer(Modifier.height(Space.xs))
+                                Text(
+                                    text = "Start alert timing",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary
+                                )
+                                val startLeadOptions = remember {
+                                    listOf(0, 5, 10, 15).map { mins ->
+                                        FilterPillOption(mins, if (mins == 0) "At start" else "$mins min before")
+                                    }
+                                }
+                                HisaabFilterRow(
+                                    options = startLeadOptions,
+                                    selectedValue = settings.startLeadMinutes,
+                                    onSelect = { viewModel.updateSettings(settings.copy(startLeadMinutes = it)) },
+                                    contentPadding = PaddingValues(top = 4.dp)
+                                )
+                            }
+
                             // Jamaat reminders
                             Spacer(Modifier.height(Space.s))
                             Row(
@@ -480,6 +509,53 @@ fun PrayerSettingsScreen(
                                     options = leadOptions,
                                     selectedValue = settings.jamaatLeadMinutes,
                                     onSelect = { viewModel.updateSettings(settings.copy(jamaatLeadMinutes = it)) },
+                                    contentPadding = PaddingValues(top = 4.dp)
+                                )
+                            }
+
+                            // Friday Jumuah reminder
+                            Spacer(Modifier.height(Space.s))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Sizes.minTouch),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = Space.s)) {
+                                    Text(
+                                        text = "Friday Jumuah Reminder",
+                                        color = colors.ink
+                                    )
+                                    Text(
+                                        text = "Extra early notice for Friday congregation",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.inkSecondary
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.remindJumuah,
+                                    onCheckedChange = { viewModel.updateSettings(settings.copy(remindJumuah = it)) },
+                                    colors = hisaabSwitchColors()
+                                )
+                            }
+
+                            if (settings.remindJumuah) {
+                                Spacer(Modifier.height(Space.xs))
+                                Text(
+                                    text = "Notify before Jumuah",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary
+                                )
+                                val jumuahLeadOptions = remember {
+                                    listOf(15, 30, 45, 60).map { mins ->
+                                        FilterPillOption(mins, "$mins min")
+                                    }
+                                }
+                                HisaabFilterRow(
+                                    options = jumuahLeadOptions,
+                                    selectedValue = settings.jumuahLeadMinutes,
+                                    onSelect = { viewModel.updateSettings(settings.copy(jumuahLeadMinutes = it)) },
                                     contentPadding = PaddingValues(top = 4.dp)
                                 )
                             }
@@ -549,7 +625,7 @@ fun PrayerSettingsScreen(
                                         onCheckedChange = { checked ->
                                             if (checked && !canExact) {
                                                 val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                                    data = Uri.parse("package:${context.packageName}")
+                                                    setData(Uri.parse("package:${context.packageName}"))
                                                 }
                                                 runCatching { context.startActivity(intent) }
                                                     .onFailure { onError("Unable to open Exact Alarm settings.") }
@@ -559,6 +635,104 @@ fun PrayerSettingsScreen(
                                         },
                                         colors = hisaabSwitchColors()
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5b. Upcoming Scheduled Alerts preview
+                item {
+                    SectionHeader("Upcoming Scheduled Alerts")
+                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                        val config = settings.toConfig()
+                        val upcomingAlarms = remember(data) {
+                            if (data == null || !settings.remindersEnabled || config == null) {
+                                emptyList()
+                            } else {
+                                PrayerAlarmPlanner.plan(
+                                    now = LocalDateTime.now(),
+                                    zone = ZoneId.systemDefault(),
+                                    config = config,
+                                    mosques = data.mosques.map { it.toInfo() },
+                                    rules = data.rules.map { it.toRule() },
+                                    s = ReminderSettings(
+                                        enabled = settings.remindersEnabled,
+                                        atStart = settings.remindAtStart,
+                                        startLeadMin = settings.startLeadMinutes,
+                                        beforeJamaat = settings.remindJamaat,
+                                        jamaatLeadMin = settings.jamaatLeadMinutes,
+                                        prayers = settings.remindPrayers,
+                                        remindJumuah = settings.remindJumuah,
+                                        jumuahLeadMin = settings.jumuahLeadMinutes
+                                    )
+                                ).take(5)
+                            }
+                        }
+
+                        if (!settings.remindersEnabled) {
+                            Text(
+                                text = "Turn on prayer reminders above to schedule upcoming alerts.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        } else if (config == null) {
+                            Text(
+                                text = "Select a city above to calculate and preview prayer alert times.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        } else if (upcomingAlarms.isEmpty()) {
+                            Text(
+                                text = "No upcoming alerts scheduled with the current toggles.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        } else {
+                            val today = LocalDate.now()
+                            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                                upcomingAlarms.forEachIndexed { idx, alarm ->
+                                    val dayLabel = when (alarm.triggerAt.toLocalDate()) {
+                                        today -> "Today"
+                                        today.plusDays(1) -> "Tomorrow"
+                                        else -> alarm.triggerAt.dayOfWeek.name.lowercase()
+                                            .replaceFirstChar { it.uppercase() }
+                                    }
+                                    val typeLabel = if (alarm.kind == EventKind.JAMAAT) "Jamaat" else "Start"
+                                    val leadLabel = if (alarm.leadMinutes > 0) " (${alarm.leadMinutes}m early)" else ""
+                                    val mosqueSuffix = alarm.mosqueName?.let { " · $it" } ?: ""
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = Space.s)) {
+                                            Text(
+                                                text = "${stringResource(alarm.displayPrayer.enRes())} $typeLabel$leadLabel",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = colors.ink
+                                            )
+                                            Text(
+                                                text = "$dayLabel$mosqueSuffix",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.inkSecondary
+                                            )
+                                        }
+                                        Text(
+                                            text = formatMinute(
+                                                alarm.triggerAt.hour * 60 + alarm.triggerAt.minute,
+                                                data?.timeFormatMode ?: TimeFormatMode.SYSTEM,
+                                                context
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.prayer
+                                        )
+                                    }
+                                    if (idx < upcomingAlarms.lastIndex) {
+                                        HorizontalDivider(color = colors.outline.copy(alpha = 0.25f))
+                                    }
                                 }
                             }
                         }
@@ -618,7 +792,7 @@ fun PrayerSettingsScreen(
                                 ClayButton(
                                     onClick = {
                                         val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                            data = Uri.parse("package:${context.packageName}")
+                                            setData(Uri.parse("package:${context.packageName}"))
                                         }
                                         runCatching { context.startActivity(intent) }
                                             .onFailure { onError("Unable to open Exact Alarm settings.") }
@@ -633,7 +807,7 @@ fun PrayerSettingsScreen(
                             ClayButton(
                                 onClick = {
                                     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                        data = Uri.parse("package:${context.packageName}")
+                                        setData(Uri.parse("package:${context.packageName}"))
                                     }
                                     runCatching { context.startActivity(intent) }
                                         .onFailure { onError("Unable to open App Details settings.") }

@@ -2,6 +2,7 @@ package com.example.ui.screens.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,52 +10,84 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.BudgetAlertStatus
 import com.example.core.finance.BudgetPaceCalculator
 import com.example.core.money.PkrFormatter
 import com.example.data.model.BudgetProgressItem
+import com.example.data.model.CategoryEntity
 import com.example.data.model.CategorySpendingItem
+import com.example.domain.Money
 import com.example.ui.components.ClayCard
+import com.example.ui.components.InlineErrorText
+import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+
+private data class BudgetEditTarget(
+    val category: CategoryEntity,
+    val spentPaisa: Long,
+    val currentLimitPaisa: Long?
+)
 
 @Composable
 fun BudgetsCard(
     budgets: List<BudgetProgressItem>,
     categorySpending: List<CategorySpendingItem> = emptyList(),
     privacyMode: Boolean,
+    onUpdateBudgetCap: ((CategoryEntity, Long?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     if (budgets.isEmpty() && categorySpending.isEmpty()) return
 
+    var editingTarget by remember { mutableStateOf<BudgetEditTarget?>(null) }
+
     val paceSummary = remember(budgets) {
         if (budgets.isNotEmpty()) BudgetPaceCalculator.calculate(budgets) else null
+    }
+    val unbudgetedTop = remember(categorySpending) {
+        categorySpending
+            .filter { (it.category.monthlyLimitPaisa ?: 0L) <= 0L }
+            .take(3)
     }
 
     ClayCard(modifier = modifier.fillMaxWidth()) {
@@ -263,7 +296,25 @@ fun BudgetsCard(
                     }
                     val diffPaisa = kotlin.math.abs(alert.remainingPaisa)
 
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(Radius.s))
+                            .then(
+                                if (onUpdateBudgetCap != null) {
+                                    Modifier
+                                        .clickable {
+                                            editingTarget = BudgetEditTarget(
+                                                category = item.category,
+                                                spentPaisa = item.spentPaisa,
+                                                currentLimitPaisa = item.limitPaisa
+                                            )
+                                        }
+                                        .heightIn(min = Sizes.minTouch)
+                                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                                } else Modifier
+                            )
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -278,6 +329,14 @@ fun BudgetsCard(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = colors.ink
                                 )
+                                if (onUpdateBudgetCap != null) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Edit ${item.category.name} budget cap",
+                                        tint = colors.inkSecondary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
                                 if (isWarn || isOver) {
                                     Surface(
                                         shape = RoundedCornerShape(Radius.pill),
@@ -329,5 +388,157 @@ fun BudgetsCard(
                 }
             }
         }
+
+        if (onUpdateBudgetCap != null && unbudgetedTop.isNotEmpty()) {
+            Spacer(Modifier.height(Space.m))
+            HorizontalDivider(color = colors.outline.copy(alpha = 0.4f))
+            Spacer(Modifier.height(Space.s))
+            Text(
+                text = "Set monthly cap for top categories",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.inkSecondary
+            )
+            Spacer(Modifier.height(Space.xs))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Space.xs)
+            ) {
+                unbudgetedTop.forEach { catItem ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
+                            .clip(RoundedCornerShape(Radius.s))
+                            .clickable {
+                                editingTarget = BudgetEditTarget(
+                                    category = catItem.category,
+                                    spentPaisa = catItem.spentPaisa,
+                                    currentLimitPaisa = null
+                                )
+                            }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = catItem.category.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.ink
+                            )
+                            Text(
+                                text = if (privacyMode) "Spent: Rs. ••••" else "Spent: ${PkrFormatter.format(catItem.spentPaisa)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(Radius.pill),
+                            color = colors.primaryContainer,
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.testTag("set_cap_category_${catItem.category.id}")
+                        ) {
+                            Text(
+                                text = "+ Set Cap",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val activeTarget = editingTarget
+    if (activeTarget != null && onUpdateBudgetCap != null) {
+        val suggestedRupees = activeTarget.currentLimitPaisa?.let { (it / 100L).toString() }
+            ?: if (activeTarget.spentPaisa >= 100L) (activeTarget.spentPaisa / 100L).toString() else ""
+        var amountInput by remember(activeTarget.category.id, activeTarget.currentLimitPaisa) {
+            mutableStateOf(suggestedRupees)
+        }
+        var validationError by remember(activeTarget.category.id) { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { editingTarget = null },
+            containerColor = colors.surfaceRaised,
+            title = {
+                Text(
+                    text = "Monthly Cap · ${activeTarget.category.name}",
+                    color = colors.ink
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Text(
+                        text = "Spent so far: ${PkrFormatter.format(activeTarget.spentPaisa)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary
+                    )
+                    OutlinedTextField(
+                        value = amountInput,
+                        onValueChange = {
+                            amountInput = it.filter { ch -> ch.isDigit() || ch == '.' }
+                            validationError = null
+                        },
+                        label = { Text("Monthly limit (Rs.)") },
+                        singleLine = true,
+                        isError = validationError != null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("budget_cap_input")
+                    )
+                    validationError?.let { InlineErrorText(it) }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = Money.parsePaisa(amountInput)
+                        if (parsed == null || parsed <= 0L) {
+                            validationError = "Enter a cap greater than Rs. 0"
+                        } else {
+                            onUpdateBudgetCap(activeTarget.category, parsed)
+                            editingTarget = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("save_budget_cap_button")
+                ) {
+                    Text("Save Cap")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (activeTarget.currentLimitPaisa != null) {
+                        TextButton(
+                            onClick = {
+                                onUpdateBudgetCap(activeTarget.category, null)
+                                editingTarget = null
+                            },
+                            modifier = Modifier.heightIn(min = Sizes.minTouch)
+                        ) {
+                            Text("Remove Cap", color = colors.error)
+                        }
+                    }
+                    TextButton(
+                        onClick = { editingTarget = null },
+                        modifier = Modifier.heightIn(min = Sizes.minTouch)
+                    ) {
+                        Text("Cancel", color = colors.inkSecondary)
+                    }
+                }
+            }
+        )
     }
 }

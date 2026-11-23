@@ -23,16 +23,31 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+enum class WidgetThemeStyle {
+    AUTO,
+    LIGHT,
+    AMOLED;
+
+    companion object {
+        fun fromString(value: String?): WidgetThemeStyle =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: AUTO
+    }
+}
+
 data class WidgetPrivacy(
     val showAmounts: Boolean,
     val showDueNames: Boolean,
-    val showNeedNames: Boolean
+    val showNeedNames: Boolean,
+    val themeStyle: WidgetThemeStyle = WidgetThemeStyle.AUTO,
+    val showHijri: Boolean = true,
+    val compactMode: Boolean = false
 )
 
 data class PrayerWidgetData(
     val snapshot: PrayerSnapshot,
     val timeFormat: TimeFormatMode,
-    val cityName: String
+    val cityName: String,
+    val hijriOffsetDays: Int = 0
 )
 
 data class NeedLine(
@@ -86,7 +101,10 @@ object WidgetData {
         WidgetPrivacy(
             showAmounts = m["widget.showAmounts"] == "true",
             showDueNames = m["widget.showDueNames"] == "true",
-            showNeedNames = m["widget.showNeedNames"] != "false"
+            showNeedNames = m["widget.showNeedNames"] != "false",
+            themeStyle = WidgetThemeStyle.fromString(m["widget.themeStyle"]),
+            showHijri = m["widget.showHijri"] != "false",
+            compactMode = m["widget.compactMode"] == "true"
         )
     }
 
@@ -102,7 +120,8 @@ object WidgetData {
         PrayerWidgetData(
             snapshot = snap,
             timeFormat = TimeFormatMode.fromString(settings.timeFormat),
-            cityName = settings.cityName
+            cityName = settings.cityName,
+            hijriOffsetDays = settings.hijriOffsetDays
         )
     }
 

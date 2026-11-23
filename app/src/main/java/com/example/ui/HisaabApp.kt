@@ -91,6 +91,8 @@ fun HisaabApp(
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
     val netWorthSnapshot by viewModel.netWorthSnapshot.collectAsStateWithLifecycle()
     val smartAlerts by viewModel.smartAlerts.collectAsStateWithLifecycle()
+    val dismissedAlertCount by viewModel.dismissedAlertCount.collectAsStateWithLifecycle()
+    val lastBackupEpochMs by viewModel.lastBackupEpochMs.collectAsStateWithLifecycle()
 
     val privacyMode by viewModel.privacyMode.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -102,7 +104,8 @@ fun HisaabApp(
 
     val prayerViewModel: com.example.ui.prayer.PrayerViewModel = viewModel()
     val prayerState by prayerViewModel.state.collectAsStateWithLifecycle()
-    val nextPrayerUi = (prayerState as? com.example.ui.viewmodel.UiState.Content)?.data?.nextEventUi
+    val prayerContent = (prayerState as? com.example.ui.viewmodel.UiState.Content)?.data
+    val nextPrayerUi = prayerContent?.nextEventUi
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val db = remember { com.example.data.database.HisaabDatabase.getInstance(context) }
@@ -111,6 +114,7 @@ fun HisaabApp(
     var isOnboardingDone by remember { mutableStateOf(prefs.getBoolean("onboarding_completed", false)) }
 
     val pendingDeepLink by MainActivity.pendingDeepLink.collectAsStateWithLifecycle()
+    var homeSelectedAccountId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(Unit) {
         runCatching { com.example.widget.HisaabWidgets.ensurePeriodic(context) }
@@ -127,8 +131,14 @@ fun HisaabApp(
                     launchSingleTop = true
                     restoreState = true
                 }
+                link.startsWith("hisaab://add/income") -> navController.navigate(NavScreen.Add.createRoute(TransactionType.INCOME))
+                link.startsWith("hisaab://add/transfer") -> navController.navigate(NavScreen.Add.createRoute(TransactionType.TRANSFER))
+                link.startsWith("hisaab://add/karz") -> navController.navigate(NavScreen.createAddKarzRoute())
+                link.startsWith("hisaab://add/expense") -> navController.navigate(NavScreen.Add.createRoute(TransactionType.EXPENSE))
                 link.startsWith("hisaab://add") -> navController.navigate(NavScreen.Add.createRoute())
                 link.startsWith("hisaab://karz") -> navController.navigate(NavScreen.Karz.route)
+                link.startsWith("hisaab://kameti") -> navController.navigate(NavScreen.Kameti.route)
+                link.startsWith("hisaab://zakat") -> navController.navigate(NavScreen.Zakat.route)
                 link.startsWith("hisaab://prayer/settings") -> navController.navigate(NavScreen.PrayerSettings.route)
                 link.startsWith("hisaab://prayer") -> navController.navigate(NavScreen.Prayer.route)
                 link.startsWith("hisaab://plans") -> navController.navigate(NavScreen.Plans.route)
@@ -136,11 +146,11 @@ fun HisaabApp(
                 link.startsWith("hisaab://search") -> navController.navigate(NavScreen.Search.route)
                 link.startsWith("hisaab://needs") -> navController.navigate(NavScreen.Needs.route)
                 link.startsWith("hisaab://dues") -> navController.navigate(NavScreen.Dues.route)
-                link.startsWith("hisaab://ledger") -> navController.navigate(NavScreen.Ledger.route)
+                link.startsWith("hisaab://ledger") -> navController.navigate(NavScreen.Ledger.createRoute())
                 link.startsWith("hisaab://widgets") -> navController.navigate(NavScreen.Widgets.route)
                 link.startsWith("hisaab://diagnostics") -> navController.navigate(NavScreen.Diagnostics.route)
                 link.startsWith("hisaab://networth") -> navController.navigate(NavScreen.NetWorth.route)
-                link.startsWith("hisaab://splitter") -> navController.navigate(NavScreen.BillSplitter.route)
+                link.startsWith("hisaab://splitter") -> navController.navigate(NavScreen.BillSplitter.createRoute())
                 link.startsWith("hisaab://insights") -> navController.navigate(NavScreen.Insights.route)
                 link.startsWith("hisaab://calculators") -> navController.navigate(NavScreen.Calculators.route)
                 link.startsWith("hisaab://settings") -> navController.navigate(NavScreen.Settings.route)
@@ -183,6 +193,24 @@ fun HisaabApp(
                 onFinished = { isOnboardingDone = true },
                 onCreateAccount = { name, type, opening ->
                     viewModel.addAccount(name, type, opening, "#7C9A6B")
+                },
+                selectedThemeMode = themeMode,
+                amoledMode = amoledMode,
+                onSelectAppearance = { mode, amoled ->
+                    viewModel.setThemeMode(mode)
+                    viewModel.setAmoledMode(amoled)
+                },
+                selectedCityKey = prayerContent?.settings?.cityKey,
+                onSelectCity = { city ->
+                    val current = prayerContent?.settings ?: com.example.core.prayer.PrayerSettings()
+                    prayerViewModel.updateSettings(
+                        current.copy(
+                            cityKey = city.key,
+                            cityName = city.en,
+                            latitude = city.lat,
+                            longitude = city.lng
+                        )
+                    )
                 }
             )
         } else if (isLocked) {
@@ -211,7 +239,11 @@ fun HisaabApp(
                 fab = {
                     if (currentRoute == NavScreen.Home.route) {
                         FloatingActionButton(
-                            onClick = { navController.navigate(NavScreen.Add.createRoute()) },
+                            onClick = {
+                                navController.navigate(
+                                    NavScreen.Add.createRoute(accountId = homeSelectedAccountId)
+                                )
+                            },
                             containerColor = appColors.primary,
                             contentColor = appColors.onPrimary,
                             modifier = Modifier.testTag("home_fab")
@@ -252,7 +284,6 @@ fun HisaabApp(
                             val gregorian = remember {
                                 java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(java.util.Date())
                             }
-                            var selectedAccountId by remember { mutableStateOf<Long?>(null) }
 
                             RedesignedHomeScreen(
                                 totalBalancePaisa = totalBalancePaisa,
@@ -260,8 +291,8 @@ fun HisaabApp(
                                 incomeMonthPaisa = monthlySummary.incomePaisa,
                                 spentMonthPaisa = monthlySummary.expensePaisa,
                                 accounts = accountsWithBalances,
-                                selectedAccountId = selectedAccountId,
-                                onAccountSelected = { selectedAccountId = it },
+                                selectedAccountId = homeSelectedAccountId,
+                                onAccountSelected = { homeSelectedAccountId = it },
                                 monthlySummary = monthlySummary,
                                 transactions = transactions,
                                 pendingRecurring = pendingRecurring,
@@ -269,6 +300,31 @@ fun HisaabApp(
                                 budgets = budgetProgressList,
                                 categorySpending = categorySpendingList,
                                 savingsGoals = savingsGoals,
+                                templates = topTemplates,
+                                onUseTemplate = { tpl ->
+                                    viewModel.markTemplateUsed(tpl.id)
+                                    val txType = runCatching { TransactionType.valueOf(tpl.type) }
+                                        .getOrDefault(TransactionType.EXPENSE)
+                                    navController.navigate(
+                                        NavScreen.Add.createRoute(
+                                            type = txType,
+                                            amountPaisa = tpl.amountPaisa,
+                                            note = tpl.note.ifBlank { tpl.label },
+                                            accountId = tpl.accountId ?: homeSelectedAccountId,
+                                            categoryId = tpl.categoryId
+                                        )
+                                    )
+                                },
+                                onStarterPresetClick = { label, type, amountPaisa ->
+                                    navController.navigate(
+                                        NavScreen.Add.createRoute(
+                                            type = type,
+                                            amountPaisa = amountPaisa,
+                                            note = label,
+                                            accountId = homeSelectedAccountId
+                                        )
+                                    )
+                                },
                                 smartAlerts = smartAlerts,
                                 onAlertClick = { alert ->
                                     when (alert.target) {
@@ -279,11 +335,18 @@ fun HisaabApp(
                                         }
                                         SmartAlertTarget.KARZ -> navController.navigate(NavScreen.Karz.route)
                                         SmartAlertTarget.DUES -> navController.navigate(NavScreen.Dues.route)
-                                        SmartAlertTarget.LEDGER -> navController.navigate(NavScreen.Ledger.route)
+                                        SmartAlertTarget.LEDGER -> navController.navigate(NavScreen.Ledger.createRoute())
                                         SmartAlertTarget.GOALS -> navController.navigate(NavScreen.Goals.route)
+                                        SmartAlertTarget.KAMETI -> navController.navigate(NavScreen.Kameti.route)
+                                        SmartAlertTarget.INSIGHTS -> navController.navigate(NavScreen.Insights.route)
+                                        SmartAlertTarget.ZAKAT -> navController.navigate(NavScreen.Zakat.route)
+                                        SmartAlertTarget.SETTINGS -> navController.navigate(NavScreen.Settings.route)
                                     }
                                 },
                                 onDismissAlert = { viewModel.dismissSmartAlert(it) },
+                                dismissedAlertCount = dismissedAlertCount,
+                                onResetDismissedAlerts = { viewModel.resetDismissedAlerts() },
+                                onUpdateCategory = { viewModel.updateCategory(it) },
                                 homeSections = homeLayoutConfig,
                                 onUpdateHomeSections = { viewModel.updateHomeLayoutConfig(it) },
                                 onResetHomeSections = { viewModel.resetHomeLayoutConfig() },
@@ -293,9 +356,30 @@ fun HisaabApp(
                                 gregorianDate = gregorian,
                                 hijriDate = hijri,
                                 onNavigateToPrayer = { navController.navigate(NavScreen.Prayer.route) },
-                                onNavigateToExpense = { navController.navigate(NavScreen.Add.createRoute(TransactionType.EXPENSE)) },
-                                onNavigateToIncome = { navController.navigate(NavScreen.Add.createRoute(TransactionType.INCOME)) },
-                                onNavigateToTransfer = { navController.navigate(NavScreen.Add.createRoute(TransactionType.TRANSFER)) },
+                                onNavigateToExpense = {
+                                    navController.navigate(
+                                        NavScreen.Add.createRoute(
+                                            TransactionType.EXPENSE,
+                                            accountId = homeSelectedAccountId
+                                        )
+                                    )
+                                },
+                                onNavigateToIncome = {
+                                    navController.navigate(
+                                        NavScreen.Add.createRoute(
+                                            TransactionType.INCOME,
+                                            accountId = homeSelectedAccountId
+                                        )
+                                    )
+                                },
+                                onNavigateToTransfer = {
+                                    navController.navigate(
+                                        NavScreen.Add.createRoute(
+                                            TransactionType.TRANSFER,
+                                            accountId = homeSelectedAccountId
+                                        )
+                                    )
+                                },
                                 onNavigateToKarz = { navController.navigate(NavScreen.Karz.route) },
                                 onNavigateToGoals = { navController.navigate(NavScreen.Goals.route) },
                                 onNavigateToNetWorth = { navController.navigate(NavScreen.NetWorth.route) },
@@ -304,7 +388,7 @@ fun HisaabApp(
                                 onConfirmRecurring = { viewModel.confirmRecurringPayment(it) },
                                 onOpenCalendar = { navController.navigate(NavScreen.Dues.route) },
                                 onViewAllNeeds = { navController.navigate(NavScreen.Needs.route) },
-                                onViewAllTransactions = { navController.navigate(NavScreen.Ledger.route) },
+                                onViewAllTransactions = { navController.navigate(NavScreen.Ledger.createRoute()) },
                                 onTransactionClick = { txId -> navController.navigate("transaction_detail/$txId") }
                             )
                         }
@@ -338,10 +422,10 @@ fun HisaabApp(
                                 debts = debts,
                                 privacyMode = privacyMode,
                                 onNavigateToAddGave = {
-                                    navController.navigate("add_karz/I_GAVE")
+                                    navController.navigate(NavScreen.createAddKarzRoute(DebtDirection.I_GAVE.name))
                                 },
                                 onNavigateToAddTook = {
-                                    navController.navigate("add_karz/I_TOOK")
+                                    navController.navigate(NavScreen.createAddKarzRoute(DebtDirection.I_TOOK.name))
                                 },
                                 onDebtSelected = { debtId ->
                                     navController.navigate("debt_detail/$debtId")
@@ -349,12 +433,32 @@ fun HisaabApp(
                             )
                         }
 
-                        composable("add_karz/{direction}") { backStackEntry ->
+                        composable(
+                            route = NavScreen.ADD_KARZ_PATTERN,
+                            arguments = listOf(
+                                navArgument("direction") {
+                                    type = NavType.StringType
+                                    defaultValue = DebtDirection.I_GAVE.name
+                                },
+                                navArgument("amountPaisa") {
+                                    type = NavType.LongType
+                                    defaultValue = -1L
+                                },
+                                navArgument("desc") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                }
+                            )
+                        ) { backStackEntry ->
                             val directionStr = backStackEntry.arguments?.getString("direction") ?: "I_GAVE"
                             val dir = if (directionStr == "I_TOOK") DebtDirection.I_TOOK else DebtDirection.I_GAVE
+                            val initialAmount = backStackEntry.arguments?.getLong("amountPaisa")?.takeIf { it > 0L }
+                            val initialDesc = backStackEntry.arguments?.getString("desc").orEmpty()
                             AddKarzScreen(
                                 initialDirection = dir,
                                 accounts = activeAccounts,
+                                initialAmountPaisa = initialAmount,
+                                initialDescription = initialDesc,
                                 onSaveDebt = { person, direction, amount, date, due, desc, phone, notes, accId, trackCash ->
                                     viewModel.createDebt(person, direction, amount, date, due, desc, phone, notes, accId, trackCash) {
                                         navController.popBackStack()
@@ -414,12 +518,32 @@ fun HisaabApp(
                                 navArgument("editTxId") {
                                     type = NavType.LongType
                                     defaultValue = -1L
+                                },
+                                navArgument("amountPaisa") {
+                                    type = NavType.LongType
+                                    defaultValue = -1L
+                                },
+                                navArgument("note") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("accountId") {
+                                    type = NavType.LongType
+                                    defaultValue = -1L
+                                },
+                                navArgument("categoryId") {
+                                    type = NavType.LongType
+                                    defaultValue = -1L
                                 }
                             )
                         ) { backStackEntry ->
                             val typeStr = backStackEntry.arguments?.getString("type") ?: TransactionType.EXPENSE.name
                             val initialType = runCatching { TransactionType.valueOf(typeStr) }.getOrDefault(TransactionType.EXPENSE)
                             val editTxId = backStackEntry.arguments?.getLong("editTxId") ?: -1L
+                            val initialAmount = backStackEntry.arguments?.getLong("amountPaisa")?.takeIf { it > 0L }
+                            val initialNote = backStackEntry.arguments?.getString("note").orEmpty()
+                            val initialAccountId = backStackEntry.arguments?.getLong("accountId")?.takeIf { it > 0L }
+                            val initialCategoryId = backStackEntry.arguments?.getLong("categoryId")?.takeIf { it > 0L }
                             val editingTx = remember(transactions, editTxId) {
                                 if (editTxId > 0L) transactions.find { it.transaction.id == editTxId }?.transaction else null
                             }
@@ -430,6 +554,10 @@ fun HisaabApp(
                                 incomeCategories = incomeCategories,
                                 initialType = initialType,
                                 editingTransaction = editingTx,
+                                initialAmountPaisa = initialAmount,
+                                initialNote = initialNote,
+                                initialAccountId = initialAccountId,
+                                initialCategoryId = initialCategoryId,
                                 templates = topTemplates,
                                 onUseTemplate = { viewModel.markTemplateUsed(it) },
                                 onSaveTemplate = { label, type, amount, accId, catId, note ->
@@ -471,7 +599,7 @@ fun HisaabApp(
                                 privacyMode = privacyMode,
                                 onNavigateToGoals = { navController.navigate(NavScreen.Goals.route) },
                                 onNavigateToNetWorth = { navController.navigate(NavScreen.NetWorth.route) },
-                                onNavigateToBillSplitter = { navController.navigate(NavScreen.BillSplitter.route) },
+                                onNavigateToBillSplitter = { navController.navigate(NavScreen.BillSplitter.createRoute()) },
                                 onNavigateToInsights = { navController.navigate(NavScreen.Insights.route) },
                                 onNavigateToCalculators = { navController.navigate(NavScreen.Calculators.route) },
                                 onNavigateToKameti = { navController.navigate(NavScreen.Kameti.route) },
@@ -490,13 +618,50 @@ fun HisaabApp(
                                 transactions = transactions,
                                 privacyMode = privacyMode,
                                 onNavigateBack = { navController.popBackStack() },
-                                onOpenLedger = { navController.navigate(NavScreen.Ledger.route) }
+                                onOpenLedger = { navController.navigate(NavScreen.Ledger.createRoute()) },
+                                onFilterLedgerByCategory = { category ->
+                                    navController.navigate(NavScreen.Ledger.createRoute(category = category))
+                                },
+                                onFilterLedgerByTag = { tag ->
+                                    navController.navigate(NavScreen.Ledger.createRoute(query = "#$tag"))
+                                }
                             )
                         }
 
                         composable(NavScreen.Calculators.route) {
                             QuickCalculatorScreen(
-                                onNavigateBack = { navController.popBackStack() }
+                                onNavigateBack = { navController.popBackStack() },
+                                onSaveInstallmentAsDebt = { amountPaisa, description ->
+                                    navController.navigate(
+                                        NavScreen.createAddKarzRoute(
+                                            direction = DebtDirection.I_TOOK.name,
+                                            amountPaisa = amountPaisa,
+                                            description = description
+                                        )
+                                    )
+                                },
+                                onLogDownPayment = { amountPaisa, note ->
+                                    navController.navigate(
+                                        NavScreen.Add.createRoute(
+                                            type = TransactionType.EXPENSE,
+                                            amountPaisa = amountPaisa,
+                                            note = note
+                                        )
+                                    )
+                                },
+                                onCreateSavingsGoal = { name, targetPaisa ->
+                                    viewModel.createSavingsGoal(name, targetPaisa) {
+                                        navController.navigate(NavScreen.Goals.route)
+                                    }
+                                },
+                                onSendToBillSplitter = { totalPaisa, peopleCount ->
+                                    navController.navigate(
+                                        NavScreen.BillSplitter.createRoute(
+                                            totalPaisa = totalPaisa,
+                                            peopleCount = peopleCount
+                                        )
+                                    )
+                                }
                             )
                         }
 
@@ -510,10 +675,26 @@ fun HisaabApp(
                             )
                         }
 
-                        composable(NavScreen.BillSplitter.route) {
+                        composable(
+                            route = NavScreen.BillSplitter.routePattern,
+                            arguments = listOf(
+                                navArgument("totalPaisa") {
+                                    type = NavType.LongType
+                                    defaultValue = -1L
+                                },
+                                navArgument("peopleCount") {
+                                    type = NavType.IntType
+                                    defaultValue = -1
+                                }
+                            )
+                        ) { backStackEntry ->
+                            val initialTotal = backStackEntry.arguments?.getLong("totalPaisa")?.takeIf { it > 0L }
+                            val initialPeople = backStackEntry.arguments?.getInt("peopleCount")?.takeIf { it > 0 }
                             BillSplitterScreen(
                                 accounts = activeAccounts,
                                 expenseCategories = expenseCategories,
+                                initialTotalPaisa = initialTotal,
+                                initialPeopleCount = initialPeople,
                                 onSaveSplit = { title, shares, logMyShare, accountId, categoryId ->
                                     viewModel.recordBillSplit(
                                         title = title,
@@ -564,6 +745,12 @@ fun HisaabApp(
                                 onBuyNeed = { need, accountId, actualAmountPaisa ->
                                     viewModel.buyNeed(need, accountId, actualAmountPaisa)
                                 },
+                                onSaveAsGoal = { need ->
+                                    val target = need.expectedPricePaisa ?: 0L
+                                    if (target > 0L) {
+                                        viewModel.createSavingsGoal(need.name, target)
+                                    }
+                                },
                                 onError = { viewModel.reportError(it) }
                             )
                         }
@@ -584,8 +771,22 @@ fun HisaabApp(
                             )
                         }
 
-                        composable(NavScreen.Ledger.route) {
+                        composable(
+                            route = NavScreen.Ledger.routePattern,
+                            arguments = listOf(
+                                navArgument("category") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                },
+                                navArgument("query") {
+                                    type = NavType.StringType
+                                    defaultValue = ""
+                                }
+                            )
+                        ) { backStackEntry ->
                             val accounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
+                            val initialCategory = backStackEntry.arguments?.getString("category")?.takeIf { it.isNotBlank() }
+                            val initialQuery = backStackEntry.arguments?.getString("query").orEmpty()
                             com.example.ui.screens.LedgerScreen(
                                 transactions = transactions,
                                 privacyMode = privacyMode,
@@ -601,6 +802,42 @@ fun HisaabApp(
                                     val accId = if (tx.type == TransactionType.INCOME) tx.toAccountId else tx.fromAccountId
                                     viewModel.saveTemplate(label, tx.type, tx.amountPaisa, accId, tx.categoryId, tx.note)
                                 },
+                                onDuplicateTransaction = { item ->
+                                    val tx = item.transaction
+                                    val accId = if (tx.type == TransactionType.INCOME) tx.toAccountId else tx.fromAccountId
+                                    navController.navigate(
+                                        NavScreen.Add.createRoute(
+                                            type = tx.type,
+                                            amountPaisa = tx.amountPaisa,
+                                            note = tx.note,
+                                            accountId = accId,
+                                            categoryId = tx.categoryId
+                                        )
+                                    )
+                                },
+                                onMakeRecurring = { item, freq ->
+                                    val tx = item.transaction
+                                    val accountId = if (tx.type == TransactionType.INCOME) tx.toAccountId else tx.fromAccountId
+                                    val categoryId = tx.categoryId
+                                    if (accountId != null && categoryId != null) {
+                                        val parsed = com.example.core.finance.TransactionTagCodec.parse(tx.note)
+                                        val title = parsed.cleanNote.ifBlank {
+                                            item.categoryName ?: tx.type.name.lowercase().replaceFirstChar { it.uppercase() }
+                                        }.take(40)
+                                        viewModel.addRecurringRule(
+                                            title = title,
+                                            type = tx.type,
+                                            amountPaisa = tx.amountPaisa,
+                                            accountId = accountId,
+                                            categoryId = categoryId,
+                                            frequency = freq,
+                                            startDateEpochMs = System.currentTimeMillis(),
+                                            note = tx.note
+                                        )
+                                    } else {
+                                        viewModel.reportError("Select an account and category to make this transaction recurring")
+                                    }
+                                },
                                 onGenerateStatement = { period, filtered, format ->
                                     viewModel.exportStatement(period, filtered, format)
                                 },
@@ -609,6 +846,8 @@ fun HisaabApp(
                                 onImportBankTransaction = { type, amountPaisa, accountId, note, dateEpochMs, fingerprint ->
                                     viewModel.importBankTransaction(type, amountPaisa, accountId, note, dateEpochMs, fingerprint)
                                 },
+                                initialCategoryFilter = initialCategory,
+                                initialSearchQuery = initialQuery,
                                 onError = { viewModel.reportError(it) }
                             )
                         }
@@ -629,6 +868,42 @@ fun HisaabApp(
                                     val accId = if (tx.type == TransactionType.INCOME) tx.toAccountId else tx.fromAccountId
                                     viewModel.saveTemplate(label, tx.type, tx.amountPaisa, accId, tx.categoryId, tx.note)
                                 },
+                                onDuplicate = { txItem ->
+                                    val tx = txItem.transaction
+                                    val accId = if (tx.type == TransactionType.INCOME) tx.toAccountId else tx.fromAccountId
+                                    navController.navigate(
+                                        NavScreen.Add.createRoute(
+                                            type = tx.type,
+                                            amountPaisa = tx.amountPaisa,
+                                            note = tx.note,
+                                            accountId = accId,
+                                            categoryId = tx.categoryId
+                                        )
+                                    )
+                                },
+                                onMakeRecurring = { txItem, freq ->
+                                    val tx = txItem.transaction
+                                    val accountId = if (tx.type == TransactionType.INCOME) tx.toAccountId else tx.fromAccountId
+                                    val categoryId = tx.categoryId
+                                    if (accountId != null && categoryId != null) {
+                                        val parsed = com.example.core.finance.TransactionTagCodec.parse(tx.note)
+                                        val title = parsed.cleanNote.ifBlank {
+                                            txItem.categoryName ?: tx.type.name.lowercase().replaceFirstChar { it.uppercase() }
+                                        }.take(40)
+                                        viewModel.addRecurringRule(
+                                            title = title,
+                                            type = tx.type,
+                                            amountPaisa = tx.amountPaisa,
+                                            accountId = accountId,
+                                            categoryId = categoryId,
+                                            frequency = freq,
+                                            startDateEpochMs = System.currentTimeMillis(),
+                                            note = tx.note
+                                        )
+                                    } else {
+                                        viewModel.reportError("Select an account and category to make this transaction recurring")
+                                    }
+                                },
                                 onError = { viewModel.reportError(it) }
                             )
                         }
@@ -644,6 +919,9 @@ fun HisaabApp(
                                         "RECURRING_OCCURRENCE" -> navController.navigate(NavScreen.Settings.route)
                                         else -> navController.navigate(NavScreen.Home.route)
                                     }
+                                },
+                                onConfirmRecurring = { occurrenceId ->
+                                    viewModel.confirmRecurringPayment(occurrenceId)
                                 },
                                 onError = { viewModel.reportError(it) }
                             )
@@ -695,6 +973,7 @@ fun HisaabApp(
                                 onRestoreEncryptedBackup = { bytes, passphrase -> viewModel.restoreEncryptedBackup(bytes, passphrase) },
                                 onExportJson = { viewModel.exportJsonFile() },
                                 onRestoreJson = { viewModel.restoreDataFromJson(it) },
+                                lastBackupEpochMs = lastBackupEpochMs,
                                 allTransactions = transactions,
                                 onGenerateStatement = { period, filtered, fmt ->
                                     viewModel.exportStatement(period, filtered, fmt)

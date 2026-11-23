@@ -42,7 +42,9 @@ class PrayerRescheduleWorker(
                 startLeadMin = prayerSettings.startLeadMinutes,
                 beforeJamaat = prayerSettings.remindJamaat,
                 jamaatLeadMin = prayerSettings.jamaatLeadMinutes,
-                prayers = prayerSettings.remindPrayers
+                prayers = prayerSettings.remindPrayers,
+                remindJumuah = prayerSettings.remindJumuah,
+                jumuahLeadMin = prayerSettings.jumuahLeadMinutes
             )
 
             val now = LocalDateTime.now()

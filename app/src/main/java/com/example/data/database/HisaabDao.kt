@@ -131,10 +131,20 @@ interface HisaabDao {
     @Query("""
         SELECT categoryId, COALESCE(SUM(amountPaisa), 0) AS spentPaisa
         FROM transactions
-        WHERE type = 'EXPENSE' AND categoryId IS NOT NULL AND dateEpochMs >= :startEpochMs AND dateEpochMs <= :endEpochMs
+        WHERE type = 'EXPENSE' AND categoryId IS NOT NULL AND voidedAtEpochMs IS NULL
+          AND dateEpochMs >= :startEpochMs AND dateEpochMs <= :endEpochMs
         GROUP BY categoryId
     """)
     fun getCategorySpendingFlow(startEpochMs: Long, endEpochMs: Long): Flow<List<CategorySpentRecord>>
+
+    @Query("""
+        SELECT categoryId, COALESCE(SUM(amountPaisa), 0) AS spentPaisa
+        FROM transactions
+        WHERE type = 'EXPENSE' AND categoryId IS NOT NULL AND voidedAtEpochMs IS NULL
+          AND dateEpochMs >= :startEpochMs
+        GROUP BY categoryId
+    """)
+    fun getCategorySpendingSinceFlow(startEpochMs: Long): Flow<List<CategorySpentRecord>>
 
     // --- Transactions ---
     @Query("SELECT * FROM transactions ORDER BY dateEpochMs DESC, id DESC")
@@ -168,16 +178,30 @@ interface HisaabDao {
     @Query("""
         SELECT COALESCE(SUM(amountPaisa), 0) 
         FROM transactions 
-        WHERE type = 'INCOME' AND dateEpochMs >= :startEpochMs AND dateEpochMs <= :endEpochMs
+        WHERE type = 'INCOME' AND voidedAtEpochMs IS NULL AND dateEpochMs >= :startEpochMs AND dateEpochMs <= :endEpochMs
     """)
     fun getPeriodIncomeFlow(startEpochMs: Long, endEpochMs: Long): Flow<Long?>
 
     @Query("""
         SELECT COALESCE(SUM(amountPaisa), 0) 
         FROM transactions 
-        WHERE type = 'EXPENSE' AND dateEpochMs >= :startEpochMs AND dateEpochMs <= :endEpochMs
+        WHERE type = 'INCOME' AND voidedAtEpochMs IS NULL AND dateEpochMs >= :startEpochMs
+    """)
+    fun getPeriodIncomeSinceFlow(startEpochMs: Long): Flow<Long?>
+
+    @Query("""
+        SELECT COALESCE(SUM(amountPaisa), 0) 
+        FROM transactions 
+        WHERE type = 'EXPENSE' AND voidedAtEpochMs IS NULL AND dateEpochMs >= :startEpochMs AND dateEpochMs <= :endEpochMs
     """)
     fun getPeriodExpenseFlow(startEpochMs: Long, endEpochMs: Long): Flow<Long?>
+
+    @Query("""
+        SELECT COALESCE(SUM(amountPaisa), 0) 
+        FROM transactions 
+        WHERE type = 'EXPENSE' AND voidedAtEpochMs IS NULL AND dateEpochMs >= :startEpochMs
+    """)
+    fun getPeriodExpenseSinceFlow(startEpochMs: Long): Flow<Long?>
 
     // --- Needs / Shopping Planner ---
     @Query("SELECT * FROM needs ORDER BY id ASC")

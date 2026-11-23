@@ -47,9 +47,12 @@ import com.example.data.model.TransactionType
 import com.example.domain.Money
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val ROW_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM, hh:mm a", Locale.US)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -62,8 +65,9 @@ fun TransactionRow(
 ) {
     val colors = HisaabTheme.colors
     val tx = item.transaction
-    val dateFormatter = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.US) }
-    val formattedDate = dateFormatter.format(Date(tx.dateEpochMs))
+    val formattedDate = remember(tx.dateEpochMs) {
+        Instant.ofEpochMilli(tx.dateEpochMs).atZone(ZoneId.systemDefault()).format(ROW_DATE_FMT)
+    }
     val parsedNote = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
 
     var showDetailDialog by remember { mutableStateOf(false) }

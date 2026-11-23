@@ -1,5 +1,6 @@
 package com.example.ui.navigation
 
+import android.net.Uri
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircle
@@ -24,11 +25,23 @@ sealed class NavScreen(
     object Home : NavScreen("home", "Home", Icons.Default.Home)
     object Karz : NavScreen("karz", "Debts", Icons.Default.Handshake)
     object Add : NavScreen("add", "Add", Icons.Default.AddCircle) {
-        const val routePattern = "add?type={type}&editTxId={editTxId}"
-        fun createRoute(type: TransactionType? = null, editTxId: Long? = null): String {
+        const val routePattern =
+            "add?type={type}&editTxId={editTxId}&amountPaisa={amountPaisa}&note={note}&accountId={accountId}&categoryId={categoryId}"
+        fun createRoute(
+            type: TransactionType? = null,
+            editTxId: Long? = null,
+            amountPaisa: Long? = null,
+            note: String = "",
+            accountId: Long? = null,
+            categoryId: Long? = null
+        ): String {
             val typeArg = type?.name ?: TransactionType.EXPENSE.name
             val editArg = editTxId ?: -1L
-            return "add?type=$typeArg&editTxId=$editArg"
+            val amountArg = amountPaisa ?: -1L
+            val noteArg = Uri.encode(note)
+            val accountArg = accountId ?: -1L
+            val categoryArg = categoryId ?: -1L
+            return "add?type=$typeArg&editTxId=$editArg&amountPaisa=$amountArg&note=$noteArg&accountId=$accountArg&categoryId=$categoryArg"
         }
     }
     object Plans : NavScreen("plans", "Plans", Icons.Default.Savings)
@@ -38,7 +51,14 @@ sealed class NavScreen(
     object Kameti : NavScreen("kameti", "Committees", Icons.Default.Savings)
     object Goals : NavScreen("goals", "Savings Goals", Icons.Default.Savings)
     object NetWorth : NavScreen("net_worth", "Net Worth", Icons.Default.AccountBalance)
-    object BillSplitter : NavScreen("bill_splitter", "Split Bill", Icons.Default.CallSplit)
+    object BillSplitter : NavScreen("bill_splitter", "Split Bill", Icons.Default.CallSplit) {
+        const val routePattern = "bill_splitter?totalPaisa={totalPaisa}&peopleCount={peopleCount}"
+        fun createRoute(totalPaisa: Long? = null, peopleCount: Int? = null): String {
+            val totalArg = totalPaisa ?: -1L
+            val peopleArg = peopleCount ?: -1
+            return "bill_splitter?totalPaisa=$totalArg&peopleCount=$peopleArg"
+        }
+    }
     object Insights : NavScreen("insights", "Spending Insights", Icons.Default.Insights)
     object Calculators : NavScreen("calculators", "Quick Calculators", Icons.Default.Calculate)
     object Search : NavScreen("search", "Search", Icons.Default.Search)
@@ -46,13 +66,31 @@ sealed class NavScreen(
     object Needs : NavScreen("needs", "Wishlist", Icons.Default.Checklist)
     object Prayer : NavScreen("prayer", "Prayer Times", Icons.Default.Home)
     object PrayerSettings : NavScreen("prayer_settings", "Prayer Settings", Icons.Default.Settings)
-    object Ledger : NavScreen("ledger", "Ledger", Icons.Default.Home)
+    object Ledger : NavScreen("ledger", "Ledger", Icons.Default.Home) {
+        const val routePattern = "ledger?category={category}&query={query}"
+        fun createRoute(category: String = "", query: String = ""): String {
+            val catArg = Uri.encode(category)
+            val queryArg = Uri.encode(query)
+            return "ledger?category=$catArg&query=$queryArg"
+        }
+    }
     object Dues : NavScreen("dues", "Dues Calendar", Icons.Default.Home)
     object Diagnostics : NavScreen("diagnostics", "Diagnostics", Icons.Default.Settings)
     object Widgets : NavScreen("widgets", "Widgets", Icons.Default.Settings)
 
     companion object {
         val items = listOf(Home, Karz, Plans, Settings)
+        const val ADD_KARZ_PATTERN = "add_karz/{direction}?amountPaisa={amountPaisa}&desc={desc}"
+
+        fun createAddKarzRoute(
+            direction: String = "I_GAVE",
+            amountPaisa: Long? = null,
+            description: String = ""
+        ): String {
+            val amountArg = amountPaisa ?: -1L
+            val descArg = Uri.encode(description)
+            return "add_karz/$direction?amountPaisa=$amountArg&desc=$descArg"
+        }
 
         fun isTopLevelRoute(route: String?): Boolean {
             return route == Home.route ||

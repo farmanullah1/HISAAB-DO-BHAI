@@ -40,7 +40,7 @@ class NeedsWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val privacy = WidgetData.privacy(context)
         val data = WidgetData.needs(context, privacy)
-        provideContent { NeedsContent(context, data) }
+        provideContent { NeedsContent(context, data, privacy) }
     }
 }
 
@@ -49,19 +49,20 @@ class NeedsWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 @Composable
-private fun NeedsContent(context: Context, data: NeedsWidgetData) {
+private fun NeedsContent(context: Context, data: NeedsWidgetData, privacy: WidgetPrivacy) {
+    val palette = WidgetColors.palette(privacy.themeStyle)
     val height = LocalSize.current.height
     val maxLines = when {
         height >= 240.dp -> 4
         height >= 170.dp -> 3
-        else -> 1
+        else -> if (privacy.compactMode) 2 else 1
     }
 
     Column(
         modifier = GlanceModifier.fillMaxSize()
-            .background(WidgetColors.canvas)
+            .background(palette.canvas)
             .cornerRadius(20.dp)
-            .padding(12.dp)
+            .padding(if (privacy.compactMode) 10.dp else 12.dp)
             .clickable(openApp(context, "hisaab://needs"))
     ) {
         Row(
@@ -70,39 +71,39 @@ private fun NeedsContent(context: Context, data: NeedsWidgetData) {
         ) {
             Text(
                 text = context.getString(R.string.widget_needs_title),
-                style = TextStyle(color = WidgetColors.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                 modifier = GlanceModifier.defaultWeight()
             )
             Text(
                 text = data.totalOpen.toString(),
-                style = TextStyle(color = WidgetColors.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                style = TextStyle(color = palette.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             )
         }
 
-        Spacer(GlanceModifier.height(6.dp))
+        Spacer(GlanceModifier.height(if (privacy.compactMode) 4.dp else 6.dp))
 
         if (data.totalOpen == 0) {
             Text(
                 text = context.getString(R.string.widget_needs_empty),
-                style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 13.sp)
+                style = TextStyle(color = palette.inkSecondary, fontSize = 13.sp)
             )
         } else {
             val visibleLines = data.lines.take(maxLines)
             for (line in visibleLines) {
                 Row(
-                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp),
+                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = if (privacy.compactMode) 2.dp else 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "•  " + line.name,
-                        style = TextStyle(color = WidgetColors.ink, fontSize = 13.sp),
+                        style = TextStyle(color = palette.ink, fontSize = 13.sp),
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight()
                     )
                     line.priceText?.let { price ->
                         Text(
                             text = price,
-                            style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 12.sp),
+                            style = TextStyle(color = palette.inkSecondary, fontSize = 12.sp),
                             maxLines = 1
                         )
                     }
@@ -113,7 +114,7 @@ private fun NeedsContent(context: Context, data: NeedsWidgetData) {
             if (more > 0) {
                 Text(
                     text = context.getString(R.string.widget_more, more),
-                    style = TextStyle(color = WidgetColors.primary, fontSize = 12.sp)
+                    style = TextStyle(color = palette.primary, fontSize = 12.sp)
                 )
             }
         }

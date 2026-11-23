@@ -34,11 +34,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +51,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -70,9 +74,15 @@ import com.example.ui.theme.Radius
 import com.example.ui.theme.Space
 import com.example.ui.theme.WindowClass
 import com.example.ui.theme.rememberWindowClass
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val DUES_MONTH_YEAR_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+private val DUES_CELL_A11Y_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.US)
+private val DUES_AGENDA_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.US)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,12 +90,15 @@ fun DuesCalendarScreen(
     dueRepository: DueRepository,
     onNavigateBack: () -> Unit,
     onOpenSource: (DueItem) -> Unit,
+    onConfirmRecurring: ((Long) -> Unit)? = null,
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     val windowClass = rememberWindowClass()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     val today = remember { LocalDate.now() }
@@ -100,7 +113,15 @@ fun DuesCalendarScreen(
     val dues by duesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val overdueItems = remember(dues) {
-        dues.filter { it.status == DueStatus.OVERDUE }
+        dues.filter { it.status == DueStatus.OVERDUE }.sortedBy { it.dateEpochDay }
+    }
+
+    val jumpToEarliestOverdue: () -> Unit = {
+        overdueItems.firstOrNull()?.let { earliest ->
+            val overdueDate = LocalDate.ofEpochDay(earliest.dateEpochDay)
+            currentMonth = YearMonth.from(overdueDate)
+            selectedDate = overdueDate
+        }
     }
 
     val selectedDayItems = remember(dues, selectedDate) {
@@ -123,6 +144,7 @@ fun DuesCalendarScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             HisaabTopBar(
                 title = "Dues Calendar",
@@ -152,7 +174,8 @@ fun DuesCalendarScreen(
                         dues = dues,
                         overdueCount = overdueItems.size,
                         onMonthChange = { currentMonth = it },
-                        onSelectDate = { selectedDate = it }
+                        onSelectDate = { selectedDate = it },
+                        onJumpToOverdue = jumpToEarliestOverdue
                     )
                 }
 
@@ -168,7 +191,16 @@ fun DuesCalendarScreen(
                         items = selectedDayItems,
                         overdueItems = overdueItems,
                         onOpenSource = onOpenSource,
-                        onShareWhatsApp = shareReminder
+                        onShareWhatsApp = shareReminder,
+                        onJumpToOverdue = jumpToEarliestOverdue,
+                        onConfirmRecurring = onConfirmRecurring?.let { confirmFn ->
+                            { item ->
+                                confirmFn(item.sourceId)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Confirmed \"${item.title}\"")
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -188,7 +220,8 @@ fun DuesCalendarScreen(
                         dues = dues,
                         overdueCount = overdueItems.size,
                         onMonthChange = { currentMonth = it },
-                        onSelectDate = { selectedDate = it }
+                        onSelectDate = { selectedDate = it },
+                        onJumpToOverdue = jumpToEarliestOverdue
                     )
                 }
 
@@ -199,7 +232,16 @@ fun DuesCalendarScreen(
                         items = selectedDayItems,
                         overdueItems = overdueItems,
                         onOpenSource = onOpenSource,
-                        onShareWhatsApp = shareReminder
+                        onShareWhatsApp = shareReminder,
+                        onJumpToOverdue = jumpToEarliestOverdue,
+                        onConfirmRecurring = onConfirmRecurring?.let { confirmFn ->
+                            { item ->
+                                confirmFn(item.sourceId)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Confirmed \"${item.title}\"")
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -215,7 +257,8 @@ private fun CalendarGridSection(
     dues: List<DueItem>,
     overdueCount: Int,
     onMonthChange: (YearMonth) -> Unit,
-    onSelectDate: (LocalDate) -> Unit
+    onSelectDate: (LocalDate) -> Unit,
+    onJumpToOverdue: () -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
 
@@ -231,7 +274,7 @@ private fun CalendarGridSection(
             }
 
             Text(
-                text = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
+                text = currentMonth.format(DUES_MONTH_YEAR_FMT),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = colors.ink
@@ -249,14 +292,24 @@ private fun CalendarGridSection(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(Radius.m))
                     .background(colors.error.copy(alpha = 0.12f))
-                    .padding(horizontal = Space.m, vertical = Space.s),
+                    .clickable(onClick = onJumpToOverdue)
+                    .padding(horizontal = Space.m, vertical = Space.s)
+                    .testTag("dues_jump_overdue_button"),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "⚠️ $overdueCount overdue items require attention",
+                    text = "$overdueCount overdue ${if (overdueCount == 1) "item" else "items"} require attention",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.error,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "View",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.error
                 )
             }
         }
@@ -320,7 +373,7 @@ private fun CalendarGridSection(
                                     )
                                     .clickable { onSelectDate(cellDate) }
                                     .semantics {
-                                        contentDescription = "${cellDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM"))}, ${dayDues.size} due items"
+                                        contentDescription = "${cellDate.format(DUES_CELL_A11Y_FMT)}, ${dayDues.size} due items"
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -429,13 +482,15 @@ private fun AgendaSection(
     items: List<DueItem>,
     overdueItems: List<DueItem>,
     onOpenSource: (DueItem) -> Unit,
-    onShareWhatsApp: (DueItem) -> Unit
+    onShareWhatsApp: (DueItem) -> Unit,
+    onJumpToOverdue: () -> Unit = {},
+    onConfirmRecurring: ((DueItem) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")),
+            text = date.format(DUES_AGENDA_DATE_FMT),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = colors.ink
@@ -447,7 +502,13 @@ private fun AgendaSection(
             EmptyState(
                 icon = HisaabIcons.Calendar,
                 title = "Nothing due on this date",
-                body = "Select another day to see scheduled debts, bills, and reminders."
+                body = if (overdueItems.isNotEmpty()) {
+                    "You have ${overdueItems.size} overdue ${if (overdueItems.size == 1) "item" else "items"} from earlier dates."
+                } else {
+                    "Select another day to see scheduled debts, bills, and reminders."
+                },
+                actionLabel = if (overdueItems.isNotEmpty()) "Jump to Overdue" else null,
+                onAction = if (overdueItems.isNotEmpty()) onJumpToOverdue else null
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -455,7 +516,12 @@ private fun AgendaSection(
                     DueAgendaCard(
                         item = item,
                         onOpen = { onOpenSource(item) },
-                        onShare = { onShareWhatsApp(item) }
+                        onShare = { onShareWhatsApp(item) },
+                        onConfirmRecurring = if (item.sourceType == "RECURRING_OCCURRENCE" && onConfirmRecurring != null) {
+                            { onConfirmRecurring(item) }
+                        } else {
+                            null
+                        }
                     )
                 }
             }
@@ -467,7 +533,8 @@ private fun AgendaSection(
 private fun DueAgendaCard(
     item: DueItem,
     onOpen: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    onConfirmRecurring: (() -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
 
@@ -528,7 +595,7 @@ private fun DueAgendaCard(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (item.kind == DueKind.KARZ_OWES_YOU) {
@@ -538,6 +605,16 @@ private fun DueAgendaCard(
                         contentDescription = "Share WhatsApp reminder",
                         tint = colors.primary
                     )
+                }
+            }
+
+            if (onConfirmRecurring != null) {
+                ClayButton(
+                    onClick = onConfirmRecurring,
+                    style = ClayButtonStyle.Primary,
+                    modifier = Modifier.testTag("dues_confirm_recurring_${item.sourceId}")
+                ) {
+                    Text(text = "Confirm Paid")
                 }
             }
 

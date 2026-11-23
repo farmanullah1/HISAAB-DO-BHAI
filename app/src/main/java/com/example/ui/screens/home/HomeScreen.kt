@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,17 +27,24 @@ import com.example.core.finance.HomeSectionKey
 import com.example.core.finance.SmartAlertItem
 import com.example.data.model.AccountWithBalance
 import com.example.data.model.BudgetProgressItem
+import com.example.data.model.CategoryEntity
 import com.example.data.model.CategorySpendingItem
 import com.example.data.model.MonthlySummary
 import com.example.data.model.NeedEntity
 import com.example.data.model.PendingRecurringItem
 import com.example.data.model.TransactionItem
+import com.example.data.model.TransactionType
+import com.example.data.model.TxnTemplateEntity
 import com.example.data.repository.HisaabRepository
 import com.example.ui.prayer.NextEventUi
 import com.example.ui.prayer.NextPrayerCard
 import com.example.ui.theme.Space
 import com.example.ui.theme.WindowClass
 import com.example.ui.theme.rememberWindowClass
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
 fun RedesignedHomeScreen(
@@ -54,9 +62,15 @@ fun RedesignedHomeScreen(
     budgets: List<BudgetProgressItem>,
     categorySpending: List<CategorySpendingItem> = emptyList(),
     savingsGoals: List<HisaabRepository.SavingsGoalProgress> = emptyList(),
+    templates: List<TxnTemplateEntity> = emptyList(),
+    onUseTemplate: (TxnTemplateEntity) -> Unit = {},
+    onStarterPresetClick: (label: String, type: TransactionType, amountPaisa: Long?) -> Unit = { _, _, _ -> },
     smartAlerts: List<SmartAlertItem> = emptyList(),
     onAlertClick: (SmartAlertItem) -> Unit = {},
     onDismissAlert: (String) -> Unit = {},
+    dismissedAlertCount: Int = 0,
+    onResetDismissedAlerts: () -> Unit = {},
+    onUpdateCategory: ((CategoryEntity) -> Unit)? = null,
     homeSections: List<HomeSectionItemConfig> = HomeDashboardConfigCodec.defaultConfig,
     onUpdateHomeSections: (List<HomeSectionItemConfig>) -> Unit = {},
     onResetHomeSections: () -> Unit = {},
@@ -88,6 +102,58 @@ fun RedesignedHomeScreen(
         homeSections.filter { it.visible }
     }
 
+    val selectedAccount = remember(accounts, selectedAccountId) {
+        selectedAccountId?.let { id -> accounts.firstOrNull { it.account.id == id } }
+    }
+
+    val scopedTransactions = remember(transactions, selectedAccount) {
+        if (selectedAccount == null) {
+            transactions
+        } else {
+            val accId = selectedAccount.account.id
+            transactions.filter {
+                it.transaction.fromAccountId == accId || it.transaction.toAccountId == accId
+            }
+        }
+    }
+
+    val scopedSummary by produceState(
+        initialValue = monthlySummary,
+        key1 = selectedAccount,
+        key2 = transactions,
+        key3 = monthlySummary
+    ) {
+        value = if (selectedAccount == null) {
+            monthlySummary
+        } else {
+            withContext(Dispatchers.Default) {
+                val accId = selectedAccount.account.id
+                val thirtyDaysAgoEpochMs = LocalDate.now()
+                    .minusDays(30)
+                    .atStartOfDay(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
+                var income = 0L
+                var expense = 0L
+                for (item in transactions) {
+                    val tx = item.transaction
+                    if (tx.voidedAtEpochMs != null || tx.dateEpochMs < thirtyDaysAgoEpochMs) continue
+                    when {
+                        tx.type == TransactionType.INCOME && tx.toAccountId == accId -> income += tx.amountPaisa
+                        tx.type == TransactionType.EXPENSE && tx.fromAccountId == accId -> expense += tx.amountPaisa
+                    }
+                }
+                MonthlySummary(incomePaisa = income, expensePaisa = expense)
+            }
+        }
+    }
+
+    val heroTotalBalance = selectedAccount?.balancePaisa ?: totalBalancePaisa
+    val heroRemainingBalance = selectedAccount?.balancePaisa ?: remainingBalancePaisa
+    val heroIncomePaisa = if (selectedAccount != null) scopedSummary.incomePaisa else incomeMonthPaisa
+    val heroSpentPaisa = if (selectedAccount != null) scopedSummary.expensePaisa else spentMonthPaisa
+    val scopeName = selectedAccount?.account?.name
+
     @Composable
     fun RenderSection(key: HomeSectionKey) {
         when (key) {
@@ -96,6 +162,13 @@ fun RedesignedHomeScreen(
                 onIncome = onNavigateToIncome,
                 onTransfer = onNavigateToTransfer,
                 onKarz = onNavigateToKarz
+            )
+            HomeSectionKey.QUICK_PRESETS -> QuickPresetsRow(
+                templates = templates,
+                privacyMode = privacyMode,
+                onUseTemplate = onUseTemplate,
+                onStarterPresetClick = onStarterPresetClick,
+                onAddNew = onNavigateToExpense
             )
             HomeSectionKey.SMART_ALERTS -> SmartAlertsCard(
                 alerts = smartAlerts,
@@ -111,7 +184,12 @@ fun RedesignedHomeScreen(
             HomeSectionKey.BUDGET_PACE -> BudgetsCard(
                 budgets = budgets,
                 categorySpending = categorySpending,
-                privacyMode = privacyMode
+                privacyMode = privacyMode,
+                onUpdateBudgetCap = onUpdateCategory?.let { updater ->
+                    { category, newLimitPaisa ->
+                        updater(category.copy(monthlyLimitPaisa = newLimitPaisa))
+                    }
+                }
             )
             HomeSectionKey.SAVINGS_GOALS -> SavingsGoalsPreviewCard(
                 goals = savingsGoals,
@@ -131,8 +209,9 @@ fun RedesignedHomeScreen(
                 privacyMode = privacyMode
             )
             HomeSectionKey.MONTH_SUMMARY -> MonthSummaryCard(
-                summary = monthlySummary,
+                summary = scopedSummary,
                 privacyMode = privacyMode,
+                scopeLabel = scopeName,
                 onOpenInsights = onNavigateToInsights
             )
             HomeSectionKey.NEEDS_PREVIEW -> NeedsPreviewCard(
@@ -141,10 +220,11 @@ fun RedesignedHomeScreen(
                 privacyMode = privacyMode
             )
             HomeSectionKey.RECENT_TRANSACTIONS -> RecentTransactionsCard(
-                transactions = transactions,
+                transactions = scopedTransactions,
                 onViewAll = onViewAllTransactions,
                 onTransactionClick = onTransactionClick,
-                privacyMode = privacyMode
+                privacyMode = privacyMode,
+                onAddTransaction = onNavigateToExpense
             )
         }
     }
@@ -177,11 +257,13 @@ fun RedesignedHomeScreen(
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     BalanceHeroCard(
-                        totalBalancePaisa = totalBalancePaisa,
-                        remainingBalancePaisa = remainingBalancePaisa,
-                        incomeMonthPaisa = incomeMonthPaisa,
-                        spentMonthPaisa = spentMonthPaisa,
+                        totalBalancePaisa = heroTotalBalance,
+                        remainingBalancePaisa = heroRemainingBalance,
+                        incomeMonthPaisa = heroIncomePaisa,
+                        spentMonthPaisa = heroSpentPaisa,
                         privacyMode = privacyMode,
+                        scopeTitle = scopeName,
+                        onClearScope = { onAccountSelected(null) },
                         onOpenNetWorth = onNavigateToNetWorth
                     )
                 }
@@ -225,11 +307,13 @@ fun RedesignedHomeScreen(
 
                 item(key = "home_hero_card") {
                     BalanceHeroCard(
-                        totalBalancePaisa = totalBalancePaisa,
-                        remainingBalancePaisa = remainingBalancePaisa,
-                        incomeMonthPaisa = incomeMonthPaisa,
-                        spentMonthPaisa = spentMonthPaisa,
+                        totalBalancePaisa = heroTotalBalance,
+                        remainingBalancePaisa = heroRemainingBalance,
+                        incomeMonthPaisa = heroIncomePaisa,
+                        spentMonthPaisa = heroSpentPaisa,
                         privacyMode = privacyMode,
+                        scopeTitle = scopeName,
+                        onClearScope = { onAccountSelected(null) },
                         onOpenNetWorth = onNavigateToNetWorth
                     )
                 }
@@ -244,6 +328,8 @@ fun RedesignedHomeScreen(
     if (showCustomizeSheet) {
         HomeCustomizeSheet(
             sections = homeSections,
+            dismissedAlertCount = dismissedAlertCount,
+            onResetDismissedAlerts = onResetDismissedAlerts,
             onUpdateSections = onUpdateHomeSections,
             onResetDefault = onResetHomeSections,
             onDismiss = { showCustomizeSheet = false }

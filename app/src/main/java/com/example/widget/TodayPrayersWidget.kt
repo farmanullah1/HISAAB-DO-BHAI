@@ -40,8 +40,9 @@ class TodayPrayersWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val privacy = WidgetData.privacy(context)
         val data = WidgetData.prayer(context)
-        provideContent { TodayPrayersContent(context, data) }
+        provideContent { TodayPrayersContent(context, data, privacy) }
     }
 }
 
@@ -50,11 +51,12 @@ class TodayPrayersWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 @Composable
-private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?) {
+private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?, privacy: WidgetPrivacy) {
+    val palette = WidgetColors.palette(privacy.themeStyle)
     val base = GlanceModifier.fillMaxSize()
-        .background(WidgetColors.canvas)
+        .background(palette.canvas)
         .cornerRadius(20.dp)
-        .padding(12.dp)
+        .padding(if (privacy.compactMode) 10.dp else 12.dp)
         .clickable(openApp(context, "hisaab://prayer"))
 
     if (data == null) {
@@ -64,32 +66,37 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?) {
         ) {
             Text(
                 text = context.getString(R.string.prayer_setup_cta_short),
-                style = TextStyle(color = WidgetColors.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                 maxLines = 2
             )
         }
         return
     }
 
-    val hijriStr = HijriFormatter.format(data.snapshot.date, 0)
-    val headerTitle = if (data.cityName.isNotBlank()) "${data.cityName} · $hijriStr" else hijriStr
+    val hijriStr = if (privacy.showHijri) HijriFormatter.format(data.snapshot.date, data.hijriOffsetDays) else ""
+    val headerTitle = when {
+        data.cityName.isNotBlank() && hijriStr.isNotBlank() -> "${data.cityName} · $hijriStr"
+        hijriStr.isNotBlank() -> hijriStr
+        data.cityName.isNotBlank() -> data.cityName
+        else -> "Today's Prayers"
+    }
 
     Column(modifier = base) {
         // Header
         Row(
-            modifier = GlanceModifier.fillMaxWidth().padding(bottom = 6.dp),
+            modifier = GlanceModifier.fillMaxWidth().padding(bottom = if (privacy.compactMode) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
                 provider = ImageProvider(R.drawable.ic_mosque),
                 contentDescription = null,
-                colorFilter = ColorFilter.tint(WidgetColors.prayer),
+                colorFilter = ColorFilter.tint(palette.prayer),
                 modifier = GlanceModifier.size(16.dp)
             )
             Spacer(GlanceModifier.width(6.dp))
             Text(
                 text = headerTitle,
-                style = TextStyle(color = WidgetColors.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                style = TextStyle(color = palette.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight()
             )
@@ -97,13 +104,14 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?) {
 
         // 5 Daily Prayers (omit SUNRISE)
         val prayerRows = data.snapshot.rows.filter { it.prayer != Prayer.SUNRISE }
+        val rowVerticalPad = if (privacy.compactMode) 2.dp else 3.dp
         for (row in prayerRows) {
             val isCurrent = row.state == RowState.CURRENT
             val isNext = row.state == RowState.NEXT
 
-            var rowModifier = GlanceModifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)
+            var rowModifier = GlanceModifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = rowVerticalPad)
             if (isCurrent) {
-                rowModifier = rowModifier.background(WidgetColors.rowHighlight).cornerRadius(10.dp)
+                rowModifier = rowModifier.background(palette.rowHighlight).cornerRadius(10.dp)
             }
 
             val pName = context.getString(row.displayPrayer.enRes())
@@ -125,7 +133,7 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?) {
                 Text(
                     text = prefix + pName,
                     style = TextStyle(
-                        color = if (isCurrent) WidgetColors.primary else WidgetColors.ink,
+                        color = if (isCurrent) palette.primary else palette.ink,
                         fontSize = 13.sp,
                         fontWeight = if (isCurrent || isNext) FontWeight.Bold else FontWeight.Normal
                     ),
@@ -135,7 +143,7 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?) {
                 Text(
                     text = startTimeText,
                     style = TextStyle(
-                        color = WidgetColors.ink,
+                        color = palette.ink,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     ),
@@ -145,7 +153,7 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?) {
                 Text(
                     text = jamaatText,
                     style = TextStyle(
-                        color = WidgetColors.prayer,
+                        color = palette.prayer,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     ),

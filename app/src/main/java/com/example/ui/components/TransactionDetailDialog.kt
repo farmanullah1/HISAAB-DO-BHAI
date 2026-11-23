@@ -61,9 +61,12 @@ import com.example.domain.Money
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private val DIALOG_FULL_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, MMM dd, yyyy · hh:mm a", Locale.US)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -77,7 +80,9 @@ fun TransactionDetailDialog(
     val colors = HisaabTheme.colors
     val tx = item.transaction
     val parsedNote = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
-    val fullDateFormatter = remember { SimpleDateFormat("EEEE, MMM dd, yyyy · hh:mm a", Locale.US) }
+    val formattedDate = remember(tx.dateEpochMs) {
+        Instant.ofEpochMilli(tx.dateEpochMs).atZone(ZoneId.systemDefault()).format(DIALOG_FULL_DATE_FMT)
+    }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showReceiptViewer by remember { mutableStateOf(false) }
 
@@ -212,7 +217,7 @@ fun TransactionDetailDialog(
                                     color = colors.inkSecondary
                                 )
                                 Text(
-                                    text = fullDateFormatter.format(Date(tx.dateEpochMs)),
+                                    text = formattedDate,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.ink,
                                     fontWeight = FontWeight.Medium
