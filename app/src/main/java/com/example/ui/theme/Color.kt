@@ -59,12 +59,12 @@ val ClayBorderHairline: Color
 val ClayPanelBlue: Color
     @Composable
     @ReadOnlyComposable
-    get() = if (HisaabTheme.colors.isDark) Color(0xFF162330) else Color(0xFFEAF2F8)
+    get() = HisaabTheme.colors.primaryContainer.copy(alpha = if (HisaabTheme.colors.isDark) 0.45f else 0.55f)
 
 val ClayPanelCoral: Color
     @Composable
     @ReadOnlyComposable
-    get() = if (HisaabTheme.colors.isDark) Color(0xFF2E1A16) else Color(0xFFFDF0ED)
+    get() = HisaabTheme.colors.expense.copy(alpha = if (HisaabTheme.colors.isDark) 0.16f else 0.10f)
 
 // Financial Semantic Accents (Clay Noor tokens)
 val SemanticIncome: Color
@@ -95,5 +95,5 @@ val DarkClayTextPrimary = HisaabDark.ink
 val DarkClayTextSecondary = HisaabDark.inkSecondary
 val DarkClayTextTertiary = HisaabDark.inkSecondary.copy(alpha = 0.8f)
 val DarkClayBorderHairline = HisaabDark.outline
-val DarkClayPanelBlue = Color(0xFF162330)
-val DarkClayPanelCoral = Color(0xFF2E1A16)
+val DarkClayPanelBlue = HisaabDark.primaryContainer
+val DarkClayPanelCoral = HisaabDark.expense.copy(alpha = 0.16f)

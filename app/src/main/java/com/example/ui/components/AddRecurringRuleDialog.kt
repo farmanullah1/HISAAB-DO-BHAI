@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,16 +29,28 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryType
 import com.example.data.model.RecurringFrequency
+import com.example.data.model.RecurringRuleEntity
 import com.example.data.model.TransactionType
 import com.example.domain.Money
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
+import java.util.Locale
+
+private fun formatPaisaForInput(paisa: Long): String {
+    if (paisa <= 0L) return ""
+    return if (paisa % 100L == 0L) {
+        (paisa / 100L).toString()
+    } else {
+        String.format(Locale.US, "%.2f", paisa / 100.0)
+    }
+}
 
 @Composable
 fun AddRecurringRuleDialog(
     accounts: List<AccountEntity>,
     categories: List<CategoryEntity>,
     onDismiss: () -> Unit,
+    editingRule: RecurringRuleEntity? = null,
     onSave: (
         title: String,
         type: TransactionType,
@@ -50,21 +63,39 @@ fun AddRecurringRuleDialog(
     ) -> Unit
 ) {
     val colors = HisaabTheme.colors
-    var title by remember { mutableStateOf("") }
-    var selectedType by remember { mutableStateOf(TransactionType.EXPENSE) }
-    var amountText by remember { mutableStateOf("") }
-    var selectedAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id ?: 0L) }
+    var title by remember(editingRule?.id) { mutableStateOf(editingRule?.title.orEmpty()) }
+    var selectedType by remember(editingRule?.id) {
+        mutableStateOf(
+            if (editingRule?.type == TransactionType.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
+        )
+    }
+    var amountText by remember(editingRule?.id) {
+        mutableStateOf(editingRule?.let { formatPaisaForInput(it.amountPaisa) }.orEmpty())
+    }
+    var selectedAccountId by remember(accounts, editingRule?.id) {
+        val initial = editingRule?.accountId?.takeIf { id -> accounts.any { it.id == id } }
+            ?: accounts.firstOrNull()?.id
+            ?: 0L
+        mutableStateOf(initial)
+    }
     val matchingCategories = remember(categories, selectedType) {
         categories.filter {
             if (selectedType == TransactionType.EXPENSE) it.type == CategoryType.EXPENSE
             else it.type == CategoryType.INCOME
         }
     }
-    var selectedCategoryId by remember(matchingCategories) {
-        mutableStateOf(matchingCategories.firstOrNull()?.id ?: 0L)
+    var selectedCategoryId by remember(editingRule?.id) {
+        mutableStateOf(editingRule?.categoryId ?: matchingCategories.firstOrNull()?.id ?: 0L)
     }
-    var selectedFrequency by remember { mutableStateOf(RecurringFrequency.MONTHLY) }
-    var note by remember { mutableStateOf("") }
+    LaunchedEffect(matchingCategories) {
+        if (matchingCategories.none { it.id == selectedCategoryId }) {
+            selectedCategoryId = matchingCategories.firstOrNull()?.id ?: 0L
+        }
+    }
+    var selectedFrequency by remember(editingRule?.id) {
+        mutableStateOf(editingRule?.frequency ?: RecurringFrequency.MONTHLY)
+    }
+    var note by remember(editingRule?.id) { mutableStateOf(editingRule?.note.orEmpty()) }
     var submitAttempted by remember { mutableStateOf(false) }
 
     val amountPaisa = Money.parsePaisa(amountText) ?: 0L
@@ -92,7 +123,7 @@ fun AddRecurringRuleDialog(
         containerColor = colors.surface,
         title = {
             Text(
-                text = "New Recurring Rule",
+                text = if (editingRule != null) "Edit Recurring Rule" else "New Recurring Rule",
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.ink
             )
@@ -206,7 +237,7 @@ fun AddRecurringRuleDialog(
                         selectedAccountId,
                         selectedCategoryId,
                         selectedFrequency,
-                        System.currentTimeMillis(),
+                        editingRule?.startDateEpochMs ?: System.currentTimeMillis(),
                         note.trim()
                     )
                 },
@@ -219,7 +250,7 @@ fun AddRecurringRuleDialog(
                     .heightIn(min = Sizes.minTouch)
                     .testTag("save_recurring_rule_button")
             ) {
-                Text("Save Rule")
+                Text(if (editingRule != null) "Update Rule" else "Save Rule")
             }
         },
         dismissButton = {
@@ -233,4 +264,3 @@ fun AddRecurringRuleDialog(
         }
     )
 }
-

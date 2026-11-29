@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -157,6 +158,7 @@ fun BillSplitterScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = Sizes.maxFormWidth)
+                    .imePadding()
                     .padding(horizontal = Space.l),
                 contentPadding = PaddingValues(top = Space.m, bottom = Space.xxl),
                 verticalArrangement = Arrangement.spacedBy(Space.m)

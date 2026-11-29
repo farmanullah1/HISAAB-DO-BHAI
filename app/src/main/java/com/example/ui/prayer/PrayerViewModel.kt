@@ -5,10 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.prayer.EventKind
 import com.example.core.prayer.HijriFormatter
+import com.example.core.prayer.Prayer
 import com.example.core.prayer.PrayerCalculator
 import com.example.core.prayer.PrayerEngine
 import com.example.core.prayer.PrayerSettings
 import com.example.core.prayer.PrayerSnapshot
+import com.example.core.prayer.SalahTrackerEngine
+import com.example.core.prayer.SalahTrackerSummary
 import com.example.data.database.HisaabDatabase
 import com.example.data.model.MosqueEntity
 import com.example.data.model.MosqueJamaatEntity
@@ -41,7 +44,8 @@ data class PrayerScreenData(
     val todayHijri: String,
     val timeFormatMode: TimeFormatMode,
     val nextEventUi: NextEventUi?,
-    val calculatedStartsToday: Map<com.example.core.prayer.Prayer, Int>
+    val calculatedStartsToday: Map<com.example.core.prayer.Prayer, Int>,
+    val salahSummary: SalahTrackerSummary = SalahTrackerEngine.buildSummary(emptyMap())
 )
 
 class PrayerViewModel(
@@ -70,13 +74,15 @@ class PrayerViewModel(
         repository.observeSettings(),
         repository.observeMosques(),
         repository.observeRules(),
+        repository.observeSalahLogs(),
         minuteTicker
-    ) { settings, mosques, rules, now ->
+    ) { settings, mosques, rules, salahLogs, now ->
         val zone = ZoneId.systemDefault()
         val today = now.toLocalDate()
         val config = settings.toConfig()
         val timeFormat = TimeFormatMode.fromString(settings.timeFormat)
         val context = application.applicationContext
+        val salahSummary = SalahTrackerEngine.buildSummary(salahLogs, today)
 
         val gregFmt = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())
         val todayGreg = today.format(gregFmt)
@@ -93,7 +99,8 @@ class PrayerViewModel(
                     todayHijri = todayHijri,
                     timeFormatMode = timeFormat,
                     nextEventUi = null,
-                    calculatedStartsToday = emptyMap()
+                    calculatedStartsToday = emptyMap(),
+                    salahSummary = salahSummary
                 )
             )
         } else {
@@ -145,7 +152,8 @@ class PrayerViewModel(
                     todayHijri = todayHijri,
                     timeFormatMode = timeFormat,
                     nextEventUi = nextUi,
-                    calculatedStartsToday = calculatedToday
+                    calculatedStartsToday = calculatedToday,
+                    salahSummary = salahSummary
                 )
             )
         }
@@ -187,6 +195,12 @@ class PrayerViewModel(
     fun deleteMosque(id: Long, newPrimaryId: Long? = null) {
         viewModelScope.launch {
             repository.deleteMosque(id, newPrimaryId)
+        }
+    }
+
+    fun toggleSalah(prayer: Prayer) {
+        viewModelScope.launch {
+            repository.toggleSalah(prayer)
         }
     }
 }

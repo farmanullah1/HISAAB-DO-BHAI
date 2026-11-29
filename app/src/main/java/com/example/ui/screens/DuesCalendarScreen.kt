@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.DatePickerDialog
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
@@ -18,25 +19,39 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,9 +83,12 @@ import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.InlineErrorText
+import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.HisaabIcons
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 import com.example.ui.theme.WindowClass
 import com.example.ui.theme.rememberWindowClass
@@ -91,6 +109,9 @@ fun DuesCalendarScreen(
     onNavigateBack: () -> Unit,
     onOpenSource: (DueItem) -> Unit,
     onConfirmRecurring: ((Long) -> Unit)? = null,
+    onAddReminder: ((title: String, dateEpochDay: Long) -> Unit)? = null,
+    onToggleReminderDone: ((Long) -> Unit)? = null,
+    onDeleteReminder: ((Long) -> Unit)? = null,
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -103,12 +124,14 @@ fun DuesCalendarScreen(
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     val today = remember { LocalDate.now() }
     var selectedDate by remember { mutableStateOf(today) }
+    var showAddReminderDialog by remember { mutableStateOf(false) }
 
     val startDay = currentMonth.atDay(1).toEpochDay()
     val endDay = currentMonth.atEndOfMonth().toEpochDay()
 
-    val duesFlow = remember(currentMonth) {
-        dueRepository.observeRange(startDay - 7, endDay + 7)
+    val duesFlow = remember(currentMonth, today) {
+        val queryFrom = minOf(startDay - 7, today.minusDays(365).toEpochDay())
+        dueRepository.observeRange(queryFrom, endDay + 7)
     }
     val dues by duesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
@@ -152,6 +175,18 @@ fun DuesCalendarScreen(
                 onBack = onNavigateBack
             )
         },
+        floatingActionButton = {
+            if (onAddReminder != null) {
+                FloatingActionButton(
+                    onClick = { showAddReminderDialog = true },
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary,
+                    modifier = Modifier.testTag("dues_add_reminder_fab")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add Reminder")
+                }
+            }
+        },
         containerColor = colors.canvas,
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
@@ -185,6 +220,8 @@ fun DuesCalendarScreen(
                     modifier = Modifier
                         .weight(0.45f)
                         .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 96.dp)
                 ) {
                     AgendaSection(
                         date = selectedDate,
@@ -200,6 +237,22 @@ fun DuesCalendarScreen(
                                     snackbarHostState.showSnackbar("Confirmed \"${item.title}\"")
                                 }
                             }
+                        },
+                        onToggleReminderDone = onToggleReminderDone?.let { toggleFn ->
+                            { item ->
+                                toggleFn(item.sourceId)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Completed \"${item.title}\"")
+                                }
+                            }
+                        },
+                        onDeleteReminder = onDeleteReminder?.let { deleteFn ->
+                            { item ->
+                                deleteFn(item.sourceId)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Removed \"${item.title}\"")
+                                }
+                            }
                         }
                     )
                 }
@@ -210,7 +263,7 @@ fun DuesCalendarScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
                     .padding(horizontal = Space.l),
-                contentPadding = PaddingValues(top = Space.s, bottom = Space.xxl)
+                contentPadding = PaddingValues(top = Space.s, bottom = 96.dp)
             ) {
                 item {
                     CalendarGridSection(
@@ -241,11 +294,43 @@ fun DuesCalendarScreen(
                                     snackbarHostState.showSnackbar("Confirmed \"${item.title}\"")
                                 }
                             }
+                        },
+                        onToggleReminderDone = onToggleReminderDone?.let { toggleFn ->
+                            { item ->
+                                toggleFn(item.sourceId)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Completed \"${item.title}\"")
+                                }
+                            }
+                        },
+                        onDeleteReminder = onDeleteReminder?.let { deleteFn ->
+                            { item ->
+                                deleteFn(item.sourceId)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Removed \"${item.title}\"")
+                                }
+                            }
                         }
                     )
                 }
             }
         }
+    }
+
+    if (showAddReminderDialog && onAddReminder != null) {
+        AddUserReminderDialog(
+            initialDate = selectedDate,
+            onDismiss = { showAddReminderDialog = false },
+            onConfirm = { title, date ->
+                onAddReminder(title, date.toEpochDay())
+                currentMonth = YearMonth.from(date)
+                selectedDate = date
+                showAddReminderDialog = false
+                scope.launch {
+                    snackbarHostState.showSnackbar("Reminder \"$title\" scheduled")
+                }
+            }
+        )
     }
 }
 
@@ -484,7 +569,9 @@ private fun AgendaSection(
     onOpenSource: (DueItem) -> Unit,
     onShareWhatsApp: (DueItem) -> Unit,
     onJumpToOverdue: () -> Unit = {},
-    onConfirmRecurring: ((DueItem) -> Unit)? = null
+    onConfirmRecurring: ((DueItem) -> Unit)? = null,
+    onToggleReminderDone: ((DueItem) -> Unit)? = null,
+    onDeleteReminder: ((DueItem) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
 
@@ -505,7 +592,7 @@ private fun AgendaSection(
                 body = if (overdueItems.isNotEmpty()) {
                     "You have ${overdueItems.size} overdue ${if (overdueItems.size == 1) "item" else "items"} from earlier dates."
                 } else {
-                    "Select another day to see scheduled debts, bills, and reminders."
+                    "Tap + to add a reminder or select another day."
                 },
                 actionLabel = if (overdueItems.isNotEmpty()) "Jump to Overdue" else null,
                 onAction = if (overdueItems.isNotEmpty()) onJumpToOverdue else null
@@ -513,15 +600,22 @@ private fun AgendaSection(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 items.forEach { item ->
+                    val isReminder = item.sourceType == "USER_REMINDER"
                     DueAgendaCard(
                         item = item,
-                        onOpen = { onOpenSource(item) },
+                        onOpen = if (isReminder) null else ({ onOpenSource(item) }),
                         onShare = { onShareWhatsApp(item) },
                         onConfirmRecurring = if (item.sourceType == "RECURRING_OCCURRENCE" && onConfirmRecurring != null) {
                             { onConfirmRecurring(item) }
                         } else {
                             null
-                        }
+                        },
+                        onCompleteReminder = if (isReminder && onToggleReminderDone != null) {
+                            { onToggleReminderDone(item) }
+                        } else null,
+                        onDeleteReminder = if (isReminder && onDeleteReminder != null) {
+                            { onDeleteReminder(item) }
+                        } else null
                     )
                 }
             }
@@ -532,9 +626,11 @@ private fun AgendaSection(
 @Composable
 private fun DueAgendaCard(
     item: DueItem,
-    onOpen: () -> Unit,
+    onOpen: (() -> Unit)?,
     onShare: () -> Unit,
-    onConfirmRecurring: (() -> Unit)? = null
+    onConfirmRecurring: (() -> Unit)? = null,
+    onCompleteReminder: (() -> Unit)? = null,
+    onDeleteReminder: (() -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
 
@@ -578,6 +674,12 @@ private fun DueAgendaCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.inkSecondary
                     )
+                } else if (item.kind == DueKind.REMINDER) {
+                    Text(
+                        text = if (item.status == DueStatus.OVERDUE) "Overdue personal reminder" else "Personal reminder",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (item.status == DueStatus.OVERDUE) colors.error else colors.inkSecondary
+                    )
                 }
             }
 
@@ -599,7 +701,7 @@ private fun DueAgendaCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (item.kind == DueKind.KARZ_OWES_YOU) {
-                IconButton(onClick = onShare) {
+                IconButton(onClick = onShare, modifier = Modifier.size(Sizes.minTouch)) {
                     Icon(
                         imageVector = Icons.Default.Share,
                         contentDescription = "Share WhatsApp reminder",
@@ -618,12 +720,130 @@ private fun DueAgendaCard(
                 }
             }
 
-            ClayButton(
-                onClick = onOpen,
-                style = ClayButtonStyle.Tonal
-            ) {
-                Text(text = "View details")
+            if (onDeleteReminder != null) {
+                IconButton(
+                    onClick = onDeleteReminder,
+                    modifier = Modifier
+                        .size(Sizes.minTouch)
+                        .testTag("dues_delete_reminder_${item.sourceId}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete reminder",
+                        tint = colors.error
+                    )
+                }
+            }
+
+            if (onCompleteReminder != null) {
+                ClayButton(
+                    onClick = onCompleteReminder,
+                    style = ClayButtonStyle.Primary,
+                    modifier = Modifier.testTag("dues_complete_reminder_${item.sourceId}")
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(text = "Mark Done")
+                }
+            }
+
+            if (onOpen != null) {
+                ClayButton(
+                    onClick = onOpen,
+                    style = ClayButtonStyle.Tonal
+                ) {
+                    Text(text = "View details")
+                }
             }
         }
     }
+}
+
+@Composable
+private fun AddUserReminderDialog(
+    initialDate: LocalDate,
+    onDismiss: () -> Unit,
+    onConfirm: (title: String, date: LocalDate) -> Unit
+) {
+    val colors = HisaabTheme.colors
+    val context = LocalContext.current
+    var title by remember { mutableStateOf("") }
+    var titleTouched by remember { mutableStateOf(false) }
+    var reminderDate by remember(initialDate) { mutableStateOf(initialDate) }
+    val titleError = if (titleTouched && title.isBlank()) "Enter a reminder note." else null
+    val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.US) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceRaised,
+        title = { Text("Add Custom Reminder", color = colors.ink) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.m)
+            ) {
+                Column {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = {
+                            titleTouched = true
+                            if (it.length <= 80) title = it
+                        },
+                        label = { Text("Reminder (e.g. Renew bike insurance)") },
+                        singleLine = true,
+                        isError = titleError != null,
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dues_reminder_title_input")
+                    )
+                    InlineErrorText(titleError)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        DatePickerDialog(
+                            context,
+                            { _, y, m, d -> reminderDate = LocalDate.of(y, m + 1, d) },
+                            reminderDate.year,
+                            reminderDate.monthValue - 1,
+                            reminderDate.dayOfMonth
+                        ).show()
+                    },
+                    shape = RoundedCornerShape(Radius.m),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("dues_reminder_date_button")
+                ) {
+                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Date: ${reminderDate.format(dateFmt)}")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(title.trim(), reminderDate) },
+                enabled = title.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                ),
+                modifier = Modifier
+                    .heightIn(min = Sizes.minTouch)
+                    .testTag("dues_save_reminder_button")
+            ) {
+                Text("Save Reminder")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Cancel", color = colors.inkSecondary)
+            }
+        }
+    )
 }

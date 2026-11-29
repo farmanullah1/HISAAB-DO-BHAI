@@ -75,4 +75,13 @@ class MoneyTest {
         val parsed = Money.parsePaisa(rawNumberString)
         assertEquals(originalPaisa, parsed)
     }
+
+    @Test
+    fun testAddRupeesToKeypadBufferPreservesDecimalsAndClampsOverflow() {
+        assertEquals("500", Money.addRupeesToKeypadBuffer("", 500L))
+        assertEquals("600.50", Money.addRupeesToKeypadBuffer("100.5", 500L))
+        assertEquals("1100.75", Money.addRupeesToKeypadBuffer("100.75", 1000L))
+        assertEquals("100.5", Money.addRupeesToKeypadBuffer("100.5", 0L))
+        assertEquals("999999999.99", Money.addRupeesToKeypadBuffer("999999990", 5000L))
+    }
 }

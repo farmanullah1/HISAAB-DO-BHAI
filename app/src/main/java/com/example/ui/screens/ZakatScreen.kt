@@ -23,21 +23,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,12 +55,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.money.PkrFormatter
 import com.example.core.zakat.NisabCalculator
+import com.example.core.zakat.ZakatProgressCalculator
+import com.example.core.zakat.ZakatProgressSnapshot
 import com.example.data.model.AccountEntity
 import com.example.data.model.CharityCategory
 import com.example.data.model.CharityRecordEntity
@@ -71,7 +81,11 @@ import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 import com.example.ui.viewmodel.HisaabViewModel
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 enum class ZakatTab(val label: String) {
     CALCULATOR("Nisab & Estimate"),
@@ -90,22 +104,39 @@ fun ZakatScreen(
     val colors = HisaabTheme.colors
     var selectedTab by remember { mutableStateOf(ZakatTab.CALCULATOR) }
     val charityRecords by viewModel.charityRecords.collectAsStateWithLifecycle()
+    val zakatCalculations by viewModel.zakatCalculations.collectAsStateWithLifecycle()
     val totalBalancePaisa by viewModel.totalBalancePaisa.collectAsStateWithLifecycle()
     val karzSummary by viewModel.karzSummary.collectAsStateWithLifecycle()
+
+    val zakatProgress = remember(zakatCalculations, charityRecords) {
+        ZakatProgressCalculator.calculate(zakatCalculations, charityRecords)
+    }
+    val recentCalculations = remember(zakatCalculations) {
+        zakatCalculations.sortedByDescending { it.createdAtEpochMs }.take(5)
+    }
 
     var showCharityDialog by remember { mutableStateOf(false) }
     var dialogInitialCategory by remember { mutableStateOf(CharityCategory.SADQAH) }
     var dialogInitialAmount by remember { mutableStateOf("") }
     var dialogInitialNote by remember { mutableStateOf("") }
+    var dialogZakatCalculationId by remember { mutableStateOf<Long?>(null) }
+
+    fun formatInputAmount(amountPaisa: Long): String {
+        val whole = amountPaisa / 100L
+        val cents = (amountPaisa % 100L).toInt()
+        return if (cents == 0) whole.toString() else "$whole.${cents.toString().padStart(2, '0')}"
+    }
 
     fun openCharityDialog(
         category: CharityCategory = CharityCategory.SADQAH,
         amountText: String = "",
-        note: String = ""
+        note: String = "",
+        zakatCalculationId: Long? = null
     ) {
         dialogInitialCategory = category
         dialogInitialAmount = amountText
         dialogInitialNote = note
+        dialogZakatCalculationId = zakatCalculationId
         showCharityDialog = true
     }
 
@@ -153,17 +184,17 @@ fun ZakatScreen(
                         receivablesPaisa = karzSummary.totalGavePaisa,
                         payablesPaisa = karzSummary.totalTookPaisa,
                         privacyMode = privacyMode,
+                        zakatProgress = zakatProgress,
+                        recentCalculations = recentCalculations,
                         onSaveSnapshot = { calculation ->
                             viewModel.saveZakatCalculation(calculation)
                         },
-                        onPayZakatNow = { amountPaisa ->
-                            val whole = amountPaisa / 100L
-                            val cents = (amountPaisa % 100L).toInt()
-                            val amtText = if (cents == 0) whole.toString() else "$whole.${cents.toString().padStart(2, '0')}"
+                        onPayZakatNow = { amountPaisa, linkedCalcId ->
                             openCharityDialog(
                                 category = CharityCategory.ZAKAT,
-                                amountText = amtText,
-                                note = "Annual Zakat payment"
+                                amountText = formatInputAmount(amountPaisa),
+                                note = "Annual Zakat payment",
+                                zakatCalculationId = linkedCalcId
                             )
                         }
                     )
@@ -171,8 +202,17 @@ fun ZakatScreen(
                 ZakatTab.CHARITY_LOG -> {
                     CharityLogContent(
                         records = charityRecords,
+                        zakatProgress = zakatProgress,
                         privacyMode = privacyMode,
-                        onAddClick = { openCharityDialog() }
+                        onAddClick = { openCharityDialog() },
+                        onPayRemainingZakat = { remainingPaisa, calcId ->
+                            openCharityDialog(
+                                category = CharityCategory.ZAKAT,
+                                amountText = formatInputAmount(remainingPaisa),
+                                note = "Annual Zakat payment",
+                                zakatCalculationId = calcId
+                            )
+                        }
                     )
                 }
             }
@@ -186,7 +226,19 @@ fun ZakatScreen(
                 initialNote = dialogInitialNote,
                 onDismiss = { showCharityDialog = false },
                 onConfirm = { cat, recipient, amount, dateEpochDay, accId, trackCash, note ->
-                    viewModel.recordCharityPayment(cat, recipient, amount, dateEpochDay, accId, trackCash, note)
+                    val linkedId = if (cat == CharityCategory.ZAKAT) {
+                        dialogZakatCalculationId ?: zakatProgress.latestCalculation?.id
+                    } else null
+                    viewModel.recordCharityPayment(
+                        category = cat,
+                        recipientName = recipient,
+                        amountPaisa = amount,
+                        dateEpochDay = dateEpochDay,
+                        accountId = accId,
+                        recordCashMovement = trackCash,
+                        note = note,
+                        zakatCalculationId = linkedId
+                    )
                     showCharityDialog = false
                     selectedTab = ZakatTab.CHARITY_LOG
                 }
@@ -201,8 +253,10 @@ fun ZakatCalculatorContent(
     receivablesPaisa: Long,
     payablesPaisa: Long,
     privacyMode: Boolean,
+    zakatProgress: ZakatProgressSnapshot = ZakatProgressCalculator.calculate(emptyList(), emptyList()),
+    recentCalculations: List<ZakatCalculationEntity> = emptyList(),
     onSaveSnapshot: (ZakatCalculationEntity) -> Unit,
-    onPayZakatNow: ((Long) -> Unit)? = null
+    onPayZakatNow: ((Long, Long?) -> Unit)? = null
 ) {
     var isSilverStandard by remember { mutableStateOf(true) }
     var silverRateGramInput by remember { mutableStateOf("320") } // e.g. PKR 320/gram default reference
@@ -239,6 +293,22 @@ fun ZakatCalculatorContent(
             contentPadding = PaddingValues(horizontal = if (isWideScreen) 24.dp else 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+        if (zakatProgress.latestCalculation != null) {
+            item(key = "zakat_fulfillment_progress") {
+                ZakatFulfillmentProgressCard(
+                    progress = zakatProgress,
+                    privacyMode = privacyMode,
+                    onPayRemaining = if (onPayZakatNow != null && zakatProgress.remainingPaisa > 0L) {
+                        {
+                            onPayZakatNow(
+                                zakatProgress.remainingPaisa,
+                                zakatProgress.latestCalculation?.id
+                            )
+                        }
+                    } else null
+                )
+            }
+        }
         // Standard Selector: Silver vs Gold
         item {
             val colors = HisaabTheme.colors
@@ -539,7 +609,12 @@ fun ZakatCalculatorContent(
                         if (onPayZakatNow != null && zakatPayablePaisa > 0L) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Button(
-                                onClick = { onPayZakatNow(zakatPayablePaisa) },
+                                onClick = {
+                                    onPayZakatNow(
+                                        zakatPayablePaisa,
+                                        zakatProgress.latestCalculation?.id
+                                    )
+                                },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.surfaceRaised,
                                     contentColor = colors.primary
@@ -579,33 +654,293 @@ fun ZakatCalculatorContent(
                 }
             }
         }
+
+        if (recentCalculations.isNotEmpty()) {
+            item(key = "zakat_saved_history") {
+                SavedNisabHistoryCard(
+                    calculations = recentCalculations,
+                    privacyMode = privacyMode
+                )
+            }
+        }
     }
 }
 }
 
 @Composable
+private fun ZakatFulfillmentProgressCard(
+    progress: ZakatProgressSnapshot,
+    privacyMode: Boolean,
+    onPayRemaining: (() -> Unit)?
+) {
+    val colors = HisaabTheme.colors
+    val calc = progress.latestCalculation ?: return
+    val dateStr = remember(calc.createdAtEpochMs) {
+        Instant.ofEpochMilli(calc.createdAtEpochMs)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+    }
+
+    fun maskOrFormat(paisa: Long): String =
+        if (privacyMode) "Rs. •••••" else PkrFormatter.format(paisa)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.l))
+            .border(
+                1.dp,
+                if (progress.isFulfilled) colors.income.copy(alpha = 0.5f) else colors.primary.copy(alpha = 0.45f),
+                RoundedCornerShape(Radius.l)
+            )
+            .testTag("zakat_fulfillment_card"),
+        color = colors.surfaceRaised
+    ) {
+        Column(
+            modifier = Modifier.padding(Space.l),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Zakat Fulfillment Progress",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink
+                    )
+                    Text(
+                        text = "${calc.label} · ${calc.standard} · $dateStr",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(Radius.pill),
+                    color = if (progress.isFulfilled) colors.income.copy(alpha = 0.14f) else colors.primaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (progress.isFulfilled) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.income,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = if (progress.isFulfilled) "Fulfilled" else "${(progress.progressFraction * 100f).toInt()}% Paid",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (progress.isFulfilled) colors.income else colors.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (progress.obligationPaisa > 0L) {
+                LinearProgressIndicator(
+                    progress = { progress.progressFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(Radius.pill)),
+                    color = if (progress.isFulfilled) colors.income else colors.primary,
+                    trackColor = colors.surfaceSunken
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Obligation", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                        Text(
+                            text = maskOrFormat(progress.obligationPaisa),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.ink
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Paid", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                        Text(
+                            text = maskOrFormat(progress.paidPaisa),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.income
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text("Remaining", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                        Text(
+                            text = maskOrFormat(progress.remainingPaisa),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (progress.remainingPaisa == 0L) colors.income else colors.primary
+                        )
+                    }
+                }
+
+                if (onPayRemaining != null && progress.remainingPaisa > 0L) {
+                    Button(
+                        onClick = onPayRemaining,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        ),
+                        shape = RoundedCornerShape(Radius.m),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
+                            .testTag("zakat_pay_remaining_button")
+                    ) {
+                        Text("Pay Remaining Zakat (${maskOrFormat(progress.remainingPaisa)})")
+                    }
+                }
+            } else {
+                Text(
+                    text = "Latest saved assessment was below the Nisab threshold. No Zakat is due for this snapshot.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedNisabHistoryCard(
+    calculations: List<ZakatCalculationEntity>,
+    privacyMode: Boolean
+) {
+    val colors = HisaabTheme.colors
+    val dateFmt = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US) }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.l))
+            .border(1.dp, colors.outline, RoundedCornerShape(Radius.l))
+            .testTag("zakat_saved_history_card"),
+        color = colors.surfaceRaised
+    ) {
+        Column(
+            modifier = Modifier.padding(Space.l),
+            verticalArrangement = Arrangement.spacedBy(Space.s)
+        ) {
+            Text(
+                text = "Saved Nisab History",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.ink
+            )
+
+            calculations.forEachIndexed { idx, calc ->
+                if (idx > 0) {
+                    HorizontalDivider(color = colors.outline.copy(alpha = 0.45f))
+                }
+                val dateLabel = remember(calc.createdAtEpochMs) {
+                    Instant.ofEpochMilli(calc.createdAtEpochMs)
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate()
+                        .format(dateFmt)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${calc.label} (${calc.standard.lowercase().replaceFirstChar { it.uppercase() }})",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$dateLabel · Eligible ${if (privacyMode) "Rs. ••••" else PkrFormatter.format(calc.eligibleWealthPaisa)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                    Spacer(Modifier.width(Space.s))
+                    Text(
+                        text = if (!calc.nisabReached) {
+                            "Below Nisab"
+                        } else if (privacyMode) {
+                            "Rs. ••••"
+                        } else {
+                            PkrFormatter.format(calc.zakatPayablePaisa)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (calc.nisabReached) colors.primary else colors.inkSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun CharityLogContent(
     records: List<CharityRecordEntity>,
+    zakatProgress: ZakatProgressSnapshot = ZakatProgressCalculator.calculate(emptyList(), emptyList()),
     privacyMode: Boolean,
-    onAddClick: () -> Unit
+    onAddClick: () -> Unit,
+    onPayRemainingZakat: ((Long, Long?) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 600.dp
         if (records.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = if (isWideScreen) 32.dp else Space.l, vertical = 32.dp),
-                contentAlignment = Alignment.Center
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    horizontal = if (isWideScreen) 24.dp else Space.l,
+                    vertical = Space.l
+                ),
+                verticalArrangement = Arrangement.spacedBy(Space.m)
             ) {
-                EmptyState(
-                    icon = Icons.Default.VolunteerActivism,
-                    title = "No Charity or Sadqah Recorded",
-                    body = "Record and keep private logs of your Zakat, Sadqah, Fitrana, and Khairat disbursements.",
-                    actionLabel = "Record Charity Payment",
-                    onAction = onAddClick
-                )
+                if (zakatProgress.obligationPaisa > 0L) {
+                    item(key = "charity_log_empty_zakat_progress") {
+                        ZakatFulfillmentProgressCard(
+                            progress = zakatProgress,
+                            privacyMode = privacyMode,
+                            onPayRemaining = if (onPayRemainingZakat != null && zakatProgress.remainingPaisa > 0L) {
+                                {
+                                    onPayRemainingZakat(
+                                        zakatProgress.remainingPaisa,
+                                        zakatProgress.latestCalculation?.id
+                                    )
+                                }
+                            } else null
+                        )
+                    }
+                }
+                item(key = "charity_log_empty_state") {
+                    EmptyState(
+                        icon = Icons.Default.VolunteerActivism,
+                        title = "No Charity or Sadqah Recorded",
+                        body = "Record and keep private logs of your Zakat, Sadqah, Fitrana, and Khairat disbursements.",
+                        actionLabel = "Record Charity Payment",
+                        onAction = onAddClick
+                    )
+                }
             }
         } else {
             val totalCharity = records.sumOf { it.amountPaisa }
@@ -617,6 +952,22 @@ fun CharityLogContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (zakatProgress.obligationPaisa > 0L) {
+                    item(key = "charity_log_zakat_progress") {
+                        ZakatFulfillmentProgressCard(
+                            progress = zakatProgress,
+                            privacyMode = privacyMode,
+                            onPayRemaining = if (onPayRemainingZakat != null && zakatProgress.remainingPaisa > 0L) {
+                                {
+                                    onPayRemainingZakat(
+                                        zakatProgress.remainingPaisa,
+                                        zakatProgress.latestCalculation?.id
+                                    )
+                                }
+                            } else null
+                        )
+                    }
+                }
                 item {
                     Surface(
                         modifier = Modifier
@@ -719,8 +1070,8 @@ fun AddCharityPaymentDialog(
     var category by remember(initialCategory) { mutableStateOf(initialCategory) }
     var recipient by remember { mutableStateOf("") }
     var amountText by remember(initialAmountText) { mutableStateOf(initialAmountText) }
-    var selectedAccountId by remember { mutableStateOf(accounts.firstOrNull()?.id) }
-    val recordCashMovement by remember { mutableStateOf(true) }
+    var selectedAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id) }
+    var recordCashMovement by remember(accounts) { mutableStateOf(accounts.isNotEmpty()) }
     var note by remember(initialNote) { mutableStateOf(initialNote) }
 
     val parsedAmount = Money.parsePaisa(amountText)
@@ -745,7 +1096,10 @@ fun AddCharityPaymentDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 HisaabFilterRow(
                     options = categoryOptions,
                     selectedValue = category,
@@ -779,39 +1133,58 @@ fun AddCharityPaymentDialog(
                 )
 
                 if (accounts.isNotEmpty()) {
-                    Text("Deduct from Account:", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        accounts.forEach { acc ->
-                            val isSelected = acc.id == selectedAccountId
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = Sizes.minTouch)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(
-                                        1.dp,
-                                        if (isSelected) colors.primary else colors.outline,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { selectedAccountId = acc.id },
-                                color = if (isSelected) colors.primaryContainer else colors.surface
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
+                            .clickable { recordCashMovement = !recordCashMovement },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Deduct from Wallet", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = colors.ink)
+                            Text("Also log an expense in your ledger", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                        }
+                        Switch(
+                            checked = recordCashMovement,
+                            onCheckedChange = { recordCashMovement = it }
+                        )
+                    }
+
+                    if (recordCashMovement) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            accounts.forEach { acc ->
+                                val isSelected = acc.id == selectedAccountId
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = Sizes.minTouch)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(
+                                            1.dp,
+                                            if (isSelected) colors.primary else colors.outline,
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { selectedAccountId = acc.id },
+                                    color = if (isSelected) colors.primaryContainer else colors.surface
                                 ) {
-                                    Text(
-                                        text = if (isSelected) "●" else "○",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary,
-                                        modifier = Modifier.padding(end = 8.dp)
-                                    )
-                                    Text(
-                                        text = acc.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (isSelected) colors.onPrimaryContainer else colors.ink,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isSelected) "●" else "○",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary,
+                                            modifier = Modifier.padding(end = 8.dp)
+                                        )
+                                        Text(
+                                            text = acc.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (isSelected) colors.onPrimaryContainer else colors.ink,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,10 +16,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,23 +32,34 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -105,7 +123,7 @@ private data class LedgerComputedState(
     val groupedByDate: Map<String, List<TransactionItem>> = emptyMap()
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun LedgerScreen(
     transactions: List<TransactionItem>,
@@ -118,10 +136,13 @@ fun LedgerScreen(
     onSaveAsTemplate: ((label: String, item: TransactionItem) -> Unit)? = null,
     onDuplicateTransaction: ((TransactionItem) -> Unit)? = null,
     onMakeRecurring: ((TransactionItem, RecurringFrequency) -> Unit)? = null,
-    onGenerateStatement: (suspend (periodLabel: String, filtered: List<TransactionItem>, format: StatementFormat) -> File)? = null,
+    onGenerateStatement: (suspend (periodLabel: String, filtered: List<TransactionItem>, format: StatementFormat, scopedAccountId: Long?) -> File)? = null,
     accounts: List<AccountEntity> = emptyList(),
     checkDuplicateFingerprint: (suspend (String) -> Boolean)? = null,
     onImportBankTransaction: ((TransactionType, Long, Long, String, Long, String) -> Unit)? = null,
+    onBatchAddTag: ((Set<Long>, String) -> Unit)? = null,
+    onBatchDeleteTransactions: ((Set<Long>) -> Unit)? = null,
+    onUndoBatchDelete: (() -> Unit)? = null,
     initialCategoryFilter: String? = null,
     initialSearchQuery: String = "",
     onError: (String) -> Unit = {},
@@ -130,6 +151,7 @@ fun LedgerScreen(
     val colors = HisaabTheme.colors
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val supportsBatchActions = onBatchAddTag != null || onBatchDeleteTransactions != null
 
     val cleanInitialTag = remember(initialSearchQuery) {
         if (initialSearchQuery.startsWith("#") && initialSearchQuery.length > 1) {
@@ -161,6 +183,10 @@ fun LedgerScreen(
     var selectedDateWindow by remember { mutableStateOf(DateWindowFilter.ALL) }
     var selectedTag by remember(cleanInitialTag) { mutableStateOf(cleanInitialTag) }
     var selectedTxId by remember { mutableStateOf<Long?>(null) }
+    var isSelectionMode by remember { mutableStateOf(false) }
+    var batchSelectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showBatchTagDialog by remember { mutableStateOf(false) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var initialImportText by remember { mutableStateOf("") }
@@ -261,6 +287,23 @@ fun LedgerScreen(
     val filteredTransactions = ledgerComputed.filtered
     val groupedByDate = ledgerComputed.groupedByDate
 
+    LaunchedEffect(filteredTransactions, isSelectionMode) {
+        if (!isSelectionMode) {
+            if (batchSelectedIds.isNotEmpty()) batchSelectedIds = emptySet()
+        } else {
+            val validIds = filteredTransactions.asSequence().map { it.transaction.id }.toSet()
+            val pruned = batchSelectedIds.intersect(validIds)
+            if (pruned.size != batchSelectedIds.size) {
+                batchSelectedIds = pruned
+            }
+        }
+    }
+
+    androidx.activity.compose.BackHandler(enabled = isSelectionMode) {
+        isSelectionMode = false
+        batchSelectedIds = emptySet()
+    }
+
     val selectedItem = remember(transactions, selectedTxId) {
         transactions.find { it.transaction.id == selectedTxId }
     }
@@ -284,10 +327,54 @@ fun LedgerScreen(
     if (showExportDialog && onGenerateStatement != null) {
         StatementExportDialog(
             allTransactions = filteredTransactions,
+            accounts = accounts,
             onGenerateFile = onGenerateStatement,
             onDismiss = { showExportDialog = false },
             onSuccess = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
             onError = onError
+        )
+    }
+
+    if (showBatchTagDialog && onBatchAddTag != null) {
+        BatchAddTagDialog(
+            selectedCount = batchSelectedIds.size,
+            existingTags = availableTags.map { it.first },
+            onDismiss = { showBatchTagDialog = false },
+            onConfirm = { normalizedTag ->
+                val count = batchSelectedIds.size
+                onBatchAddTag(batchSelectedIds, normalizedTag)
+                showBatchTagDialog = false
+                isSelectionMode = false
+                batchSelectedIds = emptySet()
+                scope.launch {
+                    snackbarHostState.showSnackbar("Tagged $count entries with #$normalizedTag")
+                }
+            }
+        )
+    }
+
+    if (showBatchDeleteConfirm && onBatchDeleteTransactions != null) {
+        val countToDelete = batchSelectedIds.size
+        BatchDeleteConfirmDialog(
+            selectedCount = countToDelete,
+            onDismiss = { showBatchDeleteConfirm = false },
+            onConfirm = {
+                val ids = batchSelectedIds
+                onBatchDeleteTransactions(ids)
+                showBatchDeleteConfirm = false
+                isSelectionMode = false
+                batchSelectedIds = emptySet()
+                scope.launch {
+                    val res = snackbarHostState.showSnackbar(
+                        message = "Deleted $countToDelete entries",
+                        actionLabel = if (onUndoBatchDelete != null) "Undo" else null,
+                        duration = SnackbarDuration.Long
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        onUndoBatchDelete?.invoke()
+                    }
+                }
+            }
         )
     }
 
@@ -322,43 +409,109 @@ fun LedgerScreen(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 topBar = {
                     HisaabTopBar(
-                        title = "Transaction Ledger",
-                        subtitle = "${filteredTransactions.size} entries",
-                        onBack = onNavigateBack,
+                        title = if (isSelectionMode) "${batchSelectedIds.size} Selected" else "Transaction Ledger",
+                        subtitle = if (isSelectionMode) "Tap entries to toggle" else "${filteredTransactions.size} entries",
+                        onBack = {
+                            if (isSelectionMode) {
+                                isSelectionMode = false
+                                batchSelectedIds = emptySet()
+                            } else {
+                                onNavigateBack()
+                            }
+                        },
                         actions = {
-                            if (onGenerateStatement != null) {
+                            if (isSelectionMode) {
+                                val allSelected = filteredTransactions.isNotEmpty() &&
+                                    batchSelectedIds.size == filteredTransactions.size
                                 IconButton(
-                                    onClick = { showExportDialog = true },
+                                    onClick = {
+                                        batchSelectedIds = if (allSelected) {
+                                            emptySet()
+                                        } else {
+                                            filteredTransactions.map { it.transaction.id }.toSet()
+                                        }
+                                    },
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("export_statement_button")
+                                        .size(Sizes.minTouch)
+                                        .testTag("ledger_batch_select_all")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.FileDownload,
-                                        contentDescription = "Export PDF or CSV statement",
+                                        imageVector = Icons.Default.SelectAll,
+                                        contentDescription = if (allSelected) "Deselect all" else "Select all filtered",
                                         tint = colors.primary
                                     )
                                 }
-                            }
-                            if (onImportBankTransaction != null) {
-                                IconButton(onClick = { showImportDialog = true }, modifier = Modifier.size(48.dp)) {
-                                    Icon(
-                                        imageVector = Icons.Default.AccountBalance,
-                                        contentDescription = "Import bank SMS",
-                                        tint = colors.ink
-                                    )
+                            } else {
+                                if (supportsBatchActions && filteredTransactions.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            isSelectionMode = true
+                                            selectedTxId = null
+                                        },
+                                        modifier = Modifier
+                                            .size(Sizes.minTouch)
+                                            .testTag("ledger_batch_select_toggle")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Checklist,
+                                            contentDescription = "Select multiple transactions",
+                                            tint = colors.ink
+                                        )
+                                    }
+                                }
+                                if (onGenerateStatement != null) {
+                                    IconButton(
+                                        onClick = { showExportDialog = true },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("export_statement_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FileDownload,
+                                            contentDescription = "Export PDF or CSV statement",
+                                            tint = colors.primary
+                                        )
+                                    }
+                                }
+                                if (onImportBankTransaction != null) {
+                                    IconButton(onClick = { showImportDialog = true }, modifier = Modifier.size(48.dp)) {
+                                        Icon(
+                                            imageVector = Icons.Default.AccountBalance,
+                                            contentDescription = "Import bank SMS",
+                                            tint = colors.ink
+                                        )
+                                    }
                                 }
                             }
                         }
                     )
                 },
                 floatingActionButton = {
-                    FloatingActionButton(
-                        onClick = onNavigateToAdd,
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Transaction")
+                    if (!isSelectionMode) {
+                        FloatingActionButton(
+                            onClick = onNavigateToAdd,
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Add Transaction")
+                        }
+                    }
+                },
+                bottomBar = {
+                    AnimatedVisibility(visible = isSelectionMode) {
+                        BatchSelectionActionBar(
+                            selectedCount = batchSelectedIds.size,
+                            onAddTag = if (onBatchAddTag != null) {
+                                { showBatchTagDialog = true }
+                            } else null,
+                            onDelete = if (onBatchDeleteTransactions != null) {
+                                { showBatchDeleteConfirm = true }
+                            } else null,
+                            onCancel = {
+                                isSelectionMode = false
+                                batchSelectedIds = emptySet()
+                            }
+                        )
                     }
                 },
                 containerColor = colors.canvas,
@@ -508,10 +661,11 @@ fun LedgerScreen(
                                         }
                                     )
 
+                                    val isChecked = item.transaction.id in batchSelectedIds
                                     SwipeToDismissBox(
                                         state = dismissState,
                                         enableDismissFromStartToEnd = false,
-                                        enableDismissFromEndToStart = true,
+                                        enableDismissFromEndToStart = !isSelectionMode,
                                         backgroundContent = {
                                             val color = when (dismissState.targetValue) {
                                                 SwipeToDismissBoxValue.EndToStart -> colors.error
@@ -536,8 +690,27 @@ fun LedgerScreen(
                                             LedgerRow(
                                                 item = item,
                                                 privacyMode = privacyMode,
-                                                isSelected = selectedTxId == item.transaction.id,
-                                                onClick = { selectedTxId = item.transaction.id }
+                                                isSelected = if (isSelectionMode) isChecked else selectedTxId == item.transaction.id,
+                                                isSelectionMode = isSelectionMode,
+                                                isBatchChecked = isChecked,
+                                                onClick = {
+                                                    if (isSelectionMode) {
+                                                        batchSelectedIds = if (isChecked) {
+                                                            batchSelectedIds - item.transaction.id
+                                                        } else {
+                                                            batchSelectedIds + item.transaction.id
+                                                        }
+                                                    } else {
+                                                        selectedTxId = item.transaction.id
+                                                    }
+                                                },
+                                                onLongClick = {
+                                                    if (supportsBatchActions && !isSelectionMode) {
+                                                        isSelectionMode = true
+                                                        selectedTxId = null
+                                                        batchSelectedIds = setOf(item.transaction.id)
+                                                    }
+                                                }
                                             )
                                         }
                                     )
@@ -561,6 +734,10 @@ fun LedgerScreen(
                 onSaveAsTemplate = onSaveAsTemplate,
                 onDuplicate = onDuplicateTransaction,
                 onMakeRecurring = onMakeRecurring,
+                onTagClick = { tag ->
+                    selectedTag = tag.lowercase()
+                    selectedTxId = null
+                },
                 onError = onError
             )
         },
@@ -581,12 +758,16 @@ fun LedgerScreen(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LedgerRow(
     item: TransactionItem,
     privacyMode: Boolean,
     isSelected: Boolean,
-    onClick: () -> Unit
+    isSelectionMode: Boolean = false,
+    isBatchChecked: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
     val tx = item.transaction
@@ -611,7 +792,15 @@ private fun LedgerRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.m))
             .background(if (isSelected) colors.primary.copy(alpha = 0.12f) else colors.surfaceRaised)
-            .clickable(onClick = onClick)
+            .then(
+                if (isBatchChecked && isSelectionMode) {
+                    Modifier.border(1.dp, colors.primary, RoundedCornerShape(Radius.m))
+                } else Modifier
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(Space.m),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -621,23 +810,47 @@ private fun LedgerRow(
             horizontalArrangement = Arrangement.spacedBy(Space.m),
             modifier = Modifier.weight(1f)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(amountColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = when {
-                        isExpense -> HisaabIcons.Expense
-                        isIncome -> HisaabIcons.Income
-                        else -> HisaabIcons.Transfer
-                    },
-                    contentDescription = null,
-                    tint = amountColor,
-                    modifier = Modifier.size(18.dp)
-                )
+            if (isSelectionMode) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(if (isBatchChecked) colors.primary else colors.surfaceSunken)
+                        .border(
+                            width = 1.5.dp,
+                            color = if (isBatchChecked) colors.primary else colors.outline,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isBatchChecked) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected",
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(amountColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = when {
+                            isExpense -> HisaabIcons.Expense
+                            isIncome -> HisaabIcons.Income
+                            else -> HisaabIcons.Transfer
+                        },
+                        contentDescription = null,
+                        tint = amountColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             Column {
@@ -688,12 +901,212 @@ private fun LedgerRow(
                 color = amountColor
             )
 
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Details",
-                tint = colors.inkSecondary,
-                modifier = Modifier.size(18.dp)
-            )
+            if (!isSelectionMode) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = "Details",
+                    tint = colors.inkSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun BatchSelectionActionBar(
+    selectedCount: Int,
+    onAddTag: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    onCancel: () -> Unit
+) {
+    val colors = HisaabTheme.colors
+    Surface(
+        color = colors.surfaceRaised,
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, colors.outline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = Space.m, vertical = Space.s),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(
+                onClick = onCancel,
+                border = BorderStroke(1.dp, colors.outline),
+                shape = RoundedCornerShape(Radius.m),
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Cancel", color = colors.inkSecondary)
+            }
+
+            if (onAddTag != null) {
+                Button(
+                    onClick = onAddTag,
+                    enabled = selectedCount > 0,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer
+                    ),
+                    shape = RoundedCornerShape(Radius.m),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("ledger_batch_tag_button")
+                ) {
+                    Icon(Icons.Default.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Add #Tag", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            if (onDelete != null) {
+                Button(
+                    onClick = onDelete,
+                    enabled = selectedCount > 0,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    shape = RoundedCornerShape(Radius.m),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("ledger_batch_delete_button")
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Delete ($selectedCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchAddTagDialog(
+    selectedCount: Int,
+    existingTags: List<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (normalizedTag: String) -> Unit
+) {
+    val colors = HisaabTheme.colors
+    var rawTag by remember { mutableStateOf("") }
+    val normalized = remember(rawTag) {
+        TransactionTagCodec.normalizeTag(rawTag).takeIf { it.isNotEmpty() }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(max = 460.dp),
+        containerColor = colors.surfaceRaised,
+        title = {
+            Text(
+                text = "Tag $selectedCount Selected",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.ink
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                OutlinedTextField(
+                    value = rawTag,
+                    onValueChange = { if (it.length <= 28) rawTag = it },
+                    label = { Text("Tag name (e.g. groceries, ramadan)") },
+                    prefix = { Text("#") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(Radius.m),
+                    colors = hisaabOutlinedTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ledger_batch_tag_input")
+                )
+                if (existingTags.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(existingTags.take(8), key = { it }) { tag ->
+                            HisaabFilterChip(
+                                label = "#$tag",
+                                selected = normalized == tag,
+                                onClick = { rawTag = tag }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { normalized?.let(onConfirm) },
+                enabled = normalized != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                ),
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Apply #${normalized ?: "tag"}")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Cancel", color = colors.inkSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun BatchDeleteConfirmDialog(
+    selectedCount: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val colors = HisaabTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceRaised,
+        title = {
+            Text(
+                text = "Delete $selectedCount Transactions?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.ink
+            )
+        },
+        text = {
+            Text(
+                text = "Selected entries will be removed from your ledger and wallet balances. You can tap Undo right after deleting.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.inkSecondary
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Delete ($selectedCount)")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Cancel", color = colors.inkSecondary)
+            }
+        }
+    )
 }

@@ -251,7 +251,7 @@ interface HisaabDao {
     suspend fun updateReceiptAttachment(attachment: ReceiptAttachmentEntity)
 
     // --- Recurring Rules & Occurrences ---
-    @Query("SELECT * FROM recurring_rules ORDER BY id DESC")
+    @Query("SELECT * FROM recurring_rules ORDER BY isActive DESC, nextDueEpochMs ASC, id DESC")
     fun getAllRecurringRulesFlow(): Flow<List<RecurringRuleEntity>>
 
     @Query("SELECT * FROM recurring_rules WHERE isActive = 1")
@@ -427,6 +427,9 @@ interface HisaabDao {
     @Query("SELECT * FROM karz_installment WHERE debtId = :debtId ORDER BY number ASC")
     fun getInstallmentsForDebtFlow(debtId: Long): Flow<List<com.example.data.model.KarzInstallmentEntity>>
 
+    @Query("SELECT * FROM karz_installment ORDER BY dueDateEpochDay ASC")
+    fun getAllInstallmentsFlow(): Flow<List<com.example.data.model.KarzInstallmentEntity>>
+
     @Query("SELECT * FROM karz_installment WHERE dueDateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY dueDateEpochDay ASC")
     fun getInstallmentsDueBetweenFlow(startEpochDay: Long, endEpochDay: Long): Flow<List<com.example.data.model.KarzInstallmentEntity>>
 
@@ -473,11 +476,17 @@ interface HisaabDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReminder(reminder: com.example.data.model.UserReminderEntity): Long
 
+    @Query("SELECT * FROM user_reminder WHERE id = :id")
+    suspend fun getReminderById(id: Long): com.example.data.model.UserReminderEntity?
+
     @Query("SELECT * FROM user_reminder WHERE dateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY dateEpochDay ASC")
     fun getRemindersDueBetweenFlow(startEpochDay: Long, endEpochDay: Long): Flow<List<com.example.data.model.UserReminderEntity>>
 
     @Update
     suspend fun updateReminder(reminder: com.example.data.model.UserReminderEntity)
+
+    @Query("DELETE FROM user_reminder WHERE id = :id")
+    suspend fun deleteReminderById(id: Long)
 
     // --- Import Fingerprints ---
     @Insert(onConflict = OnConflictStrategy.IGNORE)

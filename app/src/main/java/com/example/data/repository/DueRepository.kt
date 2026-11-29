@@ -7,35 +7,40 @@ import com.example.data.database.HisaabDao
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtKind
 import com.example.data.model.DebtStatus
+import com.example.data.model.InstallmentStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 class DueRepository(
     private val dao: HisaabDao
 ) {
 
     fun observeRange(fromDay: Long, toDay: Long): Flow<List<DueItem>> {
-        val todayEpochDay = LocalDate.now().toEpochDay()
+        val zone = ZoneId.systemDefault()
+        val todayEpochDay = LocalDate.now(zone).toEpochDay()
 
         return combine(
             dao.getAllDebtsFlow(),
-            dao.getInstallmentsDueBetweenFlow(fromDay, toDay),
+            dao.getAllInstallmentsFlow(),
             dao.getPendingOccurrencesFlow(),
             dao.getAllRecurringRulesFlow(),
             dao.getRemindersDueBetweenFlow(fromDay, toDay)
-        ) { debts, installments, occurrences, rules, reminders ->
+        ) { debts, allInstallments, occurrences, rules, reminders ->
             val items = mutableListOf<DueItem>()
             val ruleMap = rules.associateBy { it.id }
+            val debtMap = debts.associateBy { it.id }
 
-            // 1. Debts with due date in range (skip debts that have installments)
-            val debtIdsWithInstallments = installments.map { it.debtId }.toSet()
+            // 1. Debts with due date in range (exclude any debt that has an installment schedule anywhere)
+            val debtIdsWithInstallments = allInstallments.map { it.debtId }.toSet()
             for (debt in debts) {
                 if (debt.status == DebtStatus.ACTIVE && debt.dueDateEpochMs != null) {
-                    val debtDay = debt.dueDateEpochMs / 86_400_000L
+                    val debtDay = epochMsToLocalEpochDay(debt.dueDateEpochMs, zone)
                     if (debtDay in fromDay..toDay && !debtIdsWithInstallments.contains(debt.id)) {
                         val kind = if (debt.direction == DebtDirection.I_GAVE) {
                             DueKind.KARZ_OWES_YOU
@@ -61,17 +66,28 @@ class DueRepository(
                 }
             }
 
-            // 2. Karz Installments
-            for (inst in installments) {
-                if (inst.paidPaisa < inst.scheduledPaisa && inst.status != com.example.data.model.InstallmentStatus.PAID) {
+            // 2. Karz Installments (respect parent debt direction and active status)
+            for (inst in allInstallments) {
+                if (inst.dueDateEpochDay !in fromDay..toDay) continue
+                val parentDebt = debtMap[inst.debtId]
+                if (parentDebt != null && parentDebt.status != DebtStatus.ACTIVE) continue
+                if (inst.paidPaisa < inst.scheduledPaisa && inst.status != InstallmentStatus.PAID) {
                     val remaining = inst.scheduledPaisa - inst.paidPaisa
                     val status = if (inst.dueDateEpochDay < todayEpochDay) DueStatus.OVERDUE else DueStatus.PENDING
+                    val kind = if (parentDebt?.direction == DebtDirection.I_TOOK) {
+                        DueKind.KARZ_YOU_OWE
+                    } else {
+                        DueKind.KARZ_OWES_YOU
+                    }
+                    val title = parentDebt?.personName?.takeIf { it.isNotBlank() }?.let { person ->
+                        "$person · Installment #${inst.number}"
+                    } ?: "Installment #${inst.number}"
                     items.add(
                         DueItem(
-                            kind = DueKind.KARZ_OWES_YOU, // default or matched from debt
+                            kind = kind,
                             sourceId = inst.id,
                             sourceType = "KARZ_INSTALLMENT",
-                            title = "Installment #${inst.number}",
+                            title = title,
                             subtitle = inst.note.ifBlank { null },
                             dateEpochDay = inst.dueDateEpochDay,
                             amountPaisa = remaining,
@@ -84,8 +100,8 @@ class DueRepository(
             // 3. Recurring Occurrences (bills)
             for (occ in occurrences) {
                 val rule = ruleMap[occ.ruleId]
-                val occDay = occ.occurrenceDateEpochMs / 86_400_000L
-                if (rule != null && occDay in fromDay..toDay) {
+                val occDay = epochMsToLocalEpochDay(occ.occurrenceDateEpochMs, zone)
+                if (rule != null && rule.isActive && occDay in fromDay..toDay) {
                     val status = if (occDay < todayEpochDay) DueStatus.OVERDUE else DueStatus.PENDING
                     items.add(
                         DueItem(
@@ -140,5 +156,12 @@ class DueRepository(
             all.filter { it.dateEpochDay >= todayEpochDay }
         }
         return filtered.take(limit)
+    }
+
+    companion object {
+        internal fun epochMsToLocalEpochDay(
+            epochMs: Long,
+            zone: ZoneId = ZoneId.systemDefault()
+        ): Long = Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().toEpochDay()
     }
 }

@@ -49,6 +49,7 @@ import com.example.domain.Money
 import com.example.ui.security.SecurityManager
 import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.ThemeMode
+import com.example.widget.HisaabWidgets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -81,6 +82,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     val securityManager = SecurityManager.getInstance(application)
 
     private var lastDeletedTransaction: TransactionEntity? = null
+    private var lastBatchDeletedTransactions: List<TransactionEntity> = emptyList()
     private var lastDeletedNeed: NeedEntity? = null
 
     private val bannerCounter = AtomicLong(0L)
@@ -137,15 +139,23 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    private fun refreshWidgetsSoon() {
+        runCatching { HisaabWidgets.refreshSoon(getApplication()) }
+    }
+
     private fun launchSafe(
         errorPrefix: String,
         retryAction: (() -> Unit)? = null,
         successMessage: String? = null,
+        refreshWidgets: Boolean = true,
         block: suspend () -> Unit
     ) {
         viewModelScope.launch {
             try {
                 block()
+                if (refreshWidgets) {
+                    refreshWidgetsSoon()
+                }
                 if (!successMessage.isNullOrBlank()) {
                     reportSuccess(successMessage)
                 }
@@ -420,6 +430,32 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun batchDeleteTransactions(txIds: Set<Long>, onComplete: (Int) -> Unit = {}) {
+        if (txIds.isEmpty()) return
+        launchSafe("Could not delete selected transactions") {
+            val deleted = repository.batchDeleteTransactions(txIds)
+            lastBatchDeletedTransactions = deleted
+            onComplete(deleted.size)
+        }
+    }
+
+    fun undoBatchDeleteTransactions() {
+        val txs = lastBatchDeletedTransactions
+        if (txs.isEmpty()) return
+        launchSafe("Could not restore deleted transactions", successMessage = "Restored ${txs.size} transactions") {
+            repository.restoreTransactions(txs)
+            lastBatchDeletedTransactions = emptyList()
+        }
+    }
+
+    fun batchAddTagToTransactions(txIds: Set<Long>, tag: String, onComplete: (Int) -> Unit = {}) {
+        if (txIds.isEmpty()) return
+        launchSafe("Could not tag selected transactions") {
+            val count = repository.batchAddTagToTransactions(txIds, tag)
+            onComplete(count)
+        }
+    }
+
     fun updateTransaction(
         txId: Long,
         type: TransactionType,
@@ -465,20 +501,24 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
             reportError("Template name cannot be blank")
             return
         }
-        launchSafe("Could not save template", successMessage = "Saved \"$label\" template") {
+        launchSafe(
+            errorPrefix = "Could not save template",
+            successMessage = "Saved \"$label\" template",
+            refreshWidgets = false
+        ) {
             repository.saveTemplate(label.trim(), type, amountPaisa, accountId, categoryId, note)
             onComplete()
         }
     }
 
     fun markTemplateUsed(templateId: Long) {
-        launchSafe("Could not update template usage") {
+        launchSafe("Could not update template usage", refreshWidgets = false) {
             repository.markTemplateUsed(templateId)
         }
     }
 
     fun archiveTemplate(templateId: Long) {
-        launchSafe("Could not remove template") {
+        launchSafe("Could not remove template", refreshWidgets = false) {
             repository.archiveTemplate(templateId)
         }
     }
@@ -503,10 +543,28 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun updateSavingsGoal(
+        goalId: Long,
+        name: String,
+        targetPaisa: Long,
+        targetEpochDay: Long? = null,
+        onComplete: () -> Unit = {}
+    ) {
+        if (name.isBlank() || targetPaisa <= 0L) {
+            reportError("Enter a valid goal name and target amount")
+            return
+        }
+        launchSafe("Could not update savings goal", successMessage = "Updated \"$name\"") {
+            repository.updateSavingsGoal(goalId, name.trim(), targetPaisa, targetEpochDay)
+            onComplete()
+        }
+    }
+
     fun addGoalContribution(
         goalId: Long,
         amountPaisa: Long,
         note: String = "",
+        deductAccountId: Long? = null,
         onComplete: () -> Unit = {}
     ) {
         if (amountPaisa == 0L) {
@@ -514,7 +572,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         launchSafe("Could not update savings jar") {
-            repository.addGoalContribution(goalId, amountPaisa, note)
+            repository.addGoalContribution(goalId, amountPaisa, note, deductAccountId)
             onComplete()
         }
     }
@@ -578,10 +636,11 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun exportStatement(
         periodLabel: String,
         filteredTransactions: List<TransactionItem>,
-        format: StatementFormat
+        format: StatementFormat,
+        scopedAccountId: Long? = null
     ): File {
         val ctx = getApplication<Application>()
-        val accounts = accountsWithBalances.value
+        val accounts = StatementExporter.scopeAccounts(accountsWithBalances.value, scopedAccountId)
         return when (format) {
             StatementFormat.PDF ->
                 StatementExporter.exportPdf(ctx, periodLabel, filteredTransactions, accounts)
@@ -629,6 +688,24 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         }
         launchSafe("Could not create recurring rule", successMessage = "Added recurring rule \"$title\"") {
             repository.addRecurringRule(title.trim(), type, amountPaisa, accountId, categoryId, frequency, startDateEpochMs, note)
+        }
+    }
+
+    fun updateRecurringRule(rule: RecurringRuleEntity) {
+        if (rule.title.isBlank() || rule.amountPaisa <= 0L) {
+            reportError("Enter a rule title and valid amount")
+            return
+        }
+        launchSafe("Could not update recurring rule", successMessage = "Updated \"${rule.title.trim()}\"") {
+            repository.updateRecurringRule(rule)
+        }
+    }
+
+    fun toggleRecurringRuleActive(rule: RecurringRuleEntity) {
+        val nextActive = !rule.isActive
+        val message = if (nextActive) "Resumed \"${rule.title}\"" else "Paused \"${rule.title}\""
+        launchSafe("Could not update rule status", successMessage = message) {
+            repository.setRecurringRuleActive(rule, nextActive)
         }
     }
 
@@ -805,7 +882,9 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         bytes: ByteArray,
         passphrase: CharArray
     ): Result<BackupRestoreSummary> = withContext(Dispatchers.IO) {
-        repository.restoreEncryptedBackup(bytes, passphrase)
+        repository.restoreEncryptedBackup(bytes, passphrase).onSuccess {
+            refreshWidgetsSoon()
+        }
     }
 
     suspend fun exportJsonFile(): File {
@@ -813,7 +892,9 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     suspend fun restoreDataFromJson(jsonString: String): Result<String> {
-        return repository.restoreDataFromJson(jsonString)
+        return repository.restoreDataFromJson(jsonString).onSuccess {
+            refreshWidgetsSoon()
+        }
     }
 
     // --- Debts Actions ---
@@ -880,6 +961,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                     recordCashMovement = recordCashMovement,
                     note = note
                 )
+                refreshWidgetsSoon()
                 onComplete(true, null)
             } catch (ce: CancellationException) {
                 throw ce
@@ -909,6 +991,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                     recordCashMovement = recordCashMovement,
                     note = note
                 )
+                refreshWidgetsSoon()
                 onComplete(true, null)
             } catch (ce: CancellationException) {
                 throw ce
@@ -1106,7 +1189,11 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         calculation: ZakatCalculationEntity,
         onComplete: (Long) -> Unit = {}
     ) {
-        launchSafe("Could not save Zakat snapshot", successMessage = "Zakat snapshot saved") {
+        launchSafe(
+            errorPrefix = "Could not save Zakat snapshot",
+            successMessage = "Zakat snapshot saved",
+            refreshWidgets = false
+        ) {
             val id = repository.saveZakatCalculation(calculation)
             onComplete(id)
         }
@@ -1120,6 +1207,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         accountId: Long?,
         recordCashMovement: Boolean,
         note: String,
+        zakatCalculationId: Long? = null,
         onComplete: () -> Unit = {}
     ) {
         launchSafe("Could not record charity payment", successMessage = "Charity payment logged") {
@@ -1130,7 +1218,8 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                 dateEpochDay = dateEpochDay,
                 accountId = accountId,
                 recordCashMovement = recordCashMovement,
-                note = note
+                note = note,
+                zakatCalculationId = zakatCalculationId
             )
             onComplete()
         }
@@ -1181,6 +1270,30 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                 fingerprint = fingerprint
             )
             onComplete(txId)
+        }
+    }
+
+    // --- Custom User Reminders ---
+    fun addUserReminder(title: String, dateEpochDay: Long, onComplete: () -> Unit = {}) {
+        if (title.isBlank()) {
+            reportError("Reminder title cannot be blank")
+            return
+        }
+        launchSafe("Could not save reminder", successMessage = "Reminder saved") {
+            repository.addUserReminder(title, dateEpochDay)
+            onComplete()
+        }
+    }
+
+    fun toggleUserReminderDone(reminderId: Long) {
+        launchSafe("Could not update reminder", successMessage = "Reminder completed") {
+            repository.toggleUserReminderDone(reminderId)
+        }
+    }
+
+    fun deleteUserReminder(reminderId: Long) {
+        launchSafe("Could not delete reminder", successMessage = "Reminder removed") {
+            repository.deleteUserReminder(reminderId)
         }
     }
 }

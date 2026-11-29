@@ -109,4 +109,17 @@ object Money {
         val remainingPaisa = paisa % 100
         return if (remainingPaisa == 0L) "$rupees" else "$rupees.${String.format(Locale.US, "%02d", remainingPaisa)}"
     }
+
+    /**
+     * Safely increments a keypad string buffer by whole PKR without dropping fractional paisa
+     * or overflowing Int.
+     */
+    fun addRupeesToKeypadBuffer(buffer: String, incrementRupees: Long): String {
+        if (incrementRupees <= 0L) return buffer
+        val currentPaisa = keypadBufferToPaisa(buffer)
+        val maxPaisa = 999_999_999_99L
+        val deltaPaisa = if (incrementRupees > maxPaisa / 100L) maxPaisa else incrementRupees * 100L
+        val sum = if (currentPaisa > maxPaisa - deltaPaisa) maxPaisa else currentPaisa + deltaPaisa
+        return if (sum == 0L) "" else toDecimalString(sum)
+    }
 }

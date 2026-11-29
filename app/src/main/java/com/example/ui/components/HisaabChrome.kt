@@ -66,53 +66,64 @@ fun HisaabTopBar(
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
+    val bannerHost = LocalHisaabBanner.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TopAppBar(
+            title = {
+                Column {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.inkSecondary,
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
-        },
-        navigationIcon = {
-            if (onBack != null) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(Sizes.minTouch)
-                        .then(if (backTestTag != null) Modifier.testTag(backTestTag) else Modifier)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = colors.ink
-                    )
+            },
+            navigationIcon = {
+                if (onBack != null) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(Sizes.minTouch)
+                            .then(if (backTestTag != null) Modifier.testTag(backTestTag) else Modifier)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.ink
+                        )
+                    }
                 }
-            }
-        },
-        actions = actions,
-        windowInsets = WindowInsets.statusBars,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = colors.canvas,
-            titleContentColor = colors.ink,
-            navigationIconContentColor = colors.ink,
-            actionIconContentColor = colors.ink
+            },
+            actions = actions,
+            windowInsets = WindowInsets.statusBars,
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = colors.canvas,
+                titleContentColor = colors.ink,
+                navigationIconContentColor = colors.ink,
+                actionIconContentColor = colors.ink
+            )
         )
-    )
+        if (bannerHost != null) {
+            GlobalErrorBanner(
+                banner = bannerHost.banner,
+                onRetry = bannerHost.onRetry,
+                onDismiss = bannerHost.onDismiss,
+                inline = true
+            )
+        }
+    }
 }
 
 data class FilterPillOption<T>(

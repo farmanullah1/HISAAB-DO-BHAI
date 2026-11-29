@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -306,6 +307,7 @@ fun AddTransactionScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 680.dp)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = if (isWideScreen) 32.dp else Space.l, vertical = Space.m),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -917,8 +919,7 @@ fun AddTransactionScreen(
                         }
                     },
                     onQuickAdd = { incrementPkr ->
-                        val cur = keypadBuffer.toDoubleOrNull() ?: 0.0
-                        keypadBuffer = (cur + incrementPkr).toInt().toString()
+                        keypadBuffer = Money.addRupeesToKeypadBuffer(keypadBuffer, incrementPkr.toLong())
                     }
                 )
 

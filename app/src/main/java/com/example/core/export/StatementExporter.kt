@@ -26,6 +26,33 @@ enum class StatementFormat(val label: String, val mimeType: String, val extensio
 
 object StatementExporter {
 
+    fun filterTransactions(
+        transactions: List<TransactionItem>,
+        startEpochMs: Long?,
+        endEpochMs: Long?,
+        accountId: Long?
+    ): List<TransactionItem> = transactions.filter { item ->
+        val tx = item.transaction
+        val matchesStart = startEpochMs == null || tx.dateEpochMs >= startEpochMs
+        val matchesEnd = endEpochMs == null || tx.dateEpochMs <= endEpochMs
+        val matchesAccount = accountId == null ||
+            tx.fromAccountId == accountId ||
+            tx.toAccountId == accountId
+        matchesStart && matchesEnd && matchesAccount
+    }
+
+    fun scopeAccounts(
+        accounts: List<AccountWithBalance>,
+        accountId: Long?
+    ): List<AccountWithBalance> = if (accountId == null) {
+        accounts
+    } else {
+        accounts.filter { it.account.id == accountId }
+    }
+
+    fun buildPeriodLabel(basePeriodLabel: String, accountName: String?): String =
+        if (accountName.isNullOrBlank()) basePeriodLabel else "$basePeriodLabel · $accountName"
+
     suspend fun exportCsv(
         context: Context,
         periodLabel: String,

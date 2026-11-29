@@ -68,6 +68,7 @@ import com.example.ui.theme.HisaabAmoled
 import com.example.ui.theme.HisaabLight
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Space
+import com.example.widget.BalanceBudgetWidgetReceiver
 import com.example.widget.DuesWidgetReceiver
 import com.example.widget.HisaabWidgets
 import com.example.widget.NeedsWidgetReceiver
@@ -364,7 +365,7 @@ fun WidgetsSettingsScreen(
                                             TimePickerDialog(
                                                 context,
                                                 { _, hourOfDay, minute ->
-                                                    val formatted = String.format("%02d:%02d", hourOfDay, minute)
+                                                    val formatted = String.format(java.util.Locale.US, "%02d:%02d", hourOfDay, minute)
                                                     dailyReminderTime = formatted
                                                     scope.launch {
                                                         store.putAll(mapOf("finance.reminder.time" to formatted))
@@ -406,7 +407,7 @@ fun WidgetsSettingsScreen(
             // Pin to Home Screen Card
             item {
                 val appWidgetManager = AppWidgetManager.getInstance(context)
-                val pinSupported = appWidgetManager.isRequestPinAppWidgetSupported
+                val pinSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appWidgetManager.isRequestPinAppWidgetSupported
 
                 ClaySectionCard(title = stringResource(R.string.widget_pin_section).uppercase()) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -460,6 +461,17 @@ fun WidgetsSettingsScreen(
                             pinSupported = pinSupported,
                             onPin = {
                                 requestPin(context, appWidgetManager, QuickAddWidgetReceiver::class.java, onError) {
+                                    scope.launch { snackbarHostState.showSnackbar(it) }
+                                }
+                            }
+                        )
+
+                        WidgetPinRow(
+                            name = stringResource(R.string.widget_balance_budget_name),
+                            size = "3 × 2 cells",
+                            pinSupported = pinSupported,
+                            onPin = {
+                                requestPin(context, appWidgetManager, BalanceBudgetWidgetReceiver::class.java, onError) {
                                     scope.launch { snackbarHostState.showSnackbar(it) }
                                 }
                             }
@@ -699,6 +711,56 @@ private fun WidgetLivePreviewCard(
                         maxLines = 1
                     )
                 }
+            }
+        }
+
+        // Mini Balance & Budget Pace Preview
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(previewColors.surfaceRaised)
+                .border(1.dp, previewColors.outline, RoundedCornerShape(18.dp))
+                .padding(pad),
+            verticalArrangement = Arrangement.spacedBy(if (compactMode) 3.dp else 5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Available balance",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = previewColors.inkSecondary
+                )
+                Text(
+                    text = "Groceries · 64%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = previewColors.primary
+                )
+            }
+            Text(
+                text = if (showAmounts) "₨ 48,500" else "₨ ••••",
+                style = if (compactMode) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = previewColors.ink
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (showAmounts) "In ₨ 85,000" else "In ₨ ••••",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = previewColors.income
+                )
+                Text(
+                    text = if (showAmounts) "Out ₨ 36,500" else "Out ₨ ••••",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = previewColors.expense
+                )
             }
         }
     }

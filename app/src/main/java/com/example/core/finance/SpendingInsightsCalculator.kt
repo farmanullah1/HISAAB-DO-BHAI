@@ -13,7 +13,9 @@ import kotlin.math.roundToLong
 enum class SpendingPeriod(val label: String) {
     THIS_MONTH("This Month"),
     LAST_MONTH("Last Month"),
-    THREE_MONTHS("3 Months")
+    THREE_MONTHS("3 Months"),
+    SIX_MONTHS("6 Months"),
+    THIS_YEAR("This Year")
 }
 
 data class CategoryInsightShare(
@@ -82,7 +84,8 @@ object SpendingInsightsCalculator {
         transactions: List<TransactionItem>,
         period: SpendingPeriod,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        today: LocalDate = LocalDate.now(zoneId)
+        today: LocalDate = LocalDate.now(zoneId),
+        accountId: Long? = null
     ): SpendingInsightsSnapshot {
         val currentYm = YearMonth.from(today)
         val (startDate, endDateInclusive, prevStartDate, prevEndDateInclusive) = when (period) {
@@ -116,9 +119,40 @@ object SpendingInsightsCalculator {
                     prevEnd = prevEndYm.atEndOfMonth()
                 )
             }
+            SpendingPeriod.SIX_MONTHS -> {
+                val startYm = currentYm.minusMonths(5)
+                val prevEndYm = currentYm.minusMonths(6)
+                val prevStartYm = currentYm.minusMonths(11)
+                DateBounds(
+                    start = startYm.atDay(1),
+                    end = today,
+                    prevStart = prevStartYm.atDay(1),
+                    prevEnd = prevEndYm.atEndOfMonth()
+                )
+            }
+            SpendingPeriod.THIS_YEAR -> {
+                val startOfYear = LocalDate.of(today.year, 1, 1)
+                val prevStartOfYear = startOfYear.minusYears(1)
+                val prevSameDay = today.minusYears(1)
+                DateBounds(
+                    start = startOfYear,
+                    end = today,
+                    prevStart = prevStartOfYear,
+                    prevEnd = prevSameDay
+                )
+            }
         }
 
-        val activeTx = transactions.filter { it.transaction.voidedAtEpochMs == null }
+        val activeTx = transactions.filter { item ->
+            val tx = item.transaction
+            if (tx.voidedAtEpochMs != null) return@filter false
+            if (accountId == null) return@filter true
+            when (tx.type) {
+                TransactionType.INCOME -> tx.toAccountId == accountId
+                TransactionType.EXPENSE -> tx.fromAccountId == accountId
+                else -> false
+            }
+        }
 
         fun toDate(epochMs: Long): LocalDate =
             Instant.ofEpochMilli(epochMs).atZone(zoneId).toLocalDate()
@@ -201,7 +235,9 @@ object SpendingInsightsCalculator {
         val daysInPeriod = when (period) {
             SpendingPeriod.THIS_MONTH -> currentYm.lengthOfMonth()
             SpendingPeriod.LAST_MONTH -> currentYm.minusMonths(1).lengthOfMonth()
-            SpendingPeriod.THREE_MONTHS -> daysElapsed
+            SpendingPeriod.THREE_MONTHS,
+            SpendingPeriod.SIX_MONTHS,
+            SpendingPeriod.THIS_YEAR -> daysElapsed
         }
         val dailyBurnRatePaisa = (expensePaisa.toDouble() / daysElapsed.coerceAtLeast(1)).roundToLong()
         val projectedMonthEnd = if (period == SpendingPeriod.THIS_MONTH) {
@@ -276,10 +312,11 @@ object SpendingInsightsCalculator {
         endDate: LocalDate,
         items: List<Pair<TransactionItem, LocalDate>>
     ): List<WeeklyFlowBucket> {
-        if (period == SpendingPeriod.THREE_MONTHS) {
-            val monthOrder = (0..2).map { offset -> YearMonth.from(startDate).plusMonths(offset.toLong()) }
-            val incomeMap = LongArray(3)
-            val expenseMap = LongArray(3)
+        if (period == SpendingPeriod.THREE_MONTHS || period == SpendingPeriod.SIX_MONTHS) {
+            val count = if (period == SpendingPeriod.THREE_MONTHS) 3 else 6
+            val monthOrder = (0 until count).map { offset -> YearMonth.from(startDate).plusMonths(offset.toLong()) }
+            val incomeMap = LongArray(count)
+            val expenseMap = LongArray(count)
             for ((item, date) in items) {
                 val ym = YearMonth.from(date)
                 val idx = monthOrder.indexOf(ym)
@@ -297,6 +334,52 @@ object SpendingInsightsCalculator {
                     incomePaisa = incomeMap[idx],
                     expensePaisa = expenseMap[idx]
                 )
+            }
+        }
+
+        if (period == SpendingPeriod.THIS_YEAR) {
+            val endMonth = endDate.monthValue
+            if (endMonth <= 6) {
+                val monthOrder = (1..endMonth).map { m -> YearMonth.of(endDate.year, m) }
+                val incomeMap = LongArray(monthOrder.size)
+                val expenseMap = LongArray(monthOrder.size)
+                for ((item, date) in items) {
+                    val idx = date.monthValue - 1
+                    if (idx in incomeMap.indices) {
+                        when (item.transaction.type) {
+                            TransactionType.INCOME -> incomeMap[idx] += item.transaction.amountPaisa
+                            TransactionType.EXPENSE -> expenseMap[idx] += item.transaction.amountPaisa
+                            else -> Unit
+                        }
+                    }
+                }
+                return monthOrder.mapIndexed { idx, ym ->
+                    WeeklyFlowBucket(
+                        label = ym.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
+                        incomePaisa = incomeMap[idx],
+                        expensePaisa = expenseMap[idx]
+                    )
+                }
+            } else {
+                val biMonthLabels = listOf("J-F", "M-A", "M-J", "J-A", "S-O", "N-D")
+                val bucketCount = ((endMonth - 1) / 2) + 1
+                val incomeMap = LongArray(bucketCount)
+                val expenseMap = LongArray(bucketCount)
+                for ((item, date) in items) {
+                    val idx = ((date.monthValue - 1) / 2).coerceIn(0, bucketCount - 1)
+                    when (item.transaction.type) {
+                        TransactionType.INCOME -> incomeMap[idx] += item.transaction.amountPaisa
+                        TransactionType.EXPENSE -> expenseMap[idx] += item.transaction.amountPaisa
+                        else -> Unit
+                    }
+                }
+                return (0 until bucketCount).map { idx ->
+                    WeeklyFlowBucket(
+                        label = biMonthLabels[idx],
+                        incomePaisa = incomeMap[idx],
+                        expensePaisa = expenseMap[idx]
+                    )
+                }
             }
         }
 

@@ -3,6 +3,8 @@ package com.example
 import com.example.core.prayer.AsrMadhab
 import com.example.core.prayer.CalcMethod
 import com.example.core.prayer.EventKind
+import com.example.core.prayer.FastingPhase
+import com.example.core.prayer.FastingWindowCalculator
 import com.example.core.prayer.HijriFormatter
 import com.example.core.prayer.JamaatMode
 import com.example.core.prayer.JamaatResolver
@@ -18,13 +20,16 @@ import com.example.core.prayer.PrayerEngine
 import com.example.core.prayer.Qibla
 import com.example.core.prayer.ReminderSettings
 import com.example.core.prayer.RowState
+import com.example.core.prayer.SalahTrackerEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.abs
 
@@ -272,5 +277,84 @@ class PrayerEngineTest {
         assertTrue(restored.remindJumuah)
         assertEquals(45, restored.jumuahLeadMinutes)
         assertEquals(10, restored.startLeadMinutes)
+    }
+
+    @Test
+    fun testFastingWindowCalculator_phasesAndShareText() {
+        val date = LocalDate.of(2026, 10, 27)
+        val config = PrayerConfig(24.8607, 67.0011, CalcMethod.KARACHI, AsrMadhab.HANAFI, PrayerAdjustments.NONE)
+        val snapshot = PrayerEngine.build(
+            now = LocalDateTime.of(date, LocalTime.of(12, 0)),
+            zone = karachiZone,
+            config = config,
+            mosques = emptyList(),
+            rules = emptyList()
+        )
+        val fajrMin = snapshot.rows.first { it.prayer == Prayer.FAJR }.startMinute!!
+        val maghribMin = snapshot.rows.first { it.prayer == Prayer.MAGHRIB }.startMinute!!
+
+        val beforeSehri = FastingWindowCalculator.calculate(snapshot.rows, LocalTime.of(4, 30))
+        assertNotNull(beforeSehri)
+        assertEquals(FastingPhase.BEFORE_SEHRI, beforeSehri!!.phase)
+        assertEquals(fajrMin - toMinutes(4, 30), beforeSehri.remainingMinutes)
+
+        val duringFast = FastingWindowCalculator.calculate(snapshot.rows, LocalTime.of(14, 0))
+        assertNotNull(duringFast)
+        assertEquals(FastingPhase.FASTING_ACTIVE, duringFast!!.phase)
+        assertEquals(maghribMin - toMinutes(14, 0), duringFast.remainingMinutes)
+        assertTrue(duringFast.progressFraction > 0.5f && duringFast.progressFraction < 1f)
+
+        val afterIftar = FastingWindowCalculator.calculate(snapshot.rows, LocalTime.of(20, 0))
+        assertNotNull(afterIftar)
+        assertEquals(FastingPhase.AFTER_IFTAR, afterIftar!!.phase)
+        assertEquals(0, afterIftar.remainingMinutes)
+        assertEquals("1h 15m", FastingWindowCalculator.formatDuration(75))
+
+        val shared = FastingWindowCalculator.formatTimetableShareText(
+            cityName = "Karachi",
+            gregorianDate = "27 Oct 2026",
+            hijriDate = "15 Jumada al-Awwal",
+            rows = snapshot.rows,
+            prayerLabelProvider = { it.name },
+            timeFormatter = { m -> "${m / 60}:${m % 60}" }
+        )
+        assertTrue(shared.contains("Prayer Timetable · Karachi"))
+        assertTrue(shared.contains("Sehri Ends:"))
+        assertTrue(shared.contains("Iftar:"))
+    }
+
+    @Test
+    fun testSalahTrackerEngine_toggleDisplayLabelAndStreaks() {
+        val friday = LocalDate.of(2026, 10, 30)
+        val thursday = friday.minusDays(1)
+        assertEquals("Jumuah", SalahTrackerEngine.displayLabel(Prayer.DHUHR, friday))
+        assertEquals("Dhuhr", SalahTrackerEngine.displayLabel(Prayer.DHUHR, thursday))
+
+        var log = SalahTrackerEngine.toggle(null, Prayer.FAJR)
+        log = SalahTrackerEngine.toggle(log, Prayer.ASR)
+        assertEquals(setOf(Prayer.FAJR, Prayer.ASR), SalahTrackerEngine.parseCompleted(log))
+        log = SalahTrackerEngine.toggle(log, Prayer.FAJR)
+        assertEquals(setOf(Prayer.ASR), SalahTrackerEngine.parseCompleted(log))
+
+        val allFive = SalahTrackerEngine.encodeCompleted(SalahTrackerEngine.DAILY_PRAYERS.toSet())
+        // Two completed previous days + partial today => streak stays 2 while today is in progress
+        val logsInProgress = mapOf(
+            SalahTrackerEngine.keyForDate(friday.minusDays(2)) to allFive,
+            SalahTrackerEngine.keyForDate(friday.minusDays(1)) to allFive,
+            SalahTrackerEngine.keyForDate(friday) to log
+        )
+        val summaryInProgress = SalahTrackerEngine.buildSummary(logsInProgress, friday)
+        assertEquals(1, summaryInProgress.todayCount)
+        assertEquals(2, summaryInProgress.currentStreakDays)
+        assertEquals(7, summaryInProgress.last7Days.size)
+        assertTrue(summaryInProgress.last7Days.last().isToday)
+        assertFalse(summaryInProgress.last7Days.last().isComplete)
+
+        // Completing today increments streak to 3
+        val logsCompletedToday = logsInProgress + (SalahTrackerEngine.keyForDate(friday) to allFive)
+        val summaryCompleted = SalahTrackerEngine.buildSummary(logsCompletedToday, friday)
+        assertEquals(5, summaryCompleted.todayCount)
+        assertEquals(3, summaryCompleted.currentStreakDays)
+        assertTrue(summaryCompleted.last7Days.last().isComplete)
     }
 }

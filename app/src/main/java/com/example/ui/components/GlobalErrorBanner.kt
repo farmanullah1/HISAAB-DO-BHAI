@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,12 +40,21 @@ import com.example.ui.theme.Space
 import com.example.ui.viewmodel.UiBannerMessage
 import kotlinx.coroutines.delay
 
+data class HisaabBannerHost(
+    val banner: UiBannerMessage?,
+    val onRetry: () -> Unit,
+    val onDismiss: () -> Unit
+)
+
+val LocalHisaabBanner = staticCompositionLocalOf<HisaabBannerHost?> { null }
+
 @Composable
 fun GlobalErrorBanner(
     banner: UiBannerMessage?,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inline: Boolean = false
 ) {
     val colors = HisaabTheme.colors
 
@@ -61,8 +71,11 @@ fun GlobalErrorBanner(
         exit = fadeOut() + shrinkVertically(),
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = Space.l, vertical = Space.s)
+            .then(if (inline) Modifier else Modifier.statusBarsPadding())
+            .padding(
+                horizontal = Space.l,
+                vertical = if (inline) Space.xs else Space.s
+            )
     ) {
         if (banner != null) {
             val accent = if (banner.isError) colors.error else colors.success
@@ -75,8 +88,8 @@ fun GlobalErrorBanner(
             Surface(
                 shape = RoundedCornerShape(Radius.m),
                 color = bg,
-                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.6f)),
-                shadowElevation = 6.dp,
+                border = BorderStroke(if (inline) 1.dp else 1.5.dp, accent.copy(alpha = 0.6f)),
+                shadowElevation = if (inline) 2.dp else 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = Sizes.maxFormWidth)

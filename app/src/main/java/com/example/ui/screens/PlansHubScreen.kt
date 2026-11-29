@@ -94,6 +94,7 @@ fun PlansHubScreen(
     val netWorthSnapshot by viewModel.netWorthSnapshot.collectAsStateWithLifecycle()
     val smartAlerts by viewModel.smartAlerts.collectAsStateWithLifecycle()
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+    val activeAccounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
 
     var showExportDialog by remember { mutableStateOf(false) }
 
@@ -106,8 +107,9 @@ fun PlansHubScreen(
     if (showExportDialog) {
         StatementExportDialog(
             allTransactions = transactions,
-            onGenerateFile = { period, filtered, fmt ->
-                viewModel.exportStatement(period, filtered, fmt)
+            accounts = activeAccounts,
+            onGenerateFile = { period, filtered, fmt, scopedAccountId ->
+                viewModel.exportStatement(period, filtered, fmt, scopedAccountId)
             },
             onDismiss = { showExportDialog = false },
             onSuccess = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },

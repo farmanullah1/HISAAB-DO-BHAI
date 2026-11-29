@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.ClipData
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Wallet
 import androidx.compose.material3.AlertDialog
@@ -49,11 +52,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import com.example.core.finance.TransactionTagCodec
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
@@ -61,6 +68,7 @@ import com.example.domain.Money
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -75,9 +83,11 @@ fun TransactionDetailDialog(
     privacyMode: Boolean,
     onDelete: () -> Unit,
     onNavigateToDebtDetail: ((Long) -> Unit)? = null,
+    onTagClick: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val colors = HisaabTheme.colors
+    val context = LocalContext.current
     val tx = item.transaction
     val parsedNote = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
     val formattedDate = remember(tx.dateEpochMs) {
@@ -163,17 +173,67 @@ fun TransactionDetailDialog(
                         )
                     }
 
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(Sizes.minTouch)
-                            .testTag("close_transaction_detail_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = colors.inkSecondary
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                val shareText = "Hisaab Do Bhai Transaction:\n" +
+                                    "Type: $typeTitle\n" +
+                                    "Amount: ${Money.formatPkr(tx.amountPaisa)}\n" +
+                                    "Date: $formattedDate\n" +
+                                    (item.categoryName?.let { "Category: $it\n" } ?: "") +
+                                    (parsedNote.cleanNote.ifBlank { null }?.let { "Note: $it\n" } ?: "") +
+                                    (if (parsedNote.tags.isNotEmpty()) "Tags: ${parsedNote.tags.joinToString(" ") { "#$it" }}\n" else "")
+                                val receiptFile = tx.receiptPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                                val receiptUri = if (receiptFile != null && receiptFile.exists() && receiptFile.length() > 0L) {
+                                    runCatching {
+                                        FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            receiptFile
+                                        )
+                                    }.getOrNull()
+                                } else {
+                                    null
+                                }
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    action = Intent.ACTION_SEND
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                    if (receiptUri != null && receiptFile != null) {
+                                        type = "image/*"
+                                        putExtra(Intent.EXTRA_STREAM, receiptUri)
+                                        clipData = ClipData.newRawUri(receiptFile.name, receiptUri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    } else {
+                                        type = "text/plain"
+                                    }
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share Transaction"))
+                                }
+                            },
+                            modifier = Modifier
+                                .size(Sizes.minTouch)
+                                .testTag("dialog_share_transaction_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share transaction",
+                                tint = colors.inkSecondary
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .size(Sizes.minTouch)
+                                .testTag("close_transaction_detail_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = colors.inkSecondary
+                            )
+                        }
                     }
                 }
 
@@ -331,7 +391,21 @@ fun TransactionDetailDialog(
                                             Surface(
                                                 shape = RoundedCornerShape(Radius.pill),
                                                 color = colors.primaryContainer,
-                                                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f))
+                                                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(Radius.pill))
+                                                    .clickable(enabled = onTagClick != null) {
+                                                        onDismiss()
+                                                        onTagClick?.invoke(tag)
+                                                    }
+                                                    .semantics {
+                                                        contentDescription = if (onTagClick != null) {
+                                                            "Filter ledger by #$tag"
+                                                        } else {
+                                                            "Tag #$tag"
+                                                        }
+                                                    }
+                                                    .testTag("dialog_tag_$tag")
                                             ) {
                                                 Text(
                                                     text = "#$tag",

@@ -764,8 +764,14 @@ fun PrayerSettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                             ClayButton(
                                 onClick = {
-                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        }
+                                    } else {
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            setData(Uri.parse("package:${context.packageName}"))
+                                        }
                                     }
                                     runCatching { context.startActivity(intent) }
                                         .onFailure { onError("Unable to open Notification settings.") }

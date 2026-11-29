@@ -5,7 +5,9 @@ import androidx.room.withTransaction
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.core.prayer.Prayer
 import com.example.core.prayer.PrayerSettings
+import com.example.core.prayer.SalahTrackerEngine
 import com.example.core.prayer.android.PrayerAlarmReceiver
 import com.example.core.prayer.android.PrayerRescheduleWorker
 import com.example.data.database.HisaabDatabase
@@ -13,6 +15,7 @@ import com.example.data.model.MosqueEntity
 import com.example.data.model.MosqueJamaatEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 class PrayerRepository(
     private val context: Context,
@@ -30,6 +33,16 @@ class PrayerRepository(
     suspend fun saveSettings(settings: PrayerSettings) {
         settingsStore.putAll(settings.toMap())
         enqueueReschedule()
+    }
+
+    fun observeSalahLogs(): Flow<Map<String, String>> =
+        settingsStore.observe(SalahTrackerEngine.KEY_PREFIX)
+
+    suspend fun toggleSalah(prayer: Prayer, date: LocalDate = LocalDate.now()) {
+        val key = SalahTrackerEngine.keyForDate(date)
+        val current = settingsStore.getAll(key)[key]
+        val updated = SalahTrackerEngine.toggle(current, prayer)
+        settingsStore.putAll(mapOf(key to updated))
     }
 
     fun observeMosques(): Flow<List<MosqueEntity>> = prayerDao.observeMosques()

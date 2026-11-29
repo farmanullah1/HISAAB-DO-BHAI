@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,14 +21,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Savings
@@ -47,6 +52,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,11 +70,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.money.PkrFormatter
+import com.example.data.model.AccountEntity
 import com.example.data.model.GoalEntryEntity
+import com.example.data.model.SavingsGoalEntity
 import com.example.data.repository.HisaabRepository
 import com.example.domain.Money
 import com.example.ui.components.ClayCard
 import com.example.ui.components.EmptyState
+import com.example.ui.components.HisaabFilterChip
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
@@ -96,11 +105,13 @@ fun SavingsGoalsScreen(
     val reduceMotion = LocalReduceMotion.current
     val goals by viewModel.savingsGoals.collectAsStateWithLifecycle()
     val totalSavedPaisa by viewModel.totalGoalsSavedPaisa.collectAsStateWithLifecycle()
+    val accounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var editingGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
     var activeContributionGoal by remember { mutableStateOf<Pair<HisaabRepository.SavingsGoalProgress, Boolean>?>(null) }
     var historyGoal by remember { mutableStateOf<HisaabRepository.SavingsGoalProgress?>(null) }
 
@@ -220,6 +231,7 @@ fun SavingsGoalsScreen(
                         onDeposit = { activeContributionGoal = item to true },
                         onWithdraw = { activeContributionGoal = item to false },
                         onViewHistory = { historyGoal = item },
+                        onEdit = { editingGoal = item.goal },
                         onArchive = {
                             viewModel.archiveSavingsGoal(item.goal.id)
                             scope.launch {
@@ -251,19 +263,46 @@ fun SavingsGoalsScreen(
         )
     }
 
+    editingGoal?.let { goal ->
+        EditSavingsGoalDialog(
+            goal = goal,
+            onDismiss = { editingGoal = null },
+            onSave = { name, targetPaisa, targetEpochDay ->
+                viewModel.updateSavingsGoal(
+                    goalId = goal.id,
+                    name = name,
+                    targetPaisa = targetPaisa,
+                    targetEpochDay = targetEpochDay
+                ) {
+                    editingGoal = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Updated \"$name\"")
+                    }
+                }
+            }
+        )
+    }
+
     activeContributionGoal?.let { (goalItem, isDeposit) ->
         GoalContributionDialog(
             goalName = goalItem.goal.name,
             isDeposit = isDeposit,
             maxWithdrawPaisa = goalItem.savedPaisa,
+            accounts = accounts,
             onDismiss = { activeContributionGoal = null },
-            onConfirm = { amountPaisa, note ->
+            onConfirm = { amountPaisa, note, deductAccountId ->
                 val signed = if (isDeposit) amountPaisa else -amountPaisa
-                viewModel.addGoalContribution(goalItem.goal.id, signed, note) {
+                viewModel.addGoalContribution(
+                    goalId = goalItem.goal.id,
+                    amountPaisa = signed,
+                    note = note,
+                    deductAccountId = deductAccountId
+                ) {
                     activeContributionGoal = null
                     scope.launch {
                         val verb = if (isDeposit) "Added" else "Withdrew"
-                        snackbarHostState.showSnackbar("$verb ${PkrFormatter.format(amountPaisa)} for ${goalItem.goal.name}")
+                        val suffix = if (isDeposit && deductAccountId != null) " (deducted from wallet)" else ""
+                        snackbarHostState.showSnackbar("$verb ${PkrFormatter.format(amountPaisa)} for ${goalItem.goal.name}$suffix")
                     }
                 }
             }
@@ -290,6 +329,7 @@ private fun GoalJarCard(
     onDeposit: () -> Unit,
     onWithdraw: () -> Unit,
     onViewHistory: () -> Unit,
+    onEdit: () -> Unit,
     onArchive: () -> Unit
 ) {
     val colors = HisaabTheme.colors
@@ -371,6 +411,14 @@ private fun GoalJarCard(
                             color = if (item.isCompleted) colors.income else colors.ink,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
+                    }
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier
+                            .size(Sizes.minTouch)
+                            .testTag("edit_goal_${item.goal.id}")
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit jar", tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
                     }
                     IconButton(onClick = onViewHistory, modifier = Modifier.size(Sizes.minTouch)) {
                         Icon(Icons.Default.History, contentDescription = "View jar history", tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
@@ -467,9 +515,11 @@ private fun CreateSavingsGoalDialog(
     var initialText by remember { mutableStateOf("") }
     var daysText by remember { mutableStateOf("") }
 
+    var nameTouched by remember { mutableStateOf(false) }
+
     val targetPaisa = Money.keypadBufferToPaisa(targetText)
     val initialPaisa = Money.keypadBufferToPaisa(initialText)
-    val nameError = if (name.isBlank()) "Enter a jar name." else null
+    val nameError = if (nameTouched && name.isBlank()) "Enter a jar name." else null
     val targetError = if (targetText.isNotBlank() && targetPaisa <= 0L) "Target must be greater than Rs. 0." else null
     val isValid = name.isNotBlank() && targetPaisa > 0L
 
@@ -480,11 +530,17 @@ private fun CreateSavingsGoalDialog(
             Text("Create Savings Jar", style = MaterialTheme.typography.titleLarge, color = colors.ink)
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.m)
+            ) {
                 Column {
                     OutlinedTextField(
                         value = name,
-                        onValueChange = { if (it.length <= 40) name = it },
+                        onValueChange = {
+                            nameTouched = true
+                            if (it.length <= 40) name = it
+                        },
                         label = { Text("Goal name (e.g. Emergency Fund)") },
                         singleLine = true,
                         isError = nameError != null,
@@ -552,16 +608,124 @@ private fun CreateSavingsGoalDialog(
 }
 
 @Composable
+private fun EditSavingsGoalDialog(
+    goal: SavingsGoalEntity,
+    onDismiss: () -> Unit,
+    onSave: (name: String, targetPaisa: Long, targetEpochDay: Long?) -> Unit
+) {
+    val colors = HisaabTheme.colors
+    val initialTargetText = remember(goal.id, goal.targetPaisa) {
+        val whole = goal.targetPaisa / 100L
+        val cents = (goal.targetPaisa % 100L).toInt()
+        if (cents == 0) whole.toString() else "$whole.${cents.toString().padStart(2, '0')}"
+    }
+    val initialDaysText = remember(goal.id, goal.targetEpochDay) {
+        goal.targetEpochDay?.let { epoch ->
+            ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.ofEpochDay(epoch))
+                .takeIf { it > 0L }
+                ?.toString()
+        } ?: ""
+    }
+
+    var name by remember(goal.id) { mutableStateOf(goal.name) }
+    var nameTouched by remember(goal.id) { mutableStateOf(false) }
+    var targetText by remember(goal.id) { mutableStateOf(initialTargetText) }
+    var daysText by remember(goal.id) { mutableStateOf(initialDaysText) }
+
+    val targetPaisa = Money.keypadBufferToPaisa(targetText)
+    val nameError = if (nameTouched && name.isBlank()) "Enter a jar name." else null
+    val targetError = if (targetText.isNotBlank() && targetPaisa <= 0L) "Target must be greater than Rs. 0." else null
+    val isValid = name.isNotBlank() && targetPaisa > 0L
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceRaised,
+        title = {
+            Text("Edit Savings Jar", style = MaterialTheme.typography.titleLarge, color = colors.ink)
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.m)
+            ) {
+                Column {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            nameTouched = true
+                            if (it.length <= 40) name = it
+                        },
+                        label = { Text("Goal name") },
+                        singleLine = true,
+                        isError = nameError != null,
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    InlineErrorText(nameError)
+                }
+                Column {
+                    OutlinedTextField(
+                        value = targetText,
+                        onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Target amount (PKR)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        isError = targetError != null,
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    InlineErrorText(targetError)
+                }
+                OutlinedTextField(
+                    value = daysText,
+                    onValueChange = { daysText = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Days from today (leave blank to clear)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    colors = hisaabOutlinedTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val days = daysText.toLongOrNull()?.takeIf { it > 0L }
+                    val targetDay = days?.let { LocalDate.now().plusDays(it).toEpochDay() }
+                    onSave(name.trim(), targetPaisa, targetDay)
+                },
+                enabled = isValid,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Save Changes")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Cancel", color = colors.inkSecondary)
+            }
+        }
+    )
+}
+
+@Composable
 private fun GoalContributionDialog(
     goalName: String,
     isDeposit: Boolean,
     maxWithdrawPaisa: Long,
+    accounts: List<AccountEntity>,
     onDismiss: () -> Unit,
-    onConfirm: (amountPaisa: Long, note: String) -> Unit
+    onConfirm: (amountPaisa: Long, note: String, deductAccountId: Long?) -> Unit
 ) {
     val colors = HisaabTheme.colors
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var deductFromWallet by remember { mutableStateOf(false) }
+    var selectedAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id) }
 
     val amountPaisa = Money.keypadBufferToPaisa(amountText)
     val amountError = when {
@@ -582,7 +746,10 @@ private fun GoalContributionDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Space.m)
+            ) {
                 if (!isDeposit) {
                     Text(
                         text = "Available to withdraw: ${PkrFormatter.format(maxWithdrawPaisa)}",
@@ -611,11 +778,67 @@ private fun GoalContributionDialog(
                     colors = hisaabOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (isDeposit && accounts.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(Radius.m),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.outline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
+                            verticalArrangement = Arrangement.spacedBy(Space.s)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Sizes.minTouch)
+                                    .clickable { deductFromWallet = !deductFromWallet },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Deduct from Wallet",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.ink
+                                    )
+                                    Text(
+                                        text = "Also logs a #savings-jar ledger expense",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkSecondary
+                                    )
+                                }
+                                Switch(
+                                    checked = deductFromWallet,
+                                    onCheckedChange = { deductFromWallet = it },
+                                    modifier = Modifier.testTag("goal_deduct_wallet_switch")
+                                )
+                            }
+
+                            if (deductFromWallet) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                                    items(accounts, key = { it.id }) { acc ->
+                                        HisaabFilterChip(
+                                            label = acc.name,
+                                            selected = acc.id == selectedAccountId,
+                                            onClick = { selectedAccountId = acc.id }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(amountPaisa, note) },
+                onClick = {
+                    val walletId = if (isDeposit && deductFromWallet) selectedAccountId else null
+                    onConfirm(amountPaisa, note, walletId)
+                },
                 enabled = isValid,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isDeposit) colors.primary else colors.expense,
@@ -661,7 +884,10 @@ private fun GoalHistoryDialog(
                     color = colors.inkSecondary
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(Space.s)
+                ) {
                     entries.take(12).forEach { entry ->
                         val isDeposit = entry.amountPaisa > 0L
                         val absPaisa = kotlin.math.abs(entry.amountPaisa)

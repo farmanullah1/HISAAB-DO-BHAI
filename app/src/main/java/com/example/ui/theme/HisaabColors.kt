@@ -10,6 +10,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.pow
 
 enum class AccentPreset(
     val displayName: String,
@@ -211,6 +213,185 @@ fun tokensFor(
             onHeroSecondary = Color(0xFFF5D7CE)
         )
     }
+}
+
+fun harmonizeWithDynamicScheme(
+    dynamicScheme: ColorScheme,
+    dark: Boolean,
+    amoled: Boolean
+): HisaabColors {
+    val base = when {
+        !dark -> HisaabLight
+        amoled -> HisaabAmoled
+        else -> HisaabDark
+    }
+
+    val canvasColor = if (dark && amoled) base.canvas else dynamicScheme.background
+    val surfaceColor = if (dark && amoled) base.surface else dynamicScheme.surface
+    val raisedColor = if (dark && amoled) base.surfaceRaised else dynamicScheme.surfaceContainerHigh
+    val sunkenColor = if (dark && amoled) base.surfaceSunken else dynamicScheme.surfaceContainerHighest
+    val inkColor = if (dark && amoled) {
+        base.ink
+    } else {
+        ensureContrastRatioMulti(
+            fg = dynamicScheme.onBackground,
+            bgs = listOf(canvasColor, surfaceColor, raisedColor),
+            minRatio = 4.5,
+            fallback = base.ink
+        )
+    }
+    val inkSecColor = if (dark && amoled) {
+        base.inkSecondary
+    } else {
+        ensureContrastRatioMulti(
+            fg = dynamicScheme.onSurfaceVariant,
+            bgs = listOf(canvasColor, surfaceColor),
+            minRatio = 4.5,
+            fallback = inkColor
+        )
+    }
+
+    val rawPrimaryColor = ensureContrastRatio(
+        fg = dynamicScheme.primary,
+        bg = surfaceColor,
+        minRatio = 3.0,
+        fallback = base.primary
+    )
+    val primaryColor = nudgeOutOfContrastDeadZone(rawPrimaryColor, preferLighter = dark)
+    val onPrimaryColor = ensureContrastRatio(
+        fg = dynamicScheme.onPrimary,
+        bg = primaryColor,
+        minRatio = 4.5,
+        fallback = bestInkFor(primaryColor)
+    )
+    val rawAccentColor = ensureContrastRatio(
+        fg = dynamicScheme.secondary,
+        bg = surfaceColor,
+        minRatio = 3.0,
+        fallback = base.accent
+    )
+    val accentColor = nudgeOutOfContrastDeadZone(rawAccentColor, preferLighter = dark)
+    val onAccentColor = ensureContrastRatio(
+        fg = dynamicScheme.onSecondary,
+        bg = accentColor,
+        minRatio = 4.5,
+        fallback = bestInkFor(accentColor)
+    )
+
+    val rawHeroTop = if (!dark) {
+        lerp(primaryColor, Color(0xFF0A0A0A), 0.25f)
+    } else {
+        lerp(dynamicScheme.primaryContainer, Color(0xFF060606), if (amoled) 0.38f else 0.16f)
+    }
+    val heroTopColor = if (relativeLum(rawHeroTop) > 0.16) {
+        lerp(rawHeroTop, Color(0xFF07100C), 0.45f)
+    } else {
+        rawHeroTop
+    }
+    val heroBottomColor = if (!dark) {
+        lerp(heroTopColor, Color(0xFF050505), 0.35f)
+    } else {
+        lerp(dynamicScheme.primaryContainer, Color(0xFF020202), if (amoled) 0.68f else 0.46f)
+    }
+    val onHeroColor = ensureContrastRatioMulti(
+        fg = Color.White,
+        bgs = listOf(heroTopColor, heroBottomColor),
+        minRatio = 4.5,
+        fallback = Color.White
+    )
+    val onHeroSecColor = ensureContrastRatio(
+        fg = if (!dark) dynamicScheme.primaryContainer else dynamicScheme.onPrimaryContainer,
+        bg = heroTopColor,
+        minRatio = 3.0,
+        fallback = onHeroColor.copy(alpha = 0.85f)
+    )
+
+    return base.copy(
+        canvas = canvasColor,
+        surface = surfaceColor,
+        surfaceRaised = raisedColor,
+        surfaceSunken = sunkenColor,
+        ink = inkColor,
+        inkSecondary = inkSecColor,
+        outline = if (dark && amoled) base.outline else dynamicScheme.outlineVariant,
+        outlineStrong = if (dark && amoled) base.outlineStrong else dynamicScheme.outline,
+        primary = primaryColor,
+        onPrimary = onPrimaryColor,
+        primaryContainer = dynamicScheme.primaryContainer,
+        onPrimaryContainer = ensureContrastRatio(
+            fg = dynamicScheme.onPrimaryContainer,
+            bg = dynamicScheme.primaryContainer,
+            minRatio = 4.5,
+            fallback = bestInkFor(dynamicScheme.primaryContainer)
+        ),
+        accent = accentColor,
+        onAccent = onAccentColor,
+        accentContainer = dynamicScheme.secondaryContainer,
+        heroTop = heroTopColor,
+        heroBottom = heroBottomColor,
+        onHero = onHeroColor,
+        onHeroSecondary = onHeroSecColor
+    )
+}
+
+private fun relativeLum(color: Color): Double {
+    fun linear(v: Float): Double {
+        val d = v.toDouble()
+        return if (d <= 0.04045) d / 12.92 else ((d + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+}
+
+private fun contrastRatioBetween(c1: Color, c2: Color): Double {
+    val l1 = relativeLum(c1)
+    val l2 = relativeLum(c2)
+    return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
+}
+
+private fun bestInkFor(bg: Color): Color {
+    val darkInk = Color(0xFF121212)
+    return if (contrastRatioBetween(Color.White, bg) >= contrastRatioBetween(darkInk, bg)) {
+        Color.White
+    } else {
+        darkInk
+    }
+}
+
+private fun nudgeOutOfContrastDeadZone(color: Color, preferLighter: Boolean): Color {
+    val lum = relativeLum(color)
+    if (lum <= 0.170 || lum >= 0.215) return color
+    val target = if (preferLighter) Color.White else Color(0xFF121212)
+    for (step in 1..20) {
+        val candidate = lerp(color, target, step * 0.04f)
+        val cLum = relativeLum(candidate)
+        if (cLum <= 0.170 || cLum >= 0.215) return candidate
+    }
+    return color
+}
+
+private fun ensureContrastRatio(
+    fg: Color,
+    bg: Color,
+    minRatio: Double,
+    fallback: Color
+): Color = ensureContrastRatioMulti(fg, listOf(bg), minRatio, fallback)
+
+private fun ensureContrastRatioMulti(
+    fg: Color,
+    bgs: List<Color>,
+    minRatio: Double,
+    fallback: Color
+): Color {
+    fun passesAll(candidate: Color): Boolean = bgs.all { contrastRatioBetween(candidate, it) >= minRatio }
+    if (passesAll(fg)) return fg
+    val anchorBg = bgs.firstOrNull() ?: Color.White
+    val target = bestInkFor(anchorBg)
+    for (step in 1..30) {
+        val candidate = lerp(fg, target, step / 30f)
+        if (passesAll(candidate)) return candidate
+    }
+    if (passesAll(fallback)) return fallback
+    return if (passesAll(Color.White)) Color.White else Color(0xFF121212)
 }
 
 @Composable

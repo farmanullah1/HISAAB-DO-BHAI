@@ -145,7 +145,12 @@ fun NeedsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("needs_list"),
-                contentPadding = PaddingValues(horizontal = horizontalGutter, vertical = Space.m),
+                contentPadding = PaddingValues(
+                    start = horizontalGutter,
+                    end = horizontalGutter,
+                    top = Space.m,
+                    bottom = 96.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(Space.m)
             ) {
                 item {

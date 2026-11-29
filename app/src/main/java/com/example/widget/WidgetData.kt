@@ -9,13 +9,17 @@ import com.example.core.money.PkrFormatter
 import com.example.core.prayer.PrayerEngine
 import com.example.core.prayer.PrayerSettings
 import com.example.core.prayer.PrayerSnapshot
+import com.example.data.database.CategorySpentRecord
 import com.example.data.database.HisaabDatabase
+import com.example.data.model.CategoryEntity
+import com.example.data.model.CategoryType
 import com.example.data.model.toInfo
 import com.example.data.model.toRule
 import com.example.data.repository.DueRepository
 import com.example.data.repository.RoomSettingsStore
 import com.example.ui.prayer.TimeFormatMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -71,6 +75,22 @@ data class DuesWidgetData(
     val dueCount: Int,
     val overdueCount: Int,
     val lines: List<DueLine>
+)
+
+data class TopBudgetPace(
+    val categoryName: String,
+    val percent: Int,
+    val isOverLimit: Boolean
+)
+
+data class BalanceBudgetWidgetData(
+    val totalBalanceText: String,
+    val remainingBalanceText: String,
+    val monthlyIncomeText: String,
+    val monthlyExpenseText: String,
+    val topBudgetName: String?,
+    val topBudgetPercent: Int?,
+    val topBudgetOverLimit: Boolean
 )
 
 fun genericTitleRes(kind: DueKind): Int = when (kind) {
@@ -153,5 +173,57 @@ object WidgetData {
             )
         }
         DuesWidgetData(items.size, overdue, lines)
+    }
+
+    fun selectTopBudgetPace(
+        categories: List<CategoryEntity>,
+        spendings: List<CategorySpentRecord>
+    ): TopBudgetPace? {
+        val spentByCat = spendings.associateBy({ it.categoryId }, { it.spentPaisa })
+        return categories
+            .asSequence()
+            .filter { (it.monthlyLimitPaisa ?: 0L) > 0L }
+            .map { cat ->
+                val limit = cat.monthlyLimitPaisa!!
+                val spent = spentByCat[cat.id] ?: 0L
+                val pct = ((spent * 100L) / limit).toInt().coerceAtLeast(0)
+                TopBudgetPace(
+                    categoryName = cat.name,
+                    percent = pct,
+                    isOverLimit = spent > limit
+                )
+            }
+            .maxByOrNull { it.percent }
+    }
+
+    suspend fun financeSummary(context: Context, privacy: WidgetPrivacy): BalanceBudgetWidgetData = withContext(Dispatchers.IO) {
+        val db = HisaabDatabase.getInstance(context)
+        val dao = db.dao()
+        val totalBalance = dao.getTotalBalanceFlow().first() ?: 0L
+        val reservedTotal = dao.getActiveReservedTotalFlow().first() ?: 0L
+        val remainingBalance = totalBalance - reservedTotal
+
+        val startOfMonthMs = LocalDate.now()
+            .withDayOfMonth(1)
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+
+        val monthlyIncome = dao.getPeriodIncomeSinceFlow(startOfMonthMs).first() ?: 0L
+        val monthlyExpense = dao.getPeriodExpenseSinceFlow(startOfMonthMs).first() ?: 0L
+        val expenseCategories = dao.getCategoriesByTypeFlow(CategoryType.EXPENSE).first()
+        val categorySpendings = dao.getCategorySpendingSinceFlow(startOfMonthMs).first()
+        val topPace = selectTopBudgetPace(expenseCategories, categorySpendings)
+
+        val mask = "₨ ••••"
+        BalanceBudgetWidgetData(
+            totalBalanceText = if (privacy.showAmounts) PkrFormatter.format(totalBalance) else mask,
+            remainingBalanceText = if (privacy.showAmounts) PkrFormatter.format(remainingBalance) else mask,
+            monthlyIncomeText = if (privacy.showAmounts) PkrFormatter.format(monthlyIncome) else mask,
+            monthlyExpenseText = if (privacy.showAmounts) PkrFormatter.format(monthlyExpense) else mask,
+            topBudgetName = topPace?.categoryName,
+            topBudgetPercent = topPace?.percent,
+            topBudgetOverLimit = topPace?.isOverLimit ?: false
+        )
     }
 }

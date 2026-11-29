@@ -29,13 +29,15 @@ fun HisaabAppTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val rawTokens = tokensFor(dark = dark, amoled = amoled, accent = accent)
-    val tokens = animateHisaabColors(target = rawTokens, reduceMotion = reduceMotion)
-
     val context = LocalContext.current
-    val scheme = if (useWallpaperColors && Build.VERSION.SDK_INT >= 31) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else tokens.toMaterial()
+    val rawTokens = if (useWallpaperColors && Build.VERSION.SDK_INT >= 31) {
+        val dynamicScheme = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        harmonizeWithDynamicScheme(dynamicScheme = dynamicScheme, dark = dark, amoled = amoled)
+    } else {
+        tokensFor(dark = dark, amoled = amoled, accent = accent)
+    }
+    val tokens = animateHisaabColors(target = rawTokens, reduceMotion = reduceMotion)
+    val scheme = tokens.toMaterial()
 
     val view = LocalView.current
     if (!view.isInEditMode) {

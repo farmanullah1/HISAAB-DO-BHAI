@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.SpendingInsightsCalculator
 import com.example.core.finance.SpendingPeriod
+import com.example.data.model.AccountEntity
 import com.example.data.model.TransactionItem
 import com.example.domain.Money
 import com.example.ui.charts.BarGroup
@@ -78,20 +79,27 @@ fun SpendingInsightsScreen(
     privacyMode: Boolean,
     onNavigateBack: () -> Unit,
     onOpenLedger: () -> Unit,
+    accounts: List<AccountEntity> = emptyList(),
     onFilterLedgerByCategory: (String) -> Unit = {},
     onFilterLedgerByTag: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     var selectedPeriod by remember { mutableStateOf(SpendingPeriod.THIS_MONTH) }
+    var selectedAccountId by remember { mutableStateOf<Long?>(null) }
 
     val snapshot by produceState(
-        initialValue = SpendingInsightsCalculator.calculate(emptyList(), selectedPeriod),
+        initialValue = SpendingInsightsCalculator.calculate(emptyList(), selectedPeriod, accountId = selectedAccountId),
         key1 = transactions,
-        key2 = selectedPeriod
+        key2 = selectedPeriod,
+        key3 = selectedAccountId
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            SpendingInsightsCalculator.calculate(transactions, selectedPeriod)
+            SpendingInsightsCalculator.calculate(
+                transactions = transactions,
+                period = selectedPeriod,
+                accountId = selectedAccountId
+            )
         }
     }
 
@@ -103,6 +111,25 @@ fun SpendingInsightsScreen(
                 testTag = "insights_period_${period.name.lowercase()}"
             )
         }
+    }
+
+    val walletOptions = remember(accounts) {
+        listOf(
+            FilterPillOption<Long?>(
+                value = null,
+                label = "All Wallets",
+                testTag = "insights_wallet_all"
+            )
+        ) + accounts.map { acc ->
+            FilterPillOption<Long?>(
+                value = acc.id,
+                label = acc.name,
+                testTag = "insights_wallet_${acc.id}"
+            )
+        }
+    }
+    val selectedWalletName = remember(accounts, selectedAccountId) {
+        accounts.firstOrNull { it.id == selectedAccountId }?.name
     }
 
     val fallbackPalette = remember(colors) {
@@ -148,6 +175,17 @@ fun SpendingInsightsScreen(
                     .padding(vertical = Space.xs)
             )
 
+            if (accounts.size > 1) {
+                HisaabFilterRow(
+                    options = walletOptions,
+                    selectedValue = selectedAccountId,
+                    onSelect = { selectedAccountId = it },
+                    modifier = Modifier
+                        .widthIn(max = Sizes.maxFormWidth)
+                        .padding(bottom = Space.xs)
+                )
+            }
+
             if (snapshot.transactionCount == 0) {
                 Box(
                     modifier = Modifier
@@ -157,10 +195,24 @@ fun SpendingInsightsScreen(
                 ) {
                     EmptyState(
                         icon = Icons.Default.Insights,
-                        title = "No activity in ${selectedPeriod.label}",
-                        body = "Log income or expenses in your ledger to unlock category trends, burn rate projections, and tag summaries.",
-                        actionLabel = "Open Ledger",
-                        onAction = onOpenLedger
+                        title = if (selectedWalletName != null) {
+                            "No $selectedWalletName activity in ${selectedPeriod.label}"
+                        } else {
+                            "No activity in ${selectedPeriod.label}"
+                        },
+                        body = if (selectedWalletName != null) {
+                            "No income or expense entries recorded for $selectedWalletName during this timeframe."
+                        } else {
+                            "Log income or expenses in your ledger to unlock category trends, burn rate projections, and tag summaries."
+                        },
+                        actionLabel = if (selectedWalletName != null) "Show All Wallets" else "Open Ledger",
+                        onAction = {
+                            if (selectedWalletName != null) {
+                                selectedAccountId = null
+                            } else {
+                                onOpenLedger()
+                            }
+                        }
                     )
                 }
             } else {
@@ -511,7 +563,7 @@ fun SpendingInsightsScreen(
                     }
 
                     // 3b. Account Breakdown Card
-                    if (snapshot.accountShares.isNotEmpty()) {
+                    if (selectedAccountId == null && snapshot.accountShares.isNotEmpty()) {
                         item(key = "account_breakdown") {
                             ClayCard(modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -582,7 +634,12 @@ fun SpendingInsightsScreen(
                         item(key = "cashflow_trend") {
                             ClayCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = if (selectedPeriod == SpendingPeriod.THREE_MONTHS) "3-Month Cashflow" else "Weekly Cashflow",
+                                    text = when (selectedPeriod) {
+                                        SpendingPeriod.THREE_MONTHS -> "3-Month Cashflow"
+                                        SpendingPeriod.SIX_MONTHS -> "6-Month Cashflow"
+                                        SpendingPeriod.THIS_YEAR -> "Year-to-Date Cashflow"
+                                        else -> "Weekly Cashflow"
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.ink

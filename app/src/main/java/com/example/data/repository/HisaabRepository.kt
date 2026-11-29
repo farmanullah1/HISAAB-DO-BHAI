@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -67,11 +68,12 @@ import com.example.data.model.PayoutStatus
 import com.example.data.model.ZakatCalculationEntity
 
 class HisaabRepository(
-    private val context: Context,
+    context: Context,
     private val dao: HisaabDao
 ) {
+    private val context: Context = context.applicationContext
 
-    private val prefs = context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
+    private val prefs = this.context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
 
     private val _privacyMode = MutableStateFlow(prefs.getBoolean("privacy_mode", false))
     val privacyMode: Flow<Boolean> = _privacyMode
@@ -417,6 +419,7 @@ class HisaabRepository(
 
         occurrences.mapNotNull { occ ->
             val rule = ruleMap[occ.ruleId] ?: return@mapNotNull null
+            if (!rule.isActive) return@mapNotNull null
             val cat = catMap[rule.categoryId]
             val acc = accMap[rule.accountId]
             PendingRecurringItem(
@@ -635,6 +638,27 @@ class HisaabRepository(
         id
     }
 
+    suspend fun updateRecurringRule(rule: RecurringRuleEntity) = withContext(Dispatchers.IO) {
+        require(rule.title.isNotBlank()) { "Title cannot be blank" }
+        require(rule.amountPaisa > 0) { "Amount must be positive" }
+        dao.updateRecurringRule(
+            rule.copy(
+                title = rule.title.trim(),
+                note = rule.note.trim()
+            )
+        )
+        if (rule.isActive) {
+            checkAndGenerateRecurringOccurrences()
+        }
+    }
+
+    suspend fun setRecurringRuleActive(rule: RecurringRuleEntity, active: Boolean) = withContext(Dispatchers.IO) {
+        dao.updateRecurringRule(rule.copy(isActive = active))
+        if (active) {
+            checkAndGenerateRecurringOccurrences()
+        }
+    }
+
     suspend fun deleteRecurringRule(rule: RecurringRuleEntity) = withContext(Dispatchers.IO) {
         dao.deleteRecurringRule(rule)
     }
@@ -736,6 +760,58 @@ class HisaabRepository(
 
     suspend fun restoreTransaction(tx: TransactionEntity) = withContext(Dispatchers.IO) {
         dao.insertTransaction(tx)
+    }
+
+    suspend fun batchDeleteTransactions(txIds: Collection<Long>): List<TransactionEntity> = withContext(Dispatchers.IO) {
+        if (txIds.isEmpty()) return@withContext emptyList()
+        val db = HisaabDatabase.getInstance(context)
+        val deleted = mutableListOf<TransactionEntity>()
+        db.withTransaction {
+            for (id in txIds.distinct()) {
+                val tx = dao.getTransactionById(id) ?: continue
+                dao.deleteTransaction(tx)
+                deleted += tx
+            }
+        }
+        deleted
+    }
+
+    suspend fun restoreTransactions(txs: List<TransactionEntity>) = withContext(Dispatchers.IO) {
+        if (txs.isEmpty()) return@withContext
+        val db = HisaabDatabase.getInstance(context)
+        db.withTransaction {
+            for (tx in txs) {
+                dao.insertTransaction(tx)
+            }
+        }
+    }
+
+    suspend fun batchAddTagToTransactions(txIds: Collection<Long>, rawTag: String): Int = withContext(Dispatchers.IO) {
+        val tag = com.example.core.finance.TransactionTagCodec.normalizeTag(rawTag)
+        require(tag.isNotBlank()) { "Enter a valid tag" }
+        if (txIds.isEmpty()) return@withContext 0
+        val db = HisaabDatabase.getInstance(context)
+        var updatedCount = 0
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            for (id in txIds.distinct()) {
+                val tx = dao.getTransactionById(id) ?: continue
+                val parsed = com.example.core.finance.TransactionTagCodec.parse(tx.note)
+                if (tag in parsed.tags) continue
+                val encoded = com.example.core.finance.TransactionTagCodec.encode(
+                    cleanNote = parsed.cleanNote,
+                    tags = parsed.tags + tag
+                )
+                dao.updateTransaction(
+                    tx.copy(
+                        note = encoded,
+                        updatedAtEpochMs = now
+                    )
+                )
+                updatedCount++
+            }
+        }
+        updatedCount
     }
 
     suspend fun getTransactionById(txId: Long): TransactionEntity? = withContext(Dispatchers.IO) {
@@ -878,24 +954,79 @@ class HisaabRepository(
         id
     }
 
+    suspend fun updateSavingsGoal(
+        goalId: Long,
+        name: String,
+        targetPaisa: Long,
+        targetEpochDay: Long?
+    ) = withContext(Dispatchers.IO) {
+        require(name.isNotBlank()) { "Goal name cannot be blank" }
+        require(targetPaisa > 0L) { "Target amount must be greater than zero" }
+        val gDao = HisaabDatabase.getInstance(context).goalDao()
+        val existing = gDao.getGoalById(goalId) ?: throw IllegalArgumentException("Savings jar not found")
+        gDao.updateGoal(
+            existing.copy(
+                name = name.trim().take(40),
+                targetPaisa = targetPaisa,
+                targetEpochDay = targetEpochDay
+            )
+        )
+    }
+
     suspend fun addGoalContribution(
         goalId: Long,
         amountPaisa: Long,
-        note: String = ""
+        note: String = "",
+        deductAccountId: Long? = null
     ) = withContext(Dispatchers.IO) {
         require(amountPaisa != 0L) { "Amount cannot be zero" }
-        val gDao = HisaabDatabase.getInstance(context).goalDao()
+        val db = HisaabDatabase.getInstance(context)
+        val gDao = db.goalDao()
         val currentSaved = gDao.savedFor(goalId)
         val clamped = if (amountPaisa < 0L && -amountPaisa > currentSaved) -currentSaved else amountPaisa
         if (clamped == 0L) return@withContext
-        gDao.insertEntry(
-            com.example.data.model.GoalEntryEntity(
-                goalId = goalId,
-                amountPaisa = clamped,
-                epochDay = java.time.LocalDate.now().toEpochDay(),
-                note = note.trim().ifEmpty { if (clamped > 0L) "Deposit" else "Withdrawal" }
+        val todayEpochDay = LocalDate.now().toEpochDay()
+        val cleanNote = note.trim()
+
+        db.withTransaction {
+            gDao.insertEntry(
+                com.example.data.model.GoalEntryEntity(
+                    goalId = goalId,
+                    amountPaisa = clamped,
+                    epochDay = todayEpochDay,
+                    note = cleanNote.ifEmpty { if (clamped > 0L) "Deposit" else "Withdrawal" }
+                )
             )
-        )
+
+            if (clamped > 0L && deductAccountId != null) {
+                val goal = gDao.getGoalById(goalId)
+                val expenseCategories = dao.getAllCategoriesList()
+                    .filter { it.type == CategoryType.EXPENSE }
+                val cat = expenseCategories.firstOrNull {
+                    it.name.contains("Saving", ignoreCase = true) || it.name.contains("Other", ignoreCase = true)
+                } ?: expenseCategories.firstOrNull()
+                val baseLabel = if (cleanNote.isNotBlank()) {
+                    "Savings jar: ${goal?.name ?: "Goal"} ($cleanNote)"
+                } else {
+                    "Savings jar: ${goal?.name ?: "Goal"}"
+                }
+                val encodedNote = com.example.core.finance.TransactionTagCodec.encode(
+                    cleanNote = baseLabel,
+                    tags = listOf("savings-jar")
+                )
+                dao.insertTransaction(
+                    TransactionEntity(
+                        type = TransactionType.EXPENSE,
+                        amountPaisa = clamped,
+                        fromAccountId = deductAccountId,
+                        toAccountId = null,
+                        categoryId = cat?.id,
+                        note = encodedNote,
+                        dateEpochMs = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
     }
 
     suspend fun archiveSavingsGoal(goalId: Long) = withContext(Dispatchers.IO) {
@@ -1665,7 +1796,8 @@ class HisaabRepository(
         dateEpochDay: Long,
         accountId: Long?,
         recordCashMovement: Boolean,
-        note: String
+        note: String,
+        zakatCalculationId: Long? = null
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Charity amount must be positive" }
 
@@ -1691,6 +1823,7 @@ class HisaabRepository(
             paidDateEpochDay = dateEpochDay,
             accountId = if (recordCashMovement) accountId else null,
             transactionId = txId,
+            zakatCalculationId = if (category == CharityCategory.ZAKAT) zakatCalculationId else null,
             note = note.trim()
         )
         dao.insertCharityRecord(record)
@@ -2036,7 +2169,29 @@ class HisaabRepository(
         }
     }
 
+    // --- Custom User Reminders ---
+    suspend fun addUserReminder(title: String, dateEpochDay: Long): Long = withContext(Dispatchers.IO) {
+        require(title.isNotBlank()) { "Reminder title cannot be blank" }
+        dao.insertReminder(
+            com.example.data.model.UserReminderEntity(
+                title = title.trim().take(80),
+                dateEpochDay = dateEpochDay,
+                done = false
+            )
+        )
+    }
+
+    suspend fun toggleUserReminderDone(reminderId: Long) = withContext(Dispatchers.IO) {
+        val existing = dao.getReminderById(reminderId) ?: return@withContext
+        dao.updateReminder(existing.copy(done = !existing.done))
+    }
+
+    suspend fun deleteUserReminder(reminderId: Long) = withContext(Dispatchers.IO) {
+        dao.deleteReminderById(reminderId)
+    }
+
     companion object {
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var INSTANCE: HisaabRepository? = null
 

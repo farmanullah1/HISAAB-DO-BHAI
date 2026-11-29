@@ -139,6 +139,10 @@
     <string name="widget_dues_overdue">%1$d overdue</string>
     <string name="widget_quick_add_name">Quick Add</string>
     <string name="widget_quick_add_desc">Quick shortcuts to add expense, income, transfer, or debt</string>
+    <string name="widget_balance_budget_name">Balance &amp; Budget Pace</string>
+    <string name="widget_balance_budget_desc">Available balance, monthly cashflow, and top category budget pace</string>
+    <string name="widget_balance_title">Available balance</string>
+    <string name="widget_balance_no_caps">No monthly category caps set</string>
     <string name="action_expense">Expense</string>
     <string name="action_income">Income</string>
     <string name="action_transfer">Transfer</string>

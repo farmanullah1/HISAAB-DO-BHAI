@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,8 @@ import com.example.core.finance.SmartAlertTarget
 import com.example.data.model.DebtDirection
 import com.example.data.model.TransactionType
 import com.example.ui.components.GlobalErrorBanner
+import com.example.ui.components.HisaabBannerHost
+import com.example.ui.components.LocalHisaabBanner
 import com.example.ui.navigation.AdaptiveScaffold
 import com.example.ui.navigation.NavItem
 import com.example.ui.navigation.NavScreen
@@ -187,7 +190,16 @@ fun HisaabApp(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val bannerHost = remember(bannerMessage) {
+        HisaabBannerHost(
+            banner = bannerMessage,
+            onRetry = { viewModel.retryBannerAction() },
+            onDismiss = { viewModel.dismissBanner() }
+        )
+    }
+
+    CompositionLocalProvider(LocalHisaabBanner provides bannerHost) {
+        Box(modifier = Modifier.fillMaxSize()) {
         if (!isOnboardingDone) {
             com.example.ui.screens.OnboardingScreen(
                 onFinished = { isOnboardingDone = true },
@@ -619,6 +631,7 @@ fun HisaabApp(
                                 privacyMode = privacyMode,
                                 onNavigateBack = { navController.popBackStack() },
                                 onOpenLedger = { navController.navigate(NavScreen.Ledger.createRoute()) },
+                                accounts = activeAccounts,
                                 onFilterLedgerByCategory = { category ->
                                     navController.navigate(NavScreen.Ledger.createRoute(category = category))
                                 },
@@ -838,13 +851,22 @@ fun HisaabApp(
                                         viewModel.reportError("Select an account and category to make this transaction recurring")
                                     }
                                 },
-                                onGenerateStatement = { period, filtered, format ->
-                                    viewModel.exportStatement(period, filtered, format)
+                                onGenerateStatement = { period, filtered, format, scopedAccountId ->
+                                    viewModel.exportStatement(period, filtered, format, scopedAccountId)
                                 },
                                 accounts = accounts,
                                 checkDuplicateFingerprint = { viewModel.hasImportFingerprint(it) },
                                 onImportBankTransaction = { type, amountPaisa, accountId, note, dateEpochMs, fingerprint ->
                                     viewModel.importBankTransaction(type, amountPaisa, accountId, note, dateEpochMs, fingerprint)
+                                },
+                                onBatchAddTag = { ids, tag ->
+                                    viewModel.batchAddTagToTransactions(ids, tag)
+                                },
+                                onBatchDeleteTransactions = { ids ->
+                                    viewModel.batchDeleteTransactions(ids)
+                                },
+                                onUndoBatchDelete = {
+                                    viewModel.undoBatchDeleteTransactions()
                                 },
                                 initialCategoryFilter = initialCategory,
                                 initialSearchQuery = initialQuery,
@@ -904,6 +926,9 @@ fun HisaabApp(
                                         viewModel.reportError("Select an account and category to make this transaction recurring")
                                     }
                                 },
+                                onTagClick = { tag ->
+                                    navController.navigate(NavScreen.Ledger.createRoute(query = "#$tag"))
+                                },
                                 onError = { viewModel.reportError(it) }
                             )
                         }
@@ -917,11 +942,21 @@ fun HisaabApp(
                                         "DEBT" -> navController.navigate("debt_detail/${dueItem.sourceId}")
                                         "KARZ_INSTALLMENT" -> navController.navigate(NavScreen.Karz.route)
                                         "RECURRING_OCCURRENCE" -> navController.navigate(NavScreen.Settings.route)
+                                        "USER_REMINDER" -> Unit
                                         else -> navController.navigate(NavScreen.Home.route)
                                     }
                                 },
                                 onConfirmRecurring = { occurrenceId ->
                                     viewModel.confirmRecurringPayment(occurrenceId)
+                                },
+                                onAddReminder = { title, dateEpochDay ->
+                                    viewModel.addUserReminder(title, dateEpochDay)
+                                },
+                                onToggleReminderDone = { reminderId ->
+                                    viewModel.toggleUserReminderDone(reminderId)
+                                },
+                                onDeleteReminder = { reminderId ->
+                                    viewModel.deleteUserReminder(reminderId)
                                 },
                                 onError = { viewModel.reportError(it) }
                             )
@@ -969,14 +1004,16 @@ fun HisaabApp(
                                     viewModel.addRecurringRule(title, type, amount, accId, catId, freq, start, note)
                                 },
                                 onDeleteRecurringRule = { viewModel.deleteRecurringRule(it) },
+                                onUpdateRecurringRule = { viewModel.updateRecurringRule(it) },
+                                onToggleRecurringRuleActive = { viewModel.toggleRecurringRuleActive(it) },
                                 onExportEncryptedBackup = { passphrase -> viewModel.createEncryptedBackup(passphrase) },
                                 onRestoreEncryptedBackup = { bytes, passphrase -> viewModel.restoreEncryptedBackup(bytes, passphrase) },
                                 onExportJson = { viewModel.exportJsonFile() },
                                 onRestoreJson = { viewModel.restoreDataFromJson(it) },
                                 lastBackupEpochMs = lastBackupEpochMs,
                                 allTransactions = transactions,
-                                onGenerateStatement = { period, filtered, fmt ->
-                                    viewModel.exportStatement(period, filtered, fmt)
+                                onGenerateStatement = { period, filtered, fmt, scopedAccountId ->
+                                    viewModel.exportStatement(period, filtered, fmt, scopedAccountId)
                                 },
                                 onNavigateToPrayerSettings = { navController.navigate(NavScreen.PrayerSettings.route) },
                                 onNavigateToWidgets = { navController.navigate(NavScreen.Widgets.route) },
@@ -993,11 +1030,14 @@ fun HisaabApp(
         }
         }
 
-        GlobalErrorBanner(
-            banner = bannerMessage,
-            onRetry = { viewModel.retryBannerAction() },
-            onDismiss = { viewModel.dismissBanner() },
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
+            if (!isOnboardingDone || isLocked) {
+                GlobalErrorBanner(
+                    banner = bannerMessage,
+                    onRetry = { viewModel.retryBannerAction() },
+                    onDismiss = { viewModel.dismissBanner() },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
+        }
     }
 }

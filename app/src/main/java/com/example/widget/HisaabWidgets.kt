@@ -21,6 +21,7 @@ object HisaabWidgets {
         runCatching { NeedsWidget().updateAll(context) }
         runCatching { DuesWidget().updateAll(context) }
         runCatching { QuickAddWidget().updateAll(context) }
+        runCatching { BalanceBudgetWidget().updateAll(context) }
     }
 
     /** Debounced: many writes in a row cause one refresh ~3 s later. */

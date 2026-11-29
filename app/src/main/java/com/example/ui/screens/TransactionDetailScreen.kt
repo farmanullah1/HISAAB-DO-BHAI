@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -68,6 +70,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,6 +111,7 @@ fun TransactionDetailScreen(
     onSaveAsTemplate: ((label: String, item: TransactionItem) -> Unit)? = null,
     onDuplicate: ((TransactionItem) -> Unit)? = null,
     onMakeRecurring: ((TransactionItem, RecurringFrequency) -> Unit)? = null,
+    onTagClick: ((String) -> Unit)? = null,
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -184,10 +189,29 @@ fun TransactionDetailScreen(
                                 (item.categoryName?.let { "Category: $it\n" } ?: "") +
                                 (parsedNote.cleanNote.ifBlank { null }?.let { "Note: $it\n" } ?: "") +
                                 (if (parsedNote.tags.isNotEmpty()) "Tags: ${parsedNote.tags.joinToString(" ") { "#$it" }}\n" else "")
+                            val receiptFile = tx.receiptPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                            val receiptUri = if (receiptFile != null && receiptFile.exists() && receiptFile.length() > 0L) {
+                                runCatching {
+                                    FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        receiptFile
+                                    )
+                                }.getOrNull()
+                            } else {
+                                null
+                            }
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 action = Intent.ACTION_SEND
                                 putExtra(Intent.EXTRA_TEXT, shareText)
-                                type = "text/plain"
+                                if (receiptUri != null && receiptFile != null) {
+                                    type = "image/*"
+                                    putExtra(Intent.EXTRA_STREAM, receiptUri)
+                                    clipData = ClipData.newRawUri(receiptFile.name, receiptUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                } else {
+                                    type = "text/plain"
+                                }
                             }
                             runCatching {
                                 context.startActivity(Intent.createChooser(sendIntent, "Share Transaction"))
@@ -394,17 +418,33 @@ fun TransactionDetailScreen(
                                         Surface(
                                             shape = RoundedCornerShape(Radius.pill),
                                             color = colors.primaryContainer,
-                                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f))
+                                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(Radius.pill))
+                                                .clickable(enabled = onTagClick != null) {
+                                                    onTagClick?.invoke(tag)
+                                                }
+                                                .semantics {
+                                                    contentDescription = "Filter ledger by tag $tag"
+                                                }
+                                                .testTag("detail_tag_$tag")
                                         ) {
                                             Text(
                                                 text = "#$tag",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = colors.onPrimaryContainer,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                             )
                                         }
                                     }
+                                }
+                                if (onTagClick != null) {
+                                    Text(
+                                        text = "Tap any tag to view matching entries in Ledger",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkSecondary
+                                    )
                                 }
                             }
                         }

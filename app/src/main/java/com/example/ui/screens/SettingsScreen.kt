@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -121,8 +123,14 @@ import com.example.ui.theme.Space
 import com.example.ui.theme.ThemeMode
 import java.io.File
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
+
+private val SETTINGS_RECURRING_DATE_FMT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 @Composable
 fun SettingsScreen(
@@ -154,13 +162,15 @@ fun SettingsScreen(
         note: String
     ) -> Unit,
     onDeleteRecurringRule: (RecurringRuleEntity) -> Unit,
+    onUpdateRecurringRule: (RecurringRuleEntity) -> Unit = {},
+    onToggleRecurringRuleActive: (RecurringRuleEntity) -> Unit = {},
     onExportEncryptedBackup: (suspend (CharArray) -> File)? = null,
     onRestoreEncryptedBackup: (suspend (ByteArray, CharArray) -> Result<BackupRestoreSummary>)? = null,
     onExportJson: suspend () -> File,
     onRestoreJson: suspend (String) -> Result<String>,
     lastBackupEpochMs: Long? = null,
     allTransactions: List<TransactionItem> = emptyList(),
-    onGenerateStatement: (suspend (periodLabel: String, filtered: List<TransactionItem>, format: StatementFormat) -> File)? = null,
+    onGenerateStatement: (suspend (periodLabel: String, filtered: List<TransactionItem>, format: StatementFormat, scopedAccountId: Long?) -> File)? = null,
     onNavigateToPrayerSettings: () -> Unit = {},
     onNavigateToWidgets: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
@@ -186,6 +196,7 @@ fun SettingsScreen(
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
 
     var showAddRecurringDialog by remember { mutableStateOf(false) }
+    var editingRecurringRule by remember { mutableStateOf<RecurringRuleEntity?>(null) }
     var showReconciliationDialog by remember { mutableStateOf(false) }
     var showRestoreDialog by remember { mutableStateOf(false) }
     var showEncryptedBackupDialog by remember { mutableStateOf(false) }
@@ -255,8 +266,13 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    val isWallpaperActive = useWallpaperColors && Build.VERSION.SDK_INT >= 31
                                     Text(
-                                        text = "LIVE PREVIEW · ${accentPreset.displayName.uppercase()}",
+                                        text = if (isWallpaperActive) {
+                                            "LIVE PREVIEW · WALLPAPER"
+                                        } else {
+                                            "LIVE PREVIEW · ${accentPreset.displayName.uppercase()}"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.inkSecondary
                                     )
@@ -528,7 +544,7 @@ fun SettingsScreen(
                                         color = colors.ink
                                     )
                                     Text(
-                                        text = "Adapt Material controls to your device wallpaper",
+                                        text = "Harmonize primary surfaces and accents with your device wallpaper",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.inkSecondary
                                     )
@@ -688,49 +704,105 @@ fun SettingsScreen(
                                 color = colors.inkSecondary
                             )
                         } else {
-                            recurringRules.forEach { rule ->
+                            val sortedRules = remember(recurringRules) {
+                                recurringRules.sortedByDescending { it.isActive }
+                            }
+                            sortedRules.forEach { rule ->
+                                val nextDueLabel = remember(rule.nextDueEpochMs) {
+                                    Instant.ofEpochMilli(rule.nextDueEpochMs)
+                                        .atZone(ZoneId.systemDefault())
+                                        .toLocalDate()
+                                        .format(SETTINGS_RECURRING_DATE_FMT)
+                                }
+                                val freqLabel = rule.frequency.name.lowercase().replaceFirstChar { it.uppercase() }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(colors.surfaceRaised)
+                                        .background(if (rule.isActive) colors.surfaceRaised else colors.surface)
                                         .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .clickable { editingRecurringRule = rule }
+                                        .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+                                        .testTag("edit_recurring_rule_${rule.id}"),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Default.Alarm,
                                             contentDescription = null,
-                                            tint = colors.ink,
+                                            tint = if (rule.isActive) colors.primary else colors.inkSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = rule.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = if (rule.isActive) colors.ink else colors.inkSecondary
+                                                )
+                                                if (!rule.isActive) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(9999.dp),
+                                                        color = colors.surfaceSunken,
+                                                        border = BorderStroke(1.dp, colors.outline)
+                                                    ) {
+                                                        Text(
+                                                            text = "Paused",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = colors.inkSecondary,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             Text(
-                                                text = rule.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = colors.ink
-                                            )
-                                            Text(
-                                                text = "${rule.frequency.name.lowercase().replaceFirstChar { it.uppercase() }} · ${Money.formatPkr(rule.amountPaisa)}",
+                                                text = if (rule.isActive) {
+                                                    "$freqLabel · ${Money.formatPkr(rule.amountPaisa)} · Next $nextDueLabel"
+                                                } else {
+                                                    "$freqLabel · ${Money.formatPkr(rule.amountPaisa)} · Paused"
+                                                },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = colors.inkSecondary
                                             )
                                         }
                                     }
 
-                                    IconButton(
-                                        onClick = { onDeleteRecurringRule(rule) },
-                                        modifier = Modifier.size(Sizes.minTouch)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
-                                            contentDescription = "Delete rule",
-                                            tint = colors.inkSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { onToggleRecurringRuleActive(rule) },
+                                            modifier = Modifier
+                                                .size(Sizes.minTouch)
+                                                .testTag("toggle_recurring_rule_${rule.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (rule.isActive) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                contentDescription = if (rule.isActive) "Pause rule" else "Resume rule",
+                                                tint = if (rule.isActive) colors.inkSecondary else colors.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onDeleteRecurringRule(rule) },
+                                            modifier = Modifier
+                                                .size(Sizes.minTouch)
+                                                .testTag("delete_recurring_rule_${rule.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = "Delete rule",
+                                                tint = colors.inkSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1280,6 +1352,29 @@ fun SettingsScreen(
         )
     }
 
+    editingRecurringRule?.let { rule ->
+        AddRecurringRuleDialog(
+            accounts = accounts.map { it.account },
+            categories = categories,
+            editingRule = rule,
+            onDismiss = { editingRecurringRule = null },
+            onSave = { title, type, amount, accId, catId, freq, _, note ->
+                onUpdateRecurringRule(
+                    rule.copy(
+                        title = title,
+                        type = type,
+                        amountPaisa = amount,
+                        accountId = accId,
+                        categoryId = catId,
+                        frequency = freq,
+                        note = note
+                    )
+                )
+                editingRecurringRule = null
+            }
+        )
+    }
+
     if (showReconciliationDialog) {
         ReconciliationDialog(
             accounts = accounts,
@@ -1477,6 +1572,7 @@ fun SettingsScreen(
     if (showStatementExportDialog && onGenerateStatement != null) {
         StatementExportDialog(
             allTransactions = allTransactions,
+            accounts = accounts.map { it.account }.filter { !it.isArchived },
             onGenerateFile = onGenerateStatement,
             onDismiss = { showStatementExportDialog = false },
             onSuccess = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },

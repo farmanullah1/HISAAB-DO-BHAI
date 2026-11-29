@@ -1,13 +1,14 @@
 package com.example.ui.security
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
-import android.hardware.fingerprint.FingerprintManager
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -92,13 +93,9 @@ class SecurityManager private constructor(private val context: Context) : Applic
                 BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> BiometricStatus.HW_UNAVAILABLE
                 else -> BiometricStatus.UNAVAILABLE
             }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val fp = context.getSystemService(FingerprintManager::class.java)
-            return if (fp?.isHardwareDetected == true) {
-                if (fp.hasEnrolledFingerprints()) BiometricStatus.AVAILABLE else BiometricStatus.NONE_ENROLLED
-            } else {
-                BiometricStatus.NO_HARDWARE
-            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val hasFp = context.packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+            return if (hasFp) BiometricStatus.AVAILABLE else BiometricStatus.NO_HARDWARE
         }
         return BiometricStatus.UNAVAILABLE
     }
@@ -231,6 +228,7 @@ class SecurityManager private constructor(private val context: Context) : Applic
     }
 
     companion object {
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var INSTANCE: SecurityManager? = null
 

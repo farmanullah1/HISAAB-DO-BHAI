@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +37,8 @@ import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.data.model.TxnTemplateEntity
 import com.example.data.repository.HisaabRepository
+import com.example.ui.components.GlobalErrorBanner
+import com.example.ui.components.LocalHisaabBanner
 import com.example.ui.prayer.NextEventUi
 import com.example.ui.prayer.NextPrayerCard
 import com.example.ui.theme.Space
@@ -229,97 +232,108 @@ fun RedesignedHomeScreen(
         }
     }
 
-    Box(
+    val bannerHost = LocalHisaabBanner.current
+    val isExpanded = windowClass == WindowClass.Expanded
+
+    Column(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (windowClass == WindowClass.Expanded) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(360.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = Space.xl),
-                contentPadding = PaddingValues(top = Space.s, bottom = Space.xxl),
-                horizontalArrangement = Arrangement.spacedBy(Space.l),
-                verticalArrangement = Arrangement.spacedBy(Space.l)
+        HomeTopBar(
+            gregorianDate = gregorianDate,
+            hijriDate = hijriDate,
+            privacyMode = privacyMode,
+            onTogglePrivacy = onTogglePrivacy,
+            onOpenPrayer = onNavigateToPrayer,
+            onOpenSearch = onNavigateToSearch,
+            onOpenCustomize = { showCustomizeSheet = true },
+            modifier = (if (isExpanded) Modifier.fillMaxWidth() else Modifier.widthIn(max = 600.dp))
+                .padding(horizontal = if (isExpanded) Space.xl else Space.l)
+        )
+
+        if (bannerHost != null) {
+            Box(
+                modifier = if (isExpanded) Modifier.fillMaxWidth() else Modifier.widthIn(max = 600.dp)
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    HomeTopBar(
-                        gregorianDate = gregorianDate,
-                        hijriDate = hijriDate,
-                        privacyMode = privacyMode,
-                        onTogglePrivacy = onTogglePrivacy,
-                        onOpenPrayer = onNavigateToPrayer,
-                        onOpenSearch = onNavigateToSearch,
-                        onOpenCustomize = { showCustomizeSheet = true }
-                    )
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    BalanceHeroCard(
-                        totalBalancePaisa = heroTotalBalance,
-                        remainingBalancePaisa = heroRemainingBalance,
-                        incomeMonthPaisa = heroIncomePaisa,
-                        spentMonthPaisa = heroSpentPaisa,
-                        privacyMode = privacyMode,
-                        scopeTitle = scopeName,
-                        onClearScope = { onAccountSelected(null) },
-                        onOpenNetWorth = onNavigateToNetWorth
-                    )
-                }
-
-                val midpoint = (visibleSections.size + 1) / 2
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-                        visibleSections.take(midpoint).forEach { cfg ->
-                            RenderSection(cfg.key)
-                        }
-                    }
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
-                        visibleSections.drop(midpoint).forEach { cfg ->
-                            RenderSection(cfg.key)
-                        }
-                    }
-                }
+                GlobalErrorBanner(
+                    banner = bannerHost.banner,
+                    onRetry = bannerHost.onRetry,
+                    onDismiss = bannerHost.onDismiss,
+                    inline = true
+                )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 600.dp)
-                    .padding(horizontal = Space.l),
-                contentPadding = PaddingValues(top = Space.xs, bottom = Space.xxxl),
-                verticalArrangement = Arrangement.spacedBy(Space.m)
-            ) {
-                item(key = "home_top_bar") {
-                    HomeTopBar(
-                        gregorianDate = gregorianDate,
-                        hijriDate = hijriDate,
-                        privacyMode = privacyMode,
-                        onTogglePrivacy = onTogglePrivacy,
-                        onOpenPrayer = onNavigateToPrayer,
-                        onOpenSearch = onNavigateToSearch,
-                        onOpenCustomize = { showCustomizeSheet = true }
-                    )
-                }
+        }
 
-                item(key = "home_hero_card") {
-                    BalanceHeroCard(
-                        totalBalancePaisa = heroTotalBalance,
-                        remainingBalancePaisa = heroRemainingBalance,
-                        incomeMonthPaisa = heroIncomePaisa,
-                        spentMonthPaisa = heroSpentPaisa,
-                        privacyMode = privacyMode,
-                        scopeTitle = scopeName,
-                        onClearScope = { onAccountSelected(null) },
-                        onOpenNetWorth = onNavigateToNetWorth
-                    )
-                }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            if (isExpanded) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(360.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = Space.xl),
+                    contentPadding = PaddingValues(top = Space.s, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.l),
+                    verticalArrangement = Arrangement.spacedBy(Space.l)
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        BalanceHeroCard(
+                            totalBalancePaisa = heroTotalBalance,
+                            remainingBalancePaisa = heroRemainingBalance,
+                            incomeMonthPaisa = heroIncomePaisa,
+                            spentMonthPaisa = heroSpentPaisa,
+                            privacyMode = privacyMode,
+                            scopeTitle = scopeName,
+                            onClearScope = { onAccountSelected(null) },
+                            onOpenNetWorth = onNavigateToNetWorth
+                        )
+                    }
 
-                items(visibleSections, key = { it.key.name }) { cfg ->
-                    RenderSection(cfg.key)
+                    val midpoint = (visibleSections.size + 1) / 2
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
+                            visibleSections.take(midpoint).forEach { cfg ->
+                                RenderSection(cfg.key)
+                            }
+                        }
+                    }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.l)) {
+                            visibleSections.drop(midpoint).forEach { cfg ->
+                                RenderSection(cfg.key)
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 600.dp)
+                        .padding(horizontal = Space.l),
+                    contentPadding = PaddingValues(top = Space.xs, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(Space.m)
+                ) {
+                    item(key = "home_hero_card") {
+                        BalanceHeroCard(
+                            totalBalancePaisa = heroTotalBalance,
+                            remainingBalancePaisa = heroRemainingBalance,
+                            incomeMonthPaisa = heroIncomePaisa,
+                            spentMonthPaisa = heroSpentPaisa,
+                            privacyMode = privacyMode,
+                            scopeTitle = scopeName,
+                            onClearScope = { onAccountSelected(null) },
+                            onOpenNetWorth = onNavigateToNetWorth
+                        )
+                    }
+
+                    items(visibleSections, key = { it.key.name }) { cfg ->
+                        RenderSection(cfg.key)
+                    }
                 }
             }
         }

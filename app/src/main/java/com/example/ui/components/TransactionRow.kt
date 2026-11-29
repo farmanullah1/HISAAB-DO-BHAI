@@ -61,7 +61,8 @@ fun TransactionRow(
     privacyMode: Boolean,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
-    onNavigateToDebtDetail: ((Long) -> Unit)? = null
+    onNavigateToDebtDetail: ((Long) -> Unit)? = null,
+    onTagClick: ((String) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     val tx = item.transaction
@@ -319,6 +320,7 @@ fun TransactionRow(
             privacyMode = privacyMode,
             onDelete = onDelete,
             onNavigateToDebtDetail = onNavigateToDebtDetail,
+            onTagClick = onTagClick,
             onDismiss = { showDetailDialog = false }
         )
     }

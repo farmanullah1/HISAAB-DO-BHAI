@@ -20,6 +20,9 @@ interface GoalDao {
     @Query("SELECT COALESCE(SUM(e.amountPaisa),0) FROM goal_entry e JOIN savings_goal g ON g.id = e.goalId WHERE g.archived = 0")
     fun observeTotalSetAside(): Flow<Long>
 
+    @Query("SELECT * FROM savings_goal WHERE id = :goalId")
+    suspend fun getGoalById(goalId: Long): SavingsGoalEntity?
+
     @Insert
     suspend fun insertGoal(g: SavingsGoalEntity): Long
 
