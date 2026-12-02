@@ -77,7 +77,7 @@ import com.example.core.dues.DueItem
 import com.example.core.dues.DueKind
 import com.example.core.dues.DueStatus
 import com.example.core.money.PkrFormatter
-import com.example.data.repository.DueRepository
+import kotlinx.coroutines.flow.Flow
 import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
@@ -105,7 +105,7 @@ private val DUES_AGENDA_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPatter
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DuesCalendarScreen(
-    dueRepository: DueRepository,
+    observeDuesRange: (fromDay: Long, toDay: Long) -> Flow<List<DueItem>>,
     onNavigateBack: () -> Unit,
     onOpenSource: (DueItem) -> Unit,
     onConfirmRecurring: ((Long) -> Unit)? = null,
@@ -131,7 +131,7 @@ fun DuesCalendarScreen(
 
     val duesFlow = remember(currentMonth, today) {
         val queryFrom = minOf(startDay - 7, today.minusDays(365).toEpochDay())
-        dueRepository.observeRange(queryFrom, endDay + 7)
+        observeDuesRange(queryFrom, endDay + 7)
     }
     val dues by duesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 

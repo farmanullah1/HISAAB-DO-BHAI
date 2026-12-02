@@ -18,7 +18,7 @@ enum class AccentPreset(
     val description: String,
     val swatchHex: Long
 ) {
-    EMERALD_NOOR("Emerald Noor", "Deep Islamic emerald & warm ivory", 0xFF165B40),
+    EMERALD_NOOR("Emerald Noor", "Frosted emerald glass & warm ivory", 0xFF176B4B),
     AMBER_SAFFRON("Amber Saffron", "Warm antique gold & sandstone", 0xFFB8740E),
     SLATE_INDIGO("Slate Indigo", "Crisp editorial indigo & cool ink", 0xFF33499E),
     TERRACOTTA_CLAY("Terracotta Clay", "Earthy ceramic terracotta & sand", 0xFFA6462F)
@@ -62,82 +62,84 @@ data class HisaabColors(
     val surfaceVariant: Color get() = surfaceSunken
 }
 
+/** Light Glass — warm ivory canvas (#F5F6F3) paired with frosted emerald (#176B4B) & restrained gold (#D7AD55). */
 val HisaabLight = HisaabColors(
-    canvas = Color(0xFFF7F3EC),
+    canvas = Color(0xFFF5F6F3),
     surface = Color(0xFFFFFFFF),
-    surfaceRaised = Color(0xFFFFFDF8),
-    surfaceSunken = Color(0xFFEFE8DB),
-    ink = Color(0xFF1E1A17),
-    inkSecondary = Color(0xFF5E5448),
-    outline = Color(0xFFE0D5C3),
-    outlineStrong = Color(0xFFBFB19B),
-    primary = Color(0xFF165B40),
+    surfaceRaised = Color(0xFFFCFDFA),
+    surfaceSunken = Color(0xFFE7EDE8),
+    ink = Color(0xFF131B16),
+    inkSecondary = Color(0xFF47574E),
+    outline = Color(0xFFD2DDD5),
+    outlineStrong = Color(0xFFADBDB2),
+    primary = Color(0xFF176B4B),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD4EEDB),
-    onPrimaryContainer = Color(0xFF093725),
-    accent = Color(0xFFD99420),
-    onAccent = Color(0xFF2B1C00),
-    accentContainer = Color(0xFFFDF0CF),
-    income = Color(0xFF1B8054),
-    expense = Color(0xFFC84630),
-    transfer = Color(0xFF2563EB),
+    primaryContainer = Color(0xFFD1ECE0),
+    onPrimaryContainer = Color(0xFF073623),
+    accent = Color(0xFFD7AD55),
+    onAccent = Color(0xFF211700),
+    accentContainer = Color(0xFFF9EED2),
+    income = Color(0xFF1A875F),
+    expense = Color(0xFFC9403C),
+    transfer = Color(0xFF2764C7),
     debt = Color(0xFF1E3A8A),
-    committee = Color(0xFF7C3AED),
-    charity = Color(0xFF059669),
-    prayer = Color(0xFF0D7355),
-    warning = Color(0xFFB45309),
-    error = Color(0xFFDC2626),
-    success = Color(0xFF1B8054),
-    heroTop = Color(0xFF165B40),
-    heroBottom = Color(0xFF0E3E2B),
+    committee = Color(0xFF6D28D9),
+    charity = Color(0xFF047857),
+    prayer = Color(0xFF0F6B51),
+    warning = Color(0xFFAD6809),
+    error = Color(0xFFC62828),
+    success = Color(0xFF1A875F),
+    heroTop = Color(0xFF176B4B),
+    heroBottom = Color(0xFF0C422D),
     onHero = Color(0xFFFFFFFF),
-    onHeroSecondary = Color(0xFFD4EEDB),
+    onHeroSecondary = Color(0xFFA4D7BE),
     isDark = false
 )
 
+/** Dark Glass — deep charcoal canvas (#101512) with pine-tinted frosted glass (#202923) & mint emerald (#A4D7BE). */
 val HisaabDark = HisaabColors(
-    canvas = Color(0xFF14110E),
-    surface = Color(0xFF1D1914),
-    surfaceRaised = Color(0xFF27221B),
-    surfaceSunken = Color(0xFF0E0C0A),
-    ink = Color(0xFFF2EBDD),
-    inkSecondary = Color(0xFFBDB1A0),
-    outline = Color(0xFF3A332A),
-    outlineStrong = Color(0xFF5A4F41),
-    primary = Color(0xFF7FD1A8),
-    onPrimary = Color(0xFF06281B),
-    primaryContainer = Color(0xFF1B4A38),
-    onPrimaryContainer = Color(0xFFCFEFDD),
-    accent = Color(0xFFE8B84A),
-    onAccent = Color(0xFF2A1E00),
-    accentContainer = Color(0xFF4A3A10),
-    income = Color(0xFF6FD3A0),
-    expense = Color(0xFFF0907A),
-    transfer = Color(0xFF8FB1E3),
+    canvas = Color(0xFF101512),
+    surface = Color(0xFF171E1A),
+    surfaceRaised = Color(0xFF202923),
+    surfaceSunken = Color(0xFF0A0E0B),
+    ink = Color(0xFFEEF3EF),
+    inkSecondary = Color(0xFFB3C0B7),
+    outline = Color(0xFF2D3A32),
+    outlineStrong = Color(0xFF475B4E),
+    primary = Color(0xFFA4D7BE),
+    onPrimary = Color(0xFF072E1E),
+    primaryContainer = Color(0xFF164734),
+    onPrimaryContainer = Color(0xFFD6F3E4),
+    accent = Color(0xFFD7AD55),
+    onAccent = Color(0xFF231800),
+    accentContainer = Color(0xFF3E3012),
+    income = Color(0xFF28A879),
+    expense = Color(0xFFE46D69),
+    transfer = Color(0xFF6497E8),
     debt = Color(0xFFE3B866),
     committee = Color(0xFFC4A8EE),
-    charity = Color(0xFFEE9DBA),
+    charity = Color(0xFF7CD4B2),
     prayer = Color(0xFF7CCBD6),
-    warning = Color(0xFFF2B65A),
+    warning = Color(0xFFE5A845),
     error = Color(0xFFF2B8B5),
-    success = Color(0xFF6FD3A0),
-    heroTop = Color(0xFF1F5A44),
-    heroBottom = Color(0xFF123B2D),
-    onHero = Color(0xFFF4F1E8),
-    onHeroSecondary = Color(0xFFC9D8CF),
+    success = Color(0xFF28A879),
+    heroTop = Color(0xFF195840),
+    heroBottom = Color(0xFF0D3022),
+    onHero = Color(0xFFF4F7F5),
+    onHeroSecondary = Color(0xFFA4D7BE),
     isDark = true
 )
 
-/** True black for AMOLED with crisp 1dp border hierarchy so cards remain clearly layered. */
+/** True black for AMOLED with crisp 1dp border hierarchy so glass cards remain clearly layered. */
 val HisaabAmoled = HisaabDark.copy(
     canvas = Color(0xFF000000),
-    surface = Color(0xFF0E0D0B),
-    surfaceRaised = Color(0xFF171512),
-    surfaceSunken = Color(0xFF060504),
-    outline = Color(0xFF2F2921),
-    outlineStrong = Color(0xFF4C4337),
-    heroTop = Color(0xFF17402F),
-    heroBottom = Color(0xFF0A1F17)
+    surface = Color(0xFF0A0F0C),
+    surfaceRaised = Color(0xFF131B16),
+    surfaceSunken = Color(0xFF050806),
+    outline = Color(0xFF222E27),
+    outlineStrong = Color(0xFF394D41),
+    heroTop = Color(0xFF144633),
+    heroBottom = Color(0xFF081F16)
 )
 
 fun tokensFor(
@@ -157,9 +159,9 @@ fun tokensFor(
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFFCE9C8),
             onPrimaryContainer = Color(0xFF4A2B00),
-            accent = Color(0xFF165B40),
+            accent = Color(0xFF176B4B),
             onAccent = Color(0xFFFFFFFF),
-            accentContainer = Color(0xFFD9EFE1),
+            accentContainer = Color(0xFFD1ECE0),
             heroTop = Color(0xFF9E610B),
             heroBottom = Color(0xFF693E04),
             onHeroSecondary = Color(0xFFFCE9C8)
@@ -168,8 +170,9 @@ fun tokensFor(
             onPrimary = Color(0xFF321E00),
             primaryContainer = Color(0xFF4D330B),
             onPrimaryContainer = Color(0xFFFCE5BE),
-            accent = Color(0xFF7FD1A8),
-            accentContainer = Color(0xFF173D2E),
+            accent = Color(0xFFA4D7BE),
+            onAccent = Color(0xFF072E1E),
+            accentContainer = Color(0xFF164734),
             heroTop = if (amoled) Color(0xFF47300A) else Color(0xFF5A3C0D),
             heroBottom = if (amoled) Color(0xFF201504) else Color(0xFF332106),
             onHeroSecondary = Color(0xFFF3DEC0)
@@ -179,7 +182,8 @@ fun tokensFor(
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFDEE5FF),
             onPrimaryContainer = Color(0xFF102059),
-            accent = Color(0xFFD99420),
+            accent = Color(0xFFD7AD55),
+            onAccent = Color(0xFF211700),
             heroTop = Color(0xFF2D4394),
             heroBottom = Color(0xFF1B2B66),
             onHeroSecondary = Color(0xFFD6E0FF)
@@ -197,9 +201,9 @@ fun tokensFor(
             onPrimary = Color(0xFFFFFFFF),
             primaryContainer = Color(0xFFFCE0D8),
             onPrimaryContainer = Color(0xFF4D180D),
-            accent = Color(0xFF165B40),
+            accent = Color(0xFF176B4B),
             onAccent = Color(0xFFFFFFFF),
-            accentContainer = Color(0xFFD7EEE2),
+            accentContainer = Color(0xFFD1ECE0),
             heroTop = Color(0xFF9E3F2A),
             heroBottom = Color(0xFF692618),
             onHeroSecondary = Color(0xFFFCE0D8)
@@ -226,10 +230,10 @@ fun harmonizeWithDynamicScheme(
         else -> HisaabDark
     }
 
-    val canvasColor = if (dark && amoled) base.canvas else dynamicScheme.background
-    val surfaceColor = if (dark && amoled) base.surface else dynamicScheme.surface
-    val raisedColor = if (dark && amoled) base.surfaceRaised else dynamicScheme.surfaceContainerHigh
-    val sunkenColor = if (dark && amoled) base.surfaceSunken else dynamicScheme.surfaceContainerHighest
+    val canvasColor = if (dark && amoled) base.canvas else lerp(base.canvas, dynamicScheme.background, 0.72f)
+    val surfaceColor = if (dark && amoled) base.surface else lerp(base.surface, dynamicScheme.surface, 0.75f)
+    val raisedColor = if (dark && amoled) base.surfaceRaised else lerp(base.surfaceRaised, dynamicScheme.surfaceContainerHigh, 0.72f)
+    val sunkenColor = if (dark && amoled) base.surfaceSunken else lerp(base.surfaceSunken, dynamicScheme.surfaceContainerHighest, 0.72f)
     val inkColor = if (dark && amoled) {
         base.ink
     } else {
@@ -251,8 +255,9 @@ fun harmonizeWithDynamicScheme(
         )
     }
 
+    val blendedPrimary = lerp(base.primary, dynamicScheme.primary, 0.65f)
     val rawPrimaryColor = ensureContrastRatio(
-        fg = dynamicScheme.primary,
+        fg = blendedPrimary,
         bg = surfaceColor,
         minRatio = 3.0,
         fallback = base.primary
@@ -265,7 +270,7 @@ fun harmonizeWithDynamicScheme(
         fallback = bestInkFor(primaryColor)
     )
     val rawAccentColor = ensureContrastRatio(
-        fg = dynamicScheme.secondary,
+        fg = lerp(base.accent, dynamicScheme.secondary, 0.55f),
         bg = surfaceColor,
         minRatio = 3.0,
         fallback = base.accent
@@ -279,9 +284,9 @@ fun harmonizeWithDynamicScheme(
     )
 
     val rawHeroTop = if (!dark) {
-        lerp(primaryColor, Color(0xFF0A0A0A), 0.25f)
+        lerp(primaryColor, Color(0xFF091E15), 0.28f)
     } else {
-        lerp(dynamicScheme.primaryContainer, Color(0xFF060606), if (amoled) 0.38f else 0.16f)
+        lerp(dynamicScheme.primaryContainer, Color(0xFF06120D), if (amoled) 0.42f else 0.18f)
     }
     val heroTopColor = if (relativeLum(rawHeroTop) > 0.16) {
         lerp(rawHeroTop, Color(0xFF07100C), 0.45f)
@@ -289,9 +294,9 @@ fun harmonizeWithDynamicScheme(
         rawHeroTop
     }
     val heroBottomColor = if (!dark) {
-        lerp(heroTopColor, Color(0xFF050505), 0.35f)
+        lerp(heroTopColor, Color(0xFF04110B), 0.36f)
     } else {
-        lerp(dynamicScheme.primaryContainer, Color(0xFF020202), if (amoled) 0.68f else 0.46f)
+        lerp(dynamicScheme.primaryContainer, Color(0xFF020705), if (amoled) 0.70f else 0.48f)
     }
     val onHeroColor = ensureContrastRatioMulti(
         fg = Color.White,
@@ -313,8 +318,8 @@ fun harmonizeWithDynamicScheme(
         surfaceSunken = sunkenColor,
         ink = inkColor,
         inkSecondary = inkSecColor,
-        outline = if (dark && amoled) base.outline else dynamicScheme.outlineVariant,
-        outlineStrong = if (dark && amoled) base.outlineStrong else dynamicScheme.outline,
+        outline = if (dark && amoled) base.outline else lerp(base.outline, dynamicScheme.outlineVariant, 0.65f),
+        outlineStrong = if (dark && amoled) base.outlineStrong else lerp(base.outlineStrong, dynamicScheme.outline, 0.65f),
         primary = primaryColor,
         onPrimary = onPrimaryColor,
         primaryContainer = dynamicScheme.primaryContainer,
@@ -334,7 +339,7 @@ fun harmonizeWithDynamicScheme(
     )
 }
 
-private fun relativeLum(color: Color): Double {
+internal fun relativeLum(color: Color): Double {
     fun linear(v: Float): Double {
         val d = v.toDouble()
         return if (d <= 0.04045) d / 12.92 else ((d + 0.055) / 1.055).pow(2.4)
@@ -342,7 +347,7 @@ private fun relativeLum(color: Color): Double {
     return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
 }
 
-private fun contrastRatioBetween(c1: Color, c2: Color): Double {
+internal fun contrastRatioBetween(c1: Color, c2: Color): Double {
     val l1 = relativeLum(c1)
     val l2 = relativeLum(c2)
     return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
@@ -400,7 +405,7 @@ fun animateHisaabColors(
     reduceMotion: Boolean
 ): HisaabColors {
     if (reduceMotion) return target
-    val spec = tween<Color>(durationMillis = 240)
+    val spec = tween<Color>(durationMillis = Motion.NORMAL)
     return HisaabColors(
         canvas = animateColorAsState(target.canvas, spec, label = "canvas").value,
         surface = animateColorAsState(target.surface, spec, label = "surface").value,
@@ -502,10 +507,15 @@ fun HisaabColors.toMaterial(): ColorScheme =
         onErrorContainer = Color(0xFF7F1D1D)
     )
 
-/** Convenience accessor: HisaabTheme.colors.income */
+/** Convenience accessor: HisaabTheme.colors.income, HisaabTheme.glass.cardFill */
 object HisaabTheme {
     val colors: HisaabColors
         @Composable
         @ReadOnlyComposable
         get() = LocalHisaabColors.current
+
+    val glass: HisaabGlassTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalHisaabGlass.current
 }

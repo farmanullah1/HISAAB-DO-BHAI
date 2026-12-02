@@ -53,7 +53,7 @@ fun RestoreDataDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Paste a valid Hisaab JSON backup archive. Valid records will be imported into your local ledger.",
+                    text = "Paste a valid Hisaab JSON backup. Validating succeeds before any data changes, and restoring will replace your current local ledger. Prefer encrypted .hisaab backups for full receipt protection.",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary
                 )

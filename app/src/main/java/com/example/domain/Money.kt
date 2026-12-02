@@ -56,12 +56,12 @@ object Money {
 
     /**
      * Parses a user input string into paisa (Long).
-     * Accept: "0", "100", "100.5", "1234.56"
-     * Reject: negative, >2 decimals, blank, non-numeric, multiple dots.
+     * Accept: "0", "100", "100.5", "1234.56" (including Unicode digits via core Money.normalizeDigits).
+     * Reject: negative, >2 decimals, blank, non-numeric, multiple dots, overflow.
      * Returns null on invalid (never throws).
      */
     fun parsePaisa(input: String): Long? {
-        val trimmed = input.trim()
+        val trimmed = com.example.core.money.Money.normalizeDigits(input.trim())
         if (trimmed.isEmpty()) return null
         if (trimmed.startsWith("-") || trimmed.startsWith("+")) return null
 
@@ -70,27 +70,27 @@ object Money {
 
         val wholePartStr = parts[0]
         if (wholePartStr.isEmpty()) return null
-        if (!wholePartStr.all { it.isDigit() }) return null
+        if (!wholePartStr.all { it in '0'..'9' }) return null
 
         val wholeRupees = wholePartStr.toLongOrNull() ?: return null
 
         val fractionPaisa = if (parts.size == 2) {
             val fractionStr = parts[1]
-            if (!fractionStr.all { it.isDigit() }) return null
+            if (!fractionStr.all { it in '0'..'9' }) return null
             when (fractionStr.length) {
                 0 -> 0L
                 1 -> (fractionStr + "0").toLong()
                 2 -> fractionStr.toLong()
-                else -> return null // More than 2 decimal places rejected
+                else -> return null
             }
         } else {
             0L
         }
 
-        // Check for potential overflow
-        if (wholeRupees > Long.MAX_VALUE / 100 - fractionPaisa) return null
-
-        return wholeRupees * 100 + fractionPaisa
+        return runCatching {
+            val wholePaisa = Math.multiplyExact(wholeRupees, com.example.core.money.Money.PAISA_PER_RUPEE)
+            com.example.core.money.Money.addExact(wholePaisa, fractionPaisa)
+        }.getOrNull()
     }
 
     /**
@@ -105,8 +105,8 @@ object Money {
      * Converts raw paisa (Long) into a standard decimal string (e.g. 10000L -> "100", 12345L -> "123.45").
      */
     fun toDecimalString(paisa: Long): String {
-        val rupees = paisa / 100
-        val remainingPaisa = paisa % 100
+        val rupees = paisa / com.example.core.money.Money.PAISA_PER_RUPEE
+        val remainingPaisa = paisa % com.example.core.money.Money.PAISA_PER_RUPEE
         return if (remainingPaisa == 0L) "$rupees" else "$rupees.${String.format(Locale.US, "%02d", remainingPaisa)}"
     }
 
@@ -118,8 +118,12 @@ object Money {
         if (incrementRupees <= 0L) return buffer
         val currentPaisa = keypadBufferToPaisa(buffer)
         val maxPaisa = 999_999_999_99L
-        val deltaPaisa = if (incrementRupees > maxPaisa / 100L) maxPaisa else incrementRupees * 100L
-        val sum = if (currentPaisa > maxPaisa - deltaPaisa) maxPaisa else currentPaisa + deltaPaisa
+        val deltaPaisa = if (incrementRupees > maxPaisa / com.example.core.money.Money.PAISA_PER_RUPEE) {
+            maxPaisa
+        } else {
+            Math.multiplyExact(incrementRupees, com.example.core.money.Money.PAISA_PER_RUPEE)
+        }
+        val sum = if (currentPaisa > maxPaisa - deltaPaisa) maxPaisa else com.example.core.money.Money.addExact(currentPaisa, deltaPaisa)
         return if (sum == 0L) "" else toDecimalString(sum)
     }
 }

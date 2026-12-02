@@ -81,7 +81,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     private val repository = HisaabRepository.getInstance(application)
     val securityManager = SecurityManager.getInstance(application)
 
-    private var lastDeletedTransaction: TransactionEntity? = null
+    private var lastDeletedTransactions: List<TransactionEntity> = emptyList()
     private var lastBatchDeletedTransactions: List<TransactionEntity> = emptyList()
     private var lastDeletedNeed: NeedEntity? = null
 
@@ -202,6 +202,13 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setReduceMotion(enabled: Boolean) {
         repository.setReduceMotion(enabled)
+    }
+
+    val reduceTransparency: StateFlow<Boolean> = repository.reduceTransparency
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun setReduceTransparency(enabled: Boolean) {
+        repository.setReduceTransparency(enabled)
     }
 
     val useWallpaperColors: StateFlow<Boolean> = repository.useWallpaperColors
@@ -417,16 +424,17 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun deleteTransaction(txId: Long) {
         launchSafe("Could not delete transaction") {
-            val deleted = repository.deleteTransaction(txId)
-            lastDeletedTransaction = deleted
+            val deleted = repository.deleteTransactionGroup(txId)
+            lastDeletedTransactions = deleted
         }
     }
 
     fun undoDeleteTransaction() {
-        val tx = lastDeletedTransaction ?: return
+        val txs = lastDeletedTransactions
+        if (txs.isEmpty()) return
         launchSafe("Could not restore deleted transaction") {
-            repository.restoreTransaction(tx)
-            lastDeletedTransaction = null
+            repository.restoreTransactions(txs)
+            lastDeletedTransactions = emptyList()
         }
     }
 
@@ -897,6 +905,17 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun onVaultResetCompleted() {
+        lastDeletedTransactions = emptyList()
+        lastBatchDeletedTransactions = emptyList()
+        lastDeletedNeed = null
+        _bannerMessage.value = null
+        repository.reloadPreferencesFromStorage()
+        launchSafe("Unable to re-initialize local ledger") {
+            repository.seedInitialDataIfNeeded()
+        }
+    }
+
     // --- Debts Actions ---
     fun createDebt(
         personName: String,
@@ -1296,4 +1315,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
             repository.deleteUserReminder(reminderId)
         }
     }
+
+    fun observeDuesRange(fromDay: Long, toDay: Long): Flow<List<com.example.core.dues.DueItem>> =
+        repository.observeDuesRange(fromDay, toDay)
 }

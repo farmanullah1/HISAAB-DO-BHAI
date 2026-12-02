@@ -33,6 +33,7 @@ object StatementExporter {
         accountId: Long?
     ): List<TransactionItem> = transactions.filter { item ->
         val tx = item.transaction
+        if (tx.voidedAtEpochMs != null) return@filter false
         val matchesStart = startEpochMs == null || tx.dateEpochMs >= startEpochMs
         val matchesEnd = endEpochMs == null || tx.dateEpochMs <= endEpochMs
         val matchesAccount = accountId == null ||
@@ -62,40 +63,56 @@ object StatementExporter {
         val dir = File(context.cacheDir, "statements").apply { mkdirs() }
         val safeName = periodLabel.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_')
         val outFile = File(dir, "hisaab_statement_${safeName}_${System.currentTimeMillis()}.csv")
+        val activeTransactions = transactions.filter { it.transaction.voidedAtEpochMs == null }
 
         val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-        val sb = StringBuilder()
-        sb.appendLine("Statement Period,${csvEscape(periodLabel)}")
-        val totalIncome = transactions.filter { it.transaction.type == TransactionType.INCOME }.sumOf { it.transaction.amountPaisa }
-        val totalExpense = transactions.filter { it.transaction.type == TransactionType.EXPENSE }.sumOf { it.transaction.amountPaisa }
-        sb.appendLine("Total Income,${csvEscape(PkrFormatter.formatPaisa(totalIncome))}")
-        sb.appendLine("Total Expense,${csvEscape(PkrFormatter.formatPaisa(totalExpense))}")
-        sb.appendLine("Net Flow,${csvEscape(PkrFormatter.formatPaisa(totalIncome - totalExpense))}")
-        sb.appendLine()
-        sb.appendLine("Account Balances")
-        sb.appendLine("Account Name,Type,Current Balance (PKR)")
-        accounts.forEach { acc ->
-            sb.appendLine("${csvEscape(acc.account.name)},${csvEscape(acc.account.type.name)},${csvEscape(PkrFormatter.formatPaisa(acc.balancePaisa))}")
-        }
-        sb.appendLine()
-        sb.appendLine("Date,Type,Category,From Account,To Account,Amount (PKR),Note")
+        val totalIncome = activeTransactions
+            .filter { it.transaction.type == TransactionType.INCOME }
+            .sumOf { it.transaction.amountPaisa }
+        val totalExpense = activeTransactions
+            .filter { it.transaction.type == TransactionType.EXPENSE }
+            .sumOf { it.transaction.amountPaisa }
 
-        transactions.forEach { item ->
-            val tx = item.transaction
-            sb.appendLine(
-                listOf(
-                    csvEscape(dateFmt.format(Date(tx.dateEpochMs))),
-                    csvEscape(tx.type.name),
-                    csvEscape(item.categoryName ?: "-"),
-                    csvEscape(item.fromAccountName ?: "-"),
-                    csvEscape(item.toAccountName ?: "-"),
-                    csvEscape(String.format(Locale.US, "%.2f", tx.amountPaisa / 100.0)),
-                    csvEscape(tx.note)
-                ).joinToString(",")
+        outFile.bufferedWriter(Charsets.UTF_8).use { writer ->
+            CsvWriter.writeBom(writer)
+            CsvWriter.writeRow(writer, listOf("Statement Period", CsvWriter.safeText(periodLabel)))
+            CsvWriter.writeRow(writer, listOf("Total Income (PKR)", CsvWriter.amount(totalIncome)))
+            CsvWriter.writeRow(writer, listOf("Total Expense (PKR)", CsvWriter.amount(totalExpense)))
+            CsvWriter.writeRow(writer, listOf("Net Flow (PKR)", CsvWriter.amount(totalIncome - totalExpense)))
+            CsvWriter.writeRow(writer, emptyList())
+            CsvWriter.writeRow(writer, listOf("Account Balances"))
+            CsvWriter.writeRow(writer, listOf("Account Name", "Type", "Current Balance (PKR)"))
+            accounts.forEach { acc ->
+                CsvWriter.writeRow(
+                    writer,
+                    listOf(
+                        CsvWriter.safeText(acc.account.name),
+                        CsvWriter.safeText(acc.account.type.name),
+                        CsvWriter.amount(acc.balancePaisa)
+                    )
+                )
+            }
+            CsvWriter.writeRow(writer, emptyList())
+            CsvWriter.writeRow(
+                writer,
+                listOf("Date", "Type", "Category", "From Account", "To Account", "Amount (PKR)", "Note")
             )
+            activeTransactions.forEach { item ->
+                val tx = item.transaction
+                CsvWriter.writeRow(
+                    writer,
+                    listOf(
+                        dateFmt.format(Date(tx.dateEpochMs)),
+                        tx.type.name,
+                        CsvWriter.safeText(item.categoryName ?: "-"),
+                        CsvWriter.safeText(item.fromAccountName ?: "-"),
+                        CsvWriter.safeText(item.toAccountName ?: "-"),
+                        CsvWriter.amount(tx.amountPaisa),
+                        CsvWriter.safeText(tx.note.replace('\r', ' ').replace('\n', ' '))
+                    )
+                )
+            }
         }
-
-        outFile.writeText(sb.toString())
         outFile
     }
 
@@ -108,6 +125,7 @@ object StatementExporter {
         val dir = File(context.cacheDir, "statements").apply { mkdirs() }
         val safeName = periodLabel.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_')
         val outFile = File(dir, "hisaab_statement_${safeName}_${System.currentTimeMillis()}.pdf")
+        val activeTransactions = transactions.filter { it.transaction.voidedAtEpochMs == null }
 
         val pdf = PdfDocument()
         val pageWidth = 595
@@ -172,8 +190,8 @@ object StatementExporter {
             color = Color.rgb(247, 243, 236)
         }
 
-        val totalIncome = transactions.filter { it.transaction.type == TransactionType.INCOME }.sumOf { it.transaction.amountPaisa }
-        val totalExpense = transactions.filter { it.transaction.type == TransactionType.EXPENSE }.sumOf { it.transaction.amountPaisa }
+        val totalIncome = activeTransactions.filter { it.transaction.type == TransactionType.INCOME }.sumOf { it.transaction.amountPaisa }
+        val totalExpense = activeTransactions.filter { it.transaction.type == TransactionType.EXPENSE }.sumOf { it.transaction.amountPaisa }
         val netFlow = totalIncome - totalExpense
         val totalNetWorth = accounts.sumOf { it.balancePaisa }
 
@@ -206,7 +224,7 @@ object StatementExporter {
         canvas.drawText("Expenses: ${PkrFormatter.formatPaisa(totalExpense)}", margin + 205f, y + 36f, bodyPaint)
         canvas.drawText("Net Flow: ${PkrFormatter.formatPaisa(netFlow)}", margin + 390f, y + 36f, bodyPaint)
         canvas.drawText(
-            "Total Wallet Balances: ${PkrFormatter.formatPaisa(totalNetWorth)}  (${transactions.size} entries)",
+            "Total Wallet Balances: ${PkrFormatter.formatPaisa(totalNetWorth)}  (${activeTransactions.size} entries)",
             margin + 12f,
             y + 54f,
             labelPaint
@@ -243,10 +261,10 @@ object StatementExporter {
 
         val rowDateFmt = SimpleDateFormat("dd MMM yy", Locale.US)
 
-        if (transactions.isEmpty()) {
+        if (activeTransactions.isEmpty()) {
             canvas.drawText("No transactions recorded for this period.", margin, y + 8f, labelPaint)
         } else {
-            transactions.forEach { item ->
+            activeTransactions.forEach { item ->
                 if (y > pageHeight - 62f) {
                     drawFooter(canvas, pageNumber)
                     pdf.finishPage(page)
@@ -314,12 +332,5 @@ object StatementExporter {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, "Share ${format.label}"))
-    }
-
-    private fun csvEscape(raw: String): String {
-        val sanitized = raw.replace("\r", " ").replace("\n", " ")
-        return if (sanitized.contains(',') || sanitized.contains('"')) {
-            "\"${sanitized.replace("\"", "\"\"")}\""
-        } else sanitized
     }
 }

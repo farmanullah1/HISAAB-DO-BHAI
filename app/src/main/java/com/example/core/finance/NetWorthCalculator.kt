@@ -40,11 +40,17 @@ object NetWorthCalculator {
         val goalsPaisa = savingsGoals.sumOf { max(0L, it.savedPaisa) }
 
         val receivables = debts
-            .filter { it.debt.status == DebtStatus.ACTIVE && it.debt.direction == DebtDirection.I_GAVE }
+            .filter {
+                (it.debt.status == DebtStatus.ACTIVE || it.debt.status == DebtStatus.PARTIALLY_PAID) &&
+                    it.debt.direction == DebtDirection.I_GAVE
+            }
             .sumOf { max(0L, it.outstandingPaisa) }
 
         val payables = debts
-            .filter { it.debt.status == DebtStatus.ACTIVE && it.debt.direction == DebtDirection.I_TOOK }
+            .filter {
+                (it.debt.status == DebtStatus.ACTIVE || it.debt.status == DebtStatus.PARTIALLY_PAID) &&
+                    it.debt.direction == DebtDirection.I_TOOK
+            }
             .sumOf { max(0L, it.outstandingPaisa) }
 
         val totalAssets = positiveCashPaisa + goalsPaisa + receivables

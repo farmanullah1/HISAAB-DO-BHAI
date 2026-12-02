@@ -40,12 +40,15 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -57,8 +60,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.LocalHaptics
 import com.example.ui.theme.Elev
+import com.example.ui.theme.GlassAtmosphereBackdrop
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
@@ -95,11 +100,9 @@ fun AdaptiveScaffold(
             } else {
                 0.dp
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(c.canvas)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                GlassAtmosphereBackdrop()
+
                 content(PaddingValues(bottom = barSpace))
 
                 if (showNavigationChrome) {
@@ -118,7 +121,7 @@ fun AdaptiveScaffold(
                     exit = fadeOut() + slideOutVertically { it / 2 },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 ) {
-                    FloatingNavBar(
+                    GlassNavigationBar(
                         items = items,
                         current = currentRoute,
                         onNavigate = onNavigate
@@ -126,27 +129,26 @@ fun AdaptiveScaffold(
                 }
             }
         } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(c.canvas)
-            ) {
-                if (showNavigationChrome) {
-                    HisaabRail(
-                        items = items,
-                        currentRoute = currentRoute,
-                        onNavigate = onNavigate,
-                        fab = fab,
-                        railHeader = railHeader,
-                        expanded = cls == WindowClass.Expanded
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                ) {
-                    content(PaddingValues(0.dp))
+            Box(modifier = Modifier.fillMaxSize()) {
+                GlassAtmosphereBackdrop()
+                Row(modifier = Modifier.fillMaxSize()) {
+                    if (showNavigationChrome) {
+                        GlassNavigationRail(
+                            items = items,
+                            currentRoute = currentRoute,
+                            onNavigate = onNavigate,
+                            fab = fab,
+                            railHeader = railHeader,
+                            expanded = cls == WindowClass.Expanded
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        content(PaddingValues(0.dp))
+                    }
                 }
             }
         }
@@ -154,15 +156,22 @@ fun AdaptiveScaffold(
 }
 
 @Composable
-private fun FloatingNavBar(
+fun GlassNavigationBar(
     items: List<NavItem>,
     current: String?,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val reduceMotion = LocalReduceMotion.current
     val haptics = LocalHaptics.current
+
+    val rimBrush = remember(glass.borderHighlight, glass.borderEdge, glass.borderShadow) {
+        Brush.linearGradient(
+            listOf(glass.borderHighlight, glass.borderEdge, glass.borderShadow)
+        )
+    }
 
     Surface(
         modifier = modifier
@@ -172,9 +181,9 @@ private fun FloatingNavBar(
             .widthIn(max = 520.dp)
             .height(64.dp),
         shape = RoundedCornerShape(Radius.pill),
-        color = c.surfaceRaised,
-        border = BorderStroke(1.dp, c.outline),
-        shadowElevation = Elev.raised
+        color = glass.chromeFill,
+        border = BorderStroke(1.dp, rimBrush),
+        shadowElevation = if (c.isDark && c.canvas == Color.Black) 0.dp else Elev.raised
     ) {
         Row(
             modifier = Modifier
@@ -186,8 +195,12 @@ private fun FloatingNavBar(
             items.forEach { item ->
                 val selected = current?.startsWith(item.route) == true
                 val bg by animateColorAsState(
-                    targetValue = if (selected) c.primaryContainer else Color.Transparent,
-                    animationSpec = tween(if (reduceMotion) 0 else 160),
+                    targetValue = if (selected) {
+                        c.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.88f else 1f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = tween(if (reduceMotion) 0 else Motion.FAST),
                     label = "navBg"
                 )
                 val tint = if (selected) c.onPrimaryContainer else c.inkSecondary
@@ -229,7 +242,7 @@ private fun FloatingNavBar(
 }
 
 @Composable
-private fun HisaabRail(
+fun GlassNavigationRail(
     items: List<NavItem>,
     currentRoute: String?,
     onNavigate: (String) -> Unit,
@@ -239,51 +252,58 @@ private fun HisaabRail(
     modifier: Modifier = Modifier
 ) {
     val c = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val railWidth = if (expanded) 104.dp else 80.dp
 
-    NavigationRail(
-        modifier = modifier.width(railWidth),
-        containerColor = c.surface,
-        contentColor = c.ink,
-        header = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Space.m),
-                modifier = Modifier.padding(vertical = Space.s)
-            ) {
-                fab()
-                railHeader()
+    Row(modifier = modifier.fillMaxHeight()) {
+        NavigationRail(
+            modifier = Modifier.width(railWidth),
+            containerColor = glass.chromeFill,
+            contentColor = c.ink,
+            header = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.m),
+                    modifier = Modifier.padding(vertical = Space.s)
+                ) {
+                    fab()
+                    railHeader()
+                }
+            }
+        ) {
+            Spacer(Modifier.height(Space.m))
+            items.forEach { item ->
+                val selected = currentRoute?.startsWith(item.route) == true
+                NavigationRailItem(
+                    selected = selected,
+                    onClick = { onNavigate(item.route) },
+                    icon = {
+                        Icon(
+                            imageVector = if (selected) item.selectedIcon else item.icon,
+                            contentDescription = stringResource(item.label)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = stringResource(item.label),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    },
+                    alwaysShowLabel = true,
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = c.onPrimaryContainer,
+                        selectedTextColor = c.onPrimaryContainer,
+                        indicatorColor = c.primaryContainer,
+                        unselectedIconColor = c.inkSecondary,
+                        unselectedTextColor = c.inkSecondary
+                    )
+                )
             }
         }
-    ) {
-        Spacer(Modifier.height(Space.m))
-        items.forEach { item ->
-            val selected = currentRoute?.startsWith(item.route) == true
-            NavigationRailItem(
-                selected = selected,
-                onClick = { onNavigate(item.route) },
-                icon = {
-                    Icon(
-                        imageVector = if (selected) item.selectedIcon else item.icon,
-                        contentDescription = stringResource(item.label)
-                    )
-                },
-                label = {
-                    Text(
-                        text = stringResource(item.label),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
-                    )
-                },
-                alwaysShowLabel = true,
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = c.onPrimaryContainer,
-                    selectedTextColor = c.onPrimaryContainer,
-                    indicatorColor = c.primaryContainer,
-                    unselectedIconColor = c.inkSecondary,
-                    unselectedTextColor = c.inkSecondary
-                )
-            )
-        }
+        VerticalDivider(
+            thickness = 0.75.dp,
+            color = glass.borderEdge.copy(alpha = 0.7f)
+        )
     }
 }

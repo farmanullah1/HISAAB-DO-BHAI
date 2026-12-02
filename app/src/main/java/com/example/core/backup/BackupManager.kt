@@ -2,10 +2,10 @@ package com.example.core.backup
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.example.BuildConfig
 import com.example.data.database.HisaabDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -32,11 +32,32 @@ data class BackupRestoreSummary(
 )
 
 object BackupManager {
+    private const val SUPPORTED_FORMAT_VERSION = 1
+    private const val SUPPORTED_MAX_SCHEMA_VERSION = 6
 
     private fun sha256(data: ByteArray): String {
         val md = MessageDigest.getInstance("SHA-256")
         val digest = md.digest(data)
         return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    internal fun sanitizeReceiptEntryName(entryName: String, receiptsDir: File): File {
+        val relative = entryName.removePrefix("receipts/")
+        if (relative.isBlank() ||
+            relative.contains('\u0000') ||
+            relative.contains("..") ||
+            relative.contains('/') ||
+            relative.contains('\\') ||
+            relative.startsWith(".")
+        ) {
+            throw BackupCrypto.BackupException("Invalid receipt path in backup archive")
+        }
+        val baseCanonical = receiptsDir.canonicalFile
+        val targetCanonical = File(baseCanonical, relative).canonicalFile
+        if (targetCanonical.parentFile != baseCanonical) {
+            throw BackupCrypto.BackupException("Unsafe receipt path traversal detected")
+        }
+        return targetCanonical
     }
 
     suspend fun createEncryptedBackup(context: Context, passphrase: CharArray): ByteArray = withContext(Dispatchers.IO) {
@@ -59,9 +80,9 @@ object BackupManager {
         val receiptFiles = receiptsDir.listFiles()?.filter { it.isFile } ?: emptyList()
 
         val manifest = JSONObject().apply {
-            put("formatVersion", 1)
-            put("appVersionName", "5.1")
-            put("dbSchemaVersion", 6)
+            put("formatVersion", SUPPORTED_FORMAT_VERSION)
+            put("appVersionName", BuildConfig.VERSION_NAME)
+            put("dbSchemaVersion", SUPPORTED_MAX_SCHEMA_VERSION)
             put("createdAtEpochMs", System.currentTimeMillis())
             put("receiptCount", receiptFiles.size)
             put("dataSha256", dataHash)
@@ -73,17 +94,14 @@ object BackupManager {
 
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
-            // 1. manifest.json
             zos.putNextEntry(ZipEntry("manifest.json"))
             zos.write(manifestBytes)
             zos.closeEntry()
 
-            // 2. data.json
             zos.putNextEntry(ZipEntry("data.json"))
             zos.write(dataBytes)
             zos.closeEntry()
 
-            // 3. receipts
             for (f in receiptFiles) {
                 zos.putNextEntry(ZipEntry("receipts/${f.name}"))
                 zos.write(f.readBytes())
@@ -94,7 +112,7 @@ object BackupManager {
         val zipBytes = baos.toByteArray()
         val encrypted = BackupCrypto.encrypt(zipBytes, passphrase)
 
-        // Self-verification: decrypt and verify hash before returning
+        // Self-verification: decrypt and confirm archive integrity before returning
         val decrypted = BackupCrypto.decrypt(encrypted, passphrase)
         require(decrypted.isNotEmpty()) { "Self-verification decryption failed" }
 
@@ -110,18 +128,20 @@ object BackupManager {
             val decryptedZip = BackupCrypto.decrypt(encryptedBytes, passphrase)
             var manifestBytes: ByteArray? = null
             var dataBytes: ByteArray? = null
-            val restoredReceipts = mutableMapOf<String, ByteArray>()
+            val restoredReceipts = linkedMapOf<String, ByteArray>()
+            val receiptsDir = File(context.filesDir, "receipts")
 
             ZipInputStream(ByteArrayInputStream(decryptedZip)).use { zis ->
                 var entry = zis.nextEntry
                 while (entry != null) {
-                    val entryBytes = zis.readBytes()
-                    when {
-                        entry.name == "manifest.json" -> manifestBytes = entryBytes
-                        entry.name == "data.json" -> dataBytes = entryBytes
-                        entry.name.startsWith("receipts/") -> {
-                            val name = entry.name.removePrefix("receipts/")
-                            if (name.isNotBlank()) restoredReceipts[name] = entryBytes
+                    if (!entry.isDirectory) {
+                        when {
+                            entry.name == "manifest.json" -> manifestBytes = zis.readBytes()
+                            entry.name == "data.json" -> dataBytes = zis.readBytes()
+                            entry.name.startsWith("receipts/") -> {
+                                val validatedFile = sanitizeReceiptEntryName(entry.name, receiptsDir)
+                                restoredReceipts[validatedFile.name] = zis.readBytes()
+                            }
                         }
                     }
                     zis.closeEntry()
@@ -129,43 +149,95 @@ object BackupManager {
                 }
             }
 
-            if (manifestBytes == null || dataBytes == null) {
-                throw BackupCrypto.BackupException("Missing manifest.json or data.json inside backup")
+            val mBytes = manifestBytes
+                ?: throw BackupCrypto.BackupException("Missing manifest.json inside backup")
+            val dBytes = dataBytes
+                ?: throw BackupCrypto.BackupException("Missing data.json inside backup")
+
+            val manifestObj = runCatching { JSONObject(String(mBytes, Charsets.UTF_8)) }.getOrElse {
+                throw BackupCrypto.BackupException("Malformed manifest.json in backup")
             }
 
-            val manifestObj = JSONObject(String(manifestBytes!!, Charsets.UTF_8))
-            val expectedHash = manifestObj.getString("dataSha256")
-            val actualHash = sha256(dataBytes!!)
-            if (expectedHash != actualHash) {
+            val formatVersion = manifestObj.optInt("formatVersion", -1)
+            if (formatVersion !in 1..SUPPORTED_FORMAT_VERSION) {
+                throw BackupCrypto.BackupException("Unsupported backup format version: v$formatVersion")
+            }
+
+            val schemaVersion = manifestObj.optInt("dbSchemaVersion", -1)
+            if (schemaVersion !in 1..SUPPORTED_MAX_SCHEMA_VERSION) {
+                throw BackupCrypto.BackupException("Unsupported database schema version in backup (v$schemaVersion)")
+            }
+
+            val expectedHash = manifestObj.optString("dataSha256", "")
+            val actualHash = sha256(dBytes)
+            if (expectedHash.isBlank() || expectedHash != actualHash) {
                 throw BackupCrypto.BackupException("Data hash mismatch (tampered or corrupt backup)")
             }
 
-            val schemaVersion = manifestObj.optInt("dbSchemaVersion", 1)
-            if (schemaVersion > 6) {
-                throw BackupCrypto.BackupException("Backup was created with newer database schema (v$schemaVersion)")
+            val dataJson = runCatching { JSONObject(String(dBytes, Charsets.UTF_8)) }.getOrElse {
+                throw BackupCrypto.BackupException("Malformed data.json in backup")
             }
 
-            val dataJson = JSONObject(String(dataBytes!!, Charsets.UTF_8))
-            val db = HisaabDatabase.getInstance(context)
+            // Pre-validate every table and row before modifying live data or receipts
+            BackupJsonValidator.validate(dataJson)
 
-            db.withTransaction {
-                db.restoreAllDataFromJson(dataJson)
+            // Snapshot existing receipts for atomic rollback on restore failure
+            val rollbackDir = File(context.cacheDir, "receipt_rollback_${System.currentTimeMillis()}")
+            var snapshotTaken = false
+            try {
+                if (receiptsDir.exists()) {
+                    rollbackDir.mkdirs()
+                    receiptsDir.listFiles()?.filter { it.isFile }?.forEach { existing ->
+                        existing.copyTo(File(rollbackDir, existing.name), overwrite = true)
+                    }
+                    snapshotTaken = true
+                }
+
+                // Stage restored receipts cleanly before committing DB transaction
+                if (!receiptsDir.exists()) {
+                    receiptsDir.mkdirs()
+                } else {
+                    receiptsDir.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+                }
+                for ((safeName, bytes) in restoredReceipts) {
+                    val dest = sanitizeReceiptEntryName("receipts/$safeName", receiptsDir)
+                    dest.writeBytes(bytes)
+                }
+
+                val db = HisaabDatabase.getInstance(context)
+                db.withTransaction {
+                    db.restoreAllDataFromJson(dataJson)
+                }
+            } catch (t: Throwable) {
+                // Roll back receipt files if DB restore or receipt write failed
+                if (snapshotTaken) {
+                    runCatching {
+                        receiptsDir.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+                        rollbackDir.listFiles()?.filter { it.isFile }?.forEach { oldFile ->
+                            oldFile.copyTo(File(receiptsDir, oldFile.name), overwrite = true)
+                        }
+                    }
+                }
+                throw t
+            } finally {
+                if (rollbackDir.exists()) {
+                    rollbackDir.deleteRecursively()
+                }
             }
 
-            // Restore receipts
-            val receiptsDir = File(context.filesDir, "receipts").apply { if (!exists()) mkdirs() }
-            for ((name, bytes) in restoredReceipts) {
-                val dest = File(receiptsDir, name)
-                dest.writeBytes(bytes)
-            }
-
-            val countsMap = mutableMapOf<String, Int>()
+            val countsMap = linkedMapOf<String, Int>()
             val countsObj = manifestObj.optJSONObject("tableCounts")
             if (countsObj != null) {
                 val kIter = countsObj.keys()
                 while (kIter.hasNext()) {
                     val k = kIter.next()
-                    countsMap[k] = countsObj.getInt(k)
+                    countsMap[k] = countsObj.optInt(k, 0)
+                }
+            } else {
+                val dIter = dataJson.keys()
+                while (dIter.hasNext()) {
+                    val k = dIter.next()
+                    dataJson.optJSONArray(k)?.let { arr -> countsMap[k] = arr.length() }
                 }
             }
 

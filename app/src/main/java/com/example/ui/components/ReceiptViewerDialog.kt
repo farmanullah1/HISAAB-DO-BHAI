@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -25,12 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.core.receipt.ReceiptPathMigrator
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private sealed interface DialogReceiptState {
     data object Loading : DialogReceiptState
@@ -38,10 +40,9 @@ private sealed interface DialogReceiptState {
     data object Missing : DialogReceiptState
 }
 
-private fun decodeDownsampledReceipt(path: String, maxDimensionPx: Int = 1024): DialogReceiptState {
+private fun decodeDownsampledReceipt(context: Context, path: String, maxDimensionPx: Int = 1024): DialogReceiptState {
     return try {
-        val file = File(path)
-        if (!file.exists()) return DialogReceiptState.Missing
+        val file = ReceiptPathMigrator.resolveReceiptFile(context, path) ?: return DialogReceiptState.Missing
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         val rawW = bounds.outWidth
@@ -66,12 +67,13 @@ fun ReceiptViewerDialog(
     onDismiss: () -> Unit
 ) {
     val colors = HisaabTheme.colors
+    val context = LocalContext.current
     val receiptState by produceState<DialogReceiptState>(
         initialValue = DialogReceiptState.Loading,
         key1 = filePath
     ) {
         value = withContext(Dispatchers.IO) {
-            decodeDownsampledReceipt(filePath)
+            decodeDownsampledReceipt(context, filePath)
         }
     }
 

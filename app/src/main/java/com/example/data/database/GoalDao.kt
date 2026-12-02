@@ -40,4 +40,22 @@ interface GoalDao {
 
     @Query("UPDATE savings_goal SET archived = 1 WHERE id = :goalId")
     suspend fun archiveGoal(goalId: Long)
+
+    @Query("SELECT * FROM savings_goal ORDER BY id ASC")
+    suspend fun allGoalsOnce(): List<SavingsGoalEntity>
+
+    @Query("SELECT * FROM goal_entry ORDER BY id ASC")
+    suspend fun allEntriesOnce(): List<GoalEntryEntity>
+
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertGoalWithReplace(g: SavingsGoalEntity): Long
+
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertEntryWithReplace(e: GoalEntryEntity): Long
+
+    @Query("DELETE FROM goal_entry")
+    suspend fun clearAllEntries()
+
+    @Query("DELETE FROM savings_goal")
+    suspend fun clearAllGoals()
 }

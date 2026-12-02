@@ -94,8 +94,10 @@ fun KarzScreen(
     val filteredDebts = remember(debts, selectedTab, searchQuery) {
         debts.filter { item ->
             val matchesTab = when (selectedTab) {
-                KarzFilterTab.OWES_YOU -> item.debt.direction == DebtDirection.I_GAVE && item.debt.status == DebtStatus.ACTIVE
-                KarzFilterTab.YOU_OWE -> item.debt.direction == DebtDirection.I_TOOK && item.debt.status == DebtStatus.ACTIVE
+                KarzFilterTab.OWES_YOU -> item.debt.direction == DebtDirection.I_GAVE &&
+                    (item.debt.status == DebtStatus.ACTIVE || item.debt.status == DebtStatus.PARTIALLY_PAID)
+                KarzFilterTab.YOU_OWE -> item.debt.direction == DebtDirection.I_TOOK &&
+                    (item.debt.status == DebtStatus.ACTIVE || item.debt.status == DebtStatus.PARTIALLY_PAID)
                 KarzFilterTab.SETTLED -> item.debt.status == DebtStatus.SETTLED || item.debt.status == DebtStatus.WRITTEN_OFF
             }
 
@@ -114,8 +116,14 @@ fun KarzScreen(
     val tabOptions = remember(debts) {
         KarzFilterTab.entries.map { tab ->
             val count = when (tab) {
-                KarzFilterTab.OWES_YOU -> debts.count { it.debt.direction == DebtDirection.I_GAVE && it.debt.status == DebtStatus.ACTIVE }
-                KarzFilterTab.YOU_OWE -> debts.count { it.debt.direction == DebtDirection.I_TOOK && it.debt.status == DebtStatus.ACTIVE }
+                KarzFilterTab.OWES_YOU -> debts.count {
+                    it.debt.direction == DebtDirection.I_GAVE &&
+                        (it.debt.status == DebtStatus.ACTIVE || it.debt.status == DebtStatus.PARTIALLY_PAID)
+                }
+                KarzFilterTab.YOU_OWE -> debts.count {
+                    it.debt.direction == DebtDirection.I_TOOK &&
+                        (it.debt.status == DebtStatus.ACTIVE || it.debt.status == DebtStatus.PARTIALLY_PAID)
+                }
                 KarzFilterTab.SETTLED -> debts.count { it.debt.status == DebtStatus.SETTLED || it.debt.status == DebtStatus.WRITTEN_OFF }
             }
             FilterPillOption(

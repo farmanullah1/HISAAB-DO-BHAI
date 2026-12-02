@@ -60,7 +60,11 @@ object SmartAlertEngine {
 
         // 1. Overdue or due-soon debts (<= 3 days)
         debts
-            .filter { it.debt.status == DebtStatus.ACTIVE && it.outstandingPaisa > 0L && it.debt.dueDateEpochMs != null }
+            .filter {
+                (it.debt.status == DebtStatus.ACTIVE || it.debt.status == DebtStatus.PARTIALLY_PAID) &&
+                    it.outstandingPaisa > 0L &&
+                    it.debt.dueDateEpochMs != null
+            }
             .forEach { details ->
                 val dueDate = Instant.ofEpochMilli(details.debt.dueDateEpochMs!!)
                     .atZone(zoneId)

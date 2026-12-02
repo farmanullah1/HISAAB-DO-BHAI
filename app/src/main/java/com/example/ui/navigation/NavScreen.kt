@@ -77,6 +77,7 @@ sealed class NavScreen(
     object Dues : NavScreen("dues", "Dues Calendar", Icons.Default.Home)
     object Diagnostics : NavScreen("diagnostics", "Diagnostics", Icons.Default.Settings)
     object Widgets : NavScreen("widgets", "Widgets", Icons.Default.Settings)
+    object DesignCatalogue : NavScreen("design_catalogue", "Glass Catalogue", Icons.Default.Settings)
 
     companion object {
         val items = listOf(Home, Karz, Plans, Settings)

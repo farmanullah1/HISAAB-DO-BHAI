@@ -1,10 +1,8 @@
 package com.example.ui.screens
 
-import android.app.AlarmManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,11 +16,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,9 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,11 +45,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import com.example.data.database.HisaabDao
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.BuildConfig
+import com.example.core.diagnostics.IntegrityFinding
 import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
@@ -56,71 +61,78 @@ import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
-import kotlinx.coroutines.Dispatchers
+import com.example.ui.viewmodel.DiagnosticsViewModel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiagnosticsScreen(
-    dao: HisaabDao,
     onNavigateBack: () -> Unit,
+    onOpenDesignCatalogue: (() -> Unit)? = null,
     onError: (String) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: DiagnosticsViewModel = viewModel()
 ) {
     val colors = HisaabTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var pendingRepairFinding by remember { mutableStateOf<IntegrityFinding?>(null) }
 
-    var accountsCount by remember { mutableIntStateOf(0) }
-    var debtsCount by remember { mutableIntStateOf(0) }
-    var needsCount by remember { mutableIntStateOf(0) }
-    var recurringCount by remember { mutableIntStateOf(0) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var refreshTrigger by remember { mutableIntStateOf(0) }
-    var lastCheckMessage by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(refreshTrigger) {
-        loadError = null
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val acc = dao.getAccountsCount()
-                val debt = dao.getDebtsCount()
-                val need = dao.getNeedsCount()
-                val rec = dao.getRecurringRulesCount()
-                Triple(acc, debt, Pair(need, rec))
-            }.onSuccess { (acc, debt, rest) ->
-                accountsCount = acc
-                debtsCount = debt
-                needsCount = rest.first
-                recurringCount = rest.second
-            }.onFailure { err ->
-                loadError = err.message ?: "Unable to read local database metrics."
+    pendingRepairFinding?.let { finding ->
+        AlertDialog(
+            onDismissRequest = { pendingRepairFinding = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.WarningAmber,
+                    contentDescription = null,
+                    tint = colors.primary
+                )
+            },
+            title = { Text("Confirm Database Repair") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    Text(finding.title, fontWeight = FontWeight.SemiBold, color = colors.ink)
+                    Text(finding.description, style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                    finding.repairPreview?.let { preview ->
+                        Surface(
+                            shape = RoundedCornerShape(Radius.s),
+                            color = colors.primaryContainer
+                        ) {
+                            Text(
+                                text = "Action: $preview",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onPrimaryContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(Space.m)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val target = finding
+                        pendingRepairFinding = null
+                        viewModel.repairFinding(target.id, onError)
+                    },
+                    modifier = Modifier.testTag("confirm_repair_button")
+                ) {
+                    Text("Apply Repair")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingRepairFinding = null },
+                    modifier = Modifier.testTag("cancel_repair_button")
+                ) {
+                    Text("Cancel")
+                }
             }
-        }
-    }
-
-    val notificationGranted = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.POST_NOTIFICATIONS
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-    }
-
-    val exactAlarmGranted = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching {
-                val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-                am?.canScheduleExactAlarms() ?: false
-            }.getOrDefault(false)
-        } else {
-            true
-        }
+        )
     }
 
     Scaffold(
@@ -144,7 +156,7 @@ fun DiagnosticsScreen(
             contentPadding = PaddingValues(vertical = Space.l),
             verticalArrangement = Arrangement.spacedBy(Space.l)
         ) {
-            loadError?.let { err ->
+            state.loadError?.let { err ->
                 item {
                     Surface(
                         shape = RoundedCornerShape(Radius.m),
@@ -165,7 +177,7 @@ fun DiagnosticsScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(
-                                onClick = { refreshTrigger++ },
+                                onClick = { viewModel.refresh() },
                                 modifier = Modifier.heightIn(min = Sizes.minTouch)
                             ) {
                                 Text("Retry", color = colors.error, fontWeight = FontWeight.Bold)
@@ -184,11 +196,12 @@ fun DiagnosticsScreen(
                         color = colors.ink
                     )
                     Spacer(Modifier.height(Space.m))
-                    DiagnosticRow("App Version", "5.2 (Clay Noor)")
+                    DiagnosticRow("App Version", state.versionLabel)
                     DiagnosticRow("Room Database Version", "v6 (Active)")
-                    DiagnosticRow("Data Persistence", "100% Local SQLite / Offline")
-                    DiagnosticRow("Notifications Allowed", if (notificationGranted) "Granted" else "Denied")
-                    DiagnosticRow("Exact Alarms Allowed", if (exactAlarmGranted) "Granted" else "System Managed")
+                    DiagnosticRow("Local Storage", "Room SQLite (Unencrypted at rest)")
+                    DiagnosticRow("Vault Lock", state.vaultLockLabel)
+                    DiagnosticRow("Notifications Allowed", if (state.notificationGranted) "Granted" else "Denied")
+                    DiagnosticRow("Exact Alarms Allowed", if (state.exactAlarmGranted) "Granted" else "System Managed")
                 }
             }
 
@@ -201,10 +214,10 @@ fun DiagnosticsScreen(
                         color = colors.ink
                     )
                     Spacer(Modifier.height(Space.m))
-                    DiagnosticRow("accounts", "$accountsCount rows")
-                    DiagnosticRow("debts", "$debtsCount rows")
-                    DiagnosticRow("needs", "$needsCount rows")
-                    DiagnosticRow("recurring_rules", "$recurringCount rows")
+                    DiagnosticRow("accounts", "${state.accountsCount} rows")
+                    DiagnosticRow("debts", "${state.debtsCount} rows")
+                    DiagnosticRow("needs", "${state.needsCount} rows")
+                    DiagnosticRow("recurring_rules", "${state.recurringCount} rows")
                     DiagnosticRow("mosque_timetable", "Included in v6")
                 }
             }
@@ -212,19 +225,19 @@ fun DiagnosticsScreen(
             item {
                 ClayCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Diagnostics Report",
+                        text = "Diagnostics & Integrity Scan",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.ink
                     )
                     Spacer(Modifier.height(Space.s))
                     Text(
-                        text = "Generate a non-sensitive report containing schema status and system information to share with technical support. No financial amounts or person names are included.",
+                        text = "Run a read-only integrity check or copy a non-sensitive diagnostics report. Repairs are only applied after your confirmation.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.inkSecondary
                     )
 
-                    lastCheckMessage?.let { statusMsg ->
+                    state.lastCheckMessage?.let { statusMsg ->
                         Spacer(Modifier.height(Space.m))
                         Surface(
                             shape = RoundedCornerShape(Radius.s),
@@ -250,21 +263,7 @@ fun DiagnosticsScreen(
                     ) {
                         ClayButton(
                             onClick = {
-                                val report = buildString {
-                                    appendLine("=== Hisaab Do Bhai Diagnostics Report ===")
-                                    appendLine("Version: 5.2 (Clay Noor)")
-                                    appendLine("Room Schema: v6")
-                                    appendLine("Accounts Count: $accountsCount")
-                                    appendLine("Debts Count: $debtsCount")
-                                    appendLine("Needs Count: $needsCount")
-                                    appendLine("Recurring Rules Count: $recurringCount")
-                                    appendLine("Notification Permission: $notificationGranted")
-                                    appendLine("Exact Alarm Permission: $exactAlarmGranted")
-                                    appendLine("Security Lock: Hardware Keystore Verified")
-                                    appendLine("Network: Offline / 0 Socket Calls")
-                                    appendLine("Timestamp: ${System.currentTimeMillis()}")
-                                    appendLine("=========================================")
-                                }
+                                val report = viewModel.buildDiagnosticsReport()
                                 runCatching {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     val clip = ClipData.newPlainText("Hisaab Diagnostics", report)
@@ -277,43 +276,95 @@ fun DiagnosticsScreen(
                                 }
                             },
                             style = ClayButtonStyle.Tonal,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("copy_diagnostics_button")
                         ) {
                             Icon(Icons.Default.ContentCopy, contentDescription = null)
-                            Spacer(Modifier.padding(horizontal = Space.xs))
+                            Spacer(Modifier.width(Space.xs))
                             Text("Copy report")
                         }
 
                         ClayButton(
-                            onClick = {
-                                scope.launch {
-                                    runCatching {
-                                        com.example.core.diagnostics.DatabaseSelfCheck.runCheck(context)
-                                    }.onSuccess { findings ->
-                                        if (findings.isEmpty()) {
-                                            lastCheckMessage = "Database integrity verified: 0 issues found."
-                                        } else {
-                                            val firstRepairable = findings.firstOrNull { it.canRepair }
-                                            if (firstRepairable != null) {
-                                                val res = com.example.core.diagnostics.DatabaseSelfCheck.repairFinding(context, firstRepairable.id)
-                                                lastCheckMessage = res.getOrDefault("Self-check completed")
-                                            } else {
-                                                lastCheckMessage = "Findings: ${findings.joinToString { it.title }}"
-                                            }
-                                        }
-                                    }.onFailure { err ->
-                                        val msg = err.message ?: "Database self-check failed."
-                                        onError(msg)
-                                        lastCheckMessage = msg
-                                    }
-                                }
-                            },
+                            onClick = { viewModel.runSelfCheck(onError) },
                             style = ClayButtonStyle.Filled,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("run_self_check_button")
                         ) {
                             Icon(Icons.Default.HealthAndSafety, contentDescription = null)
-                            Spacer(Modifier.padding(horizontal = Space.xs))
-                            Text("Run self-check")
+                            Spacer(Modifier.width(Space.xs))
+                            Text(if (state.isScanning) "Scanning…" else "Run self-check")
+                        }
+                    }
+                }
+            }
+
+            if (state.hasScanned && state.scanFindings.isNotEmpty()) {
+                items(state.scanFindings, key = { it.id }) { finding ->
+                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "${finding.title} (${finding.count})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink
+                        )
+                        Spacer(Modifier.height(Space.xs))
+                        Text(
+                            text = finding.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
+                        finding.repairPreview?.let { preview ->
+                            Spacer(Modifier.height(Space.s))
+                            Text(
+                                text = "Preview: $preview",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                        if (finding.canRepair) {
+                            Spacer(Modifier.height(Space.m))
+                            ClayButton(
+                                onClick = { pendingRepairFinding = finding },
+                                style = ClayButtonStyle.Tonal,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("repair_${finding.id}_button")
+                            ) {
+                                Icon(Icons.Default.Build, contentDescription = null)
+                                Spacer(Modifier.width(Space.xs))
+                                Text("Review & Repair")
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (BuildConfig.DEBUG && onOpenDesignCatalogue != null) {
+                item {
+                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Design System Catalogue (Debug Only)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink
+                        )
+                        Spacer(Modifier.height(Space.xs))
+                        Text(
+                            text = "Preview Frosted Emerald Glass components across Light, Dark, AMOLED, and opaque fallback modes.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
+                        Spacer(Modifier.height(Space.m))
+                        ClayButton(
+                            onClick = onOpenDesignCatalogue,
+                            style = ClayButtonStyle.Tonal,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("open_design_catalogue_button")
+                        ) {
+                            Text("Open Component Catalogue")
                         }
                     }
                 }

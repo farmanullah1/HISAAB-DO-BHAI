@@ -79,7 +79,9 @@ interface HisaabDao {
         SELECT 
           COALESCE((SELECT SUM(openingBalancePaisa) FROM accounts WHERE isArchived = 0), 0) +
           COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN') AND toAccountId IN (SELECT id FROM accounts WHERE isArchived = 0) AND voidedAtEpochMs IS NULL), 0) -
-          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND fromAccountId IN (SELECT id FROM accounts WHERE isArchived = 0) AND voidedAtEpochMs IS NULL), 0)
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND fromAccountId IN (SELECT id FROM accounts WHERE isArchived = 0) AND voidedAtEpochMs IS NULL), 0) +
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type = 'TRANSFER' AND toAccountId IN (SELECT id FROM accounts WHERE isArchived = 0) AND voidedAtEpochMs IS NULL), 0) -
+          COALESCE((SELECT SUM(amountPaisa) FROM transactions WHERE type = 'TRANSFER' AND fromAccountId IN (SELECT id FROM accounts WHERE isArchived = 0) AND voidedAtEpochMs IS NULL), 0)
     """)
     fun getTotalBalanceFlow(): Flow<Long?>
 
@@ -152,6 +154,12 @@ interface HisaabDao {
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getTransactionById(id: Long): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE transferId = :transferId ORDER BY id ASC")
+    suspend fun getTransactionsByTransferId(transferId: String): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET debtId = NULL WHERE debtId = :debtId")
+    suspend fun unlinkTransactionsFromDebt(debtId: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: TransactionEntity): Long
@@ -244,6 +252,12 @@ interface HisaabDao {
     @Delete
     suspend fun deleteReceipt(attachment: ReceiptAttachmentEntity)
 
+    @Query("SELECT * FROM receipt_attachments WHERE transactionId = :transactionId LIMIT 1")
+    suspend fun getReceiptForTransactionOnce(transactionId: Long): ReceiptAttachmentEntity?
+
+    @Query("DELETE FROM receipt_attachments WHERE transactionId = :transactionId")
+    suspend fun deleteReceiptsForTransaction(transactionId: Long)
+
     @Query("SELECT * FROM receipt_attachments")
     suspend fun getAllReceiptsOnce(): List<ReceiptAttachmentEntity>
 
@@ -272,6 +286,9 @@ interface HisaabDao {
     @Query("SELECT * FROM recurring_occurrences WHERE status = 'PENDING' ORDER BY occurrenceDateEpochMs ASC")
     fun getPendingOccurrencesFlow(): Flow<List<RecurringOccurrenceEntity>>
 
+    @Query("SELECT * FROM recurring_occurrences WHERE id = :id")
+    suspend fun getOccurrenceById(id: Long): RecurringOccurrenceEntity?
+
     @Query("SELECT * FROM recurring_occurrences WHERE ruleId = :ruleId AND occurrenceDateEpochMs = :dateEpochMs LIMIT 1")
     suspend fun getOccurrenceByRuleAndDate(ruleId: Long, dateEpochMs: Long): RecurringOccurrenceEntity?
 
@@ -280,6 +297,9 @@ interface HisaabDao {
 
     @Update
     suspend fun updateOccurrence(occurrence: RecurringOccurrenceEntity)
+
+    @Query("DELETE FROM recurring_occurrences WHERE id = :id")
+    suspend fun deleteOccurrenceById(id: Long)
 
     // Counts for integrity check
     @Query("SELECT COUNT(*) FROM accounts")
@@ -365,6 +385,57 @@ interface HisaabDao {
     @Query("DELETE FROM user_reminder")
     suspend fun clearAllReminders()
 
+    @Query("DELETE FROM recurring_occurrences")
+    suspend fun clearAllRecurringOccurrences()
+
+    @Query("DELETE FROM karz_installment")
+    suspend fun clearAllKarzInstallments()
+
+    @Query("DELETE FROM kameti_payout")
+    suspend fun clearAllKametiPayouts()
+
+    @Query("DELETE FROM kameti_contribution")
+    suspend fun clearAllKametiContributions()
+
+    @Query("DELETE FROM kameti")
+    suspend fun clearAllKametis()
+
+    @Query("DELETE FROM charity_record")
+    suspend fun clearAllCharityRecords()
+
+    @Query("DELETE FROM zakat_calculation")
+    suspend fun clearAllZakatCalculations()
+
+    @Query("DELETE FROM category_budget")
+    suspend fun clearAllCategoryBudgets()
+
+    @Query("DELETE FROM audit_log")
+    suspend fun clearAllAuditLogs()
+
+    @Query("DELETE FROM import_fingerprint")
+    suspend fun clearAllImportFingerprints()
+
+    @Query("SELECT * FROM kameti_contribution ORDER BY id ASC")
+    suspend fun getAllKametiContributionsOnce(): List<KametiContributionEntity>
+
+    @Query("SELECT * FROM kameti_payout ORDER BY id ASC")
+    suspend fun getAllKametiPayoutsOnce(): List<KametiPayoutEntity>
+
+    @Query("SELECT * FROM recurring_occurrences ORDER BY id ASC")
+    suspend fun getAllRecurringOccurrencesOnce(): List<RecurringOccurrenceEntity>
+
+    @Query("SELECT * FROM import_fingerprint ORDER BY id ASC")
+    suspend fun getAllImportFingerprintsOnce(): List<ImportFingerprintEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOccurrencesWithReplace(occurrences: List<RecurringOccurrenceEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAuditLogs(logs: List<AuditLogEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFingerprintsWithReplace(fps: List<ImportFingerprintEntity>)
+
     @Query("SELECT * FROM user_reminder")
     suspend fun getAllRemindersOnce(): List<UserReminderEntity>
 
@@ -433,6 +504,15 @@ interface HisaabDao {
     @Query("SELECT * FROM karz_installment WHERE dueDateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY dueDateEpochDay ASC")
     fun getInstallmentsDueBetweenFlow(startEpochDay: Long, endEpochDay: Long): Flow<List<com.example.data.model.KarzInstallmentEntity>>
 
+    @Query("SELECT * FROM karz_installment WHERE id = :id")
+    suspend fun getInstallmentById(id: Long): com.example.data.model.KarzInstallmentEntity?
+
+    @Query("SELECT COUNT(*) FROM karz_installment WHERE debtId = :debtId")
+    suspend fun getInstallmentsCountForDebt(debtId: Long): Int
+
+    @Query("DELETE FROM karz_installment WHERE debtId = :debtId")
+    suspend fun clearInstallmentsForDebt(debtId: Long)
+
     @Update
     suspend fun updateInstallment(installment: com.example.data.model.KarzInstallmentEntity)
 
@@ -494,5 +574,8 @@ interface HisaabDao {
 
     @Query("SELECT COUNT(*) > 0 FROM import_fingerprint WHERE fingerprint = :fingerprint")
     suspend fun hasFingerprint(fingerprint: String): Boolean
+
+    @Query("SELECT transactionId FROM import_fingerprint WHERE fingerprint = :fingerprint LIMIT 1")
+    suspend fun getTransactionIdByFingerprint(fingerprint: String): Long?
 }
 

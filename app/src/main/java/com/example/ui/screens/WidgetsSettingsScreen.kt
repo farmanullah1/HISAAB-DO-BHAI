@@ -63,6 +63,7 @@ import com.example.ui.components.ClayButtonVariant
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.HisaabFilterRow
 import com.example.ui.components.HisaabTopBar
+import com.example.ui.screens.settings.ClaySectionCard
 import com.example.ui.components.hisaabSwitchColors
 import com.example.ui.theme.HisaabAmoled
 import com.example.ui.theme.HisaabLight

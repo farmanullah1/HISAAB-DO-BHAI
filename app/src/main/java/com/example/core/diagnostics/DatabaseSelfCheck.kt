@@ -21,19 +21,22 @@ data class IntegrityFinding(
 
 object DatabaseSelfCheck {
 
-    suspend fun runCheck(context: Context): List<IntegrityFinding> = withContext(Dispatchers.IO) {
+    suspend fun runCheck(
+        context: Context,
+        database: HisaabDatabase? = null
+    ): List<IntegrityFinding> = withContext(Dispatchers.IO) {
         val findings = mutableListOf<IntegrityFinding>()
-        val db = HisaabDatabase.getInstance(context)
+        val db = database ?: HisaabDatabase.getInstance(context)
         val dao = db.dao()
         val prayerDao = db.prayerDao()
 
         val allTxs = dao.getAllTransactionsFlow().first()
-        val allAccounts = dao.getAllAccountsFlow().first()
         val allDebts = dao.getAllDebtsFlow().first()
         val allReceipts = dao.getAllReceiptsOnce()
         val allRules = prayerDao.rulesOnce()
+        val allOccurrences = dao.getAllRecurringOccurrencesOnce()
 
-        // 1. Negative amounts where not allowed
+        // 1. Negative or zero amounts where not allowed
         val negativeTxs = allTxs.filter { it.amountPaisa <= 0 }
         if (negativeTxs.isNotEmpty()) {
             findings.add(
@@ -99,10 +102,29 @@ object DatabaseSelfCheck {
             )
         }
 
-        // 5. Out-of-range mosque jamaat rules
+        // 5. Duplicate confirmed recurring occurrences
+        val duplicateConfirmedCount = allOccurrences
+            .filter { it.status == com.example.data.model.OccurrenceStatus.CONFIRMED }
+            .groupBy { it.ruleId to it.occurrenceDateEpochMs }
+            .values
+            .sumOf { (it.size - 1).coerceAtLeast(0) }
+        if (duplicateConfirmedCount > 0) {
+            findings.add(
+                IntegrityFinding(
+                    id = "duplicate_confirmed_occurrences",
+                    title = "Duplicate confirmed recurring schedules",
+                    description = "Found $duplicateConfirmedCount duplicate confirmed schedule slots.",
+                    count = duplicateConfirmedCount,
+                    canRepair = true,
+                    repairPreview = "Remove duplicate schedule entries while retaining posted transactions."
+                )
+            )
+        }
+
+        // 6. Out-of-range mosque jamaat rules
         val invalidRules = allRules.filter {
             (it.fixedMinute != null && it.fixedMinute !in 0..1439) ||
-            (it.offsetMinutes != null && it.offsetMinutes !in 0..180)
+                (it.offsetMinutes != null && it.offsetMinutes !in 0..180)
         }
         if (invalidRules.isNotEmpty()) {
             findings.add(
@@ -120,8 +142,12 @@ object DatabaseSelfCheck {
         findings
     }
 
-    suspend fun repairFinding(context: Context, findingId: String): Result<String> = withContext(Dispatchers.IO) {
-        val db = HisaabDatabase.getInstance(context)
+    suspend fun repairFinding(
+        context: Context,
+        findingId: String,
+        database: HisaabDatabase? = null
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val db = database ?: HisaabDatabase.getInstance(context)
         val dao = db.dao()
         val prayerDao = db.prayerDao()
 
@@ -130,11 +156,15 @@ object DatabaseSelfCheck {
                 when (findingId) {
                     "orphaned_transfers" -> {
                         val allTxs = dao.getAllTransactionsFlow().first()
-                        val transfers = allTxs.filter { it.type == TransactionType.TRANSFER && it.transferId != null }
+                        val transfers = allTxs.filter { it.type == TransactionType.TRANSFER && it.transferId != null && it.voidedAtEpochMs == null }
                         val orphanedIds = transfers.groupBy { it.transferId }.filter { it.value.size != 2 }.keys
                         for (tx in transfers.filter { orphanedIds.contains(it.transferId) }) {
-                            val updated = tx.copy(note = "${tx.note} [Single transfer counterpart]")
-                            dao.updateTransaction(updated)
+                            val nextNote = if (tx.note.contains("[Single transfer counterpart]")) {
+                                tx.note
+                            } else {
+                                "${tx.note} [Single transfer counterpart]".trim()
+                            }
+                            dao.updateTransaction(tx.copy(note = nextNote))
                         }
                         dao.insertAuditLog(
                             AuditLogEntity(
@@ -151,7 +181,12 @@ object DatabaseSelfCheck {
                         val debtIds = dao.getAllDebtsFlow().first().map { it.id }.toSet()
                         val orphaned = allTxs.filter { it.debtId != null && !debtIds.contains(it.debtId) }
                         for (tx in orphaned) {
-                            dao.updateTransaction(tx.copy(debtId = null, note = "${tx.note} [Unlinked Karz]"))
+                            val nextNote = if (tx.note.contains("[Unlinked Karz]")) {
+                                tx.note
+                            } else {
+                                "${tx.note} [Unlinked Karz]".trim()
+                            }
+                            dao.updateTransaction(tx.copy(debtId = null, note = nextNote))
                         }
                         dao.insertAuditLog(
                             AuditLogEntity(
@@ -175,6 +210,30 @@ object DatabaseSelfCheck {
                             }
                         }
                         "Marked $fixed missing receipts cleanly."
+                    }
+                    "duplicate_confirmed_occurrences" -> {
+                        val confirmedGroups = dao.getAllRecurringOccurrencesOnce()
+                            .filter { it.status == com.example.data.model.OccurrenceStatus.CONFIRMED }
+                            .groupBy { it.ruleId to it.occurrenceDateEpochMs }
+                        var removed = 0
+                        for (group in confirmedGroups.values) {
+                            if (group.size > 1) {
+                                val sorted = group.sortedBy { it.id }
+                                sorted.drop(1).forEach { duplicate ->
+                                    dao.deleteOccurrenceById(duplicate.id)
+                                    removed++
+                                }
+                            }
+                        }
+                        dao.insertAuditLog(
+                            AuditLogEntity(
+                                entityType = "RECURRING_OCCURRENCE",
+                                entityId = 0L,
+                                action = "REPAIR_DUPLICATE_OCCURRENCES",
+                                amountPaisa = null
+                            )
+                        )
+                        "Removed $removed duplicate confirmed schedule entries."
                     }
                     "invalid_jamaat_rules" -> {
                         val allRules = prayerDao.rulesOnce()

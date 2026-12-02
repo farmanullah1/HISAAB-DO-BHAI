@@ -467,12 +467,13 @@ fun TransactionDetailScreen(
             if (!tx.receiptPath.isNullOrBlank()) {
                 item {
                     val receiptPath = tx.receiptPath
+                    val receiptContext = androidx.compose.ui.platform.LocalContext.current
                     val bitmapState by produceState<ReceiptBitmapState>(
                         initialValue = ReceiptBitmapState.Loading,
                         key1 = receiptPath
                     ) {
                         value = withContext(Dispatchers.IO) {
-                            loadDownsampledReceiptBitmap(receiptPath)
+                            loadDownsampledReceiptBitmap(receiptContext, receiptPath)
                         }
                     }
 
@@ -695,10 +696,14 @@ private sealed interface ReceiptBitmapState {
     data object Missing : ReceiptBitmapState
 }
 
-private fun loadDownsampledReceiptBitmap(path: String, maxDimensionPx: Int = 1024): ReceiptBitmapState {
+private fun loadDownsampledReceiptBitmap(
+    context: android.content.Context,
+    path: String,
+    maxDimensionPx: Int = 1024
+): ReceiptBitmapState {
     return try {
-        val file = File(path)
-        if (!file.exists()) return ReceiptBitmapState.Missing
+        val file = com.example.core.receipt.ReceiptPathMigrator.resolveReceiptFile(context, path)
+            ?: return ReceiptBitmapState.Missing
         val boundsOptions = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
         }

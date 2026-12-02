@@ -61,7 +61,7 @@ object WidgetColors {
         expense = ColorProvider(day = HisaabLight.expense, night = HisaabLight.expense),
         income = ColorProvider(day = HisaabLight.income, night = HisaabLight.income),
         transfer = ColorProvider(day = HisaabLight.transfer, night = HisaabLight.transfer),
-        debt = ColorProvider(day = HisaabLight.debt, night = HisaabAmoled.debt.let { HisaabLight.debt }),
+        debt = ColorProvider(day = HisaabLight.debt, night = HisaabLight.debt),
         onTile = ColorProvider(day = Color.White, night = Color.White)
     )
 

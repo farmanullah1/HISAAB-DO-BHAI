@@ -183,7 +183,7 @@ fun TransactionDetailDialog(
                                     (item.categoryName?.let { "Category: $it\n" } ?: "") +
                                     (parsedNote.cleanNote.ifBlank { null }?.let { "Note: $it\n" } ?: "") +
                                     (if (parsedNote.tags.isNotEmpty()) "Tags: ${parsedNote.tags.joinToString(" ") { "#$it" }}\n" else "")
-                                val receiptFile = tx.receiptPath?.takeIf { it.isNotBlank() }?.let { File(it) }
+                                val receiptFile = com.example.core.receipt.ReceiptPathMigrator.resolveReceiptFile(context, tx.receiptPath)
                                 val receiptUri = if (receiptFile != null && receiptFile.exists() && receiptFile.length() > 0L) {
                                     runCatching {
                                         FileProvider.getUriForFile(

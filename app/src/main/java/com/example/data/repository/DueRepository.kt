@@ -27,28 +27,56 @@ class DueRepository(
 
         return combine(
             dao.getAllDebtsFlow(),
+            dao.getAllDebtEventsFlow(),
             dao.getAllInstallmentsFlow(),
             dao.getPendingOccurrencesFlow(),
             dao.getAllRecurringRulesFlow(),
             dao.getRemindersDueBetweenFlow(fromDay, toDay)
-        ) { debts, allInstallments, occurrences, rules, reminders ->
+        ) { args ->
+            @Suppress("UNCHECKED_CAST")
+            val debts = args[0] as List<com.example.data.model.DebtEntity>
+            @Suppress("UNCHECKED_CAST")
+            val debtEvents = args[1] as List<com.example.data.model.DebtEventEntity>
+            @Suppress("UNCHECKED_CAST")
+            val allInstallments = args[2] as List<com.example.data.model.KarzInstallmentEntity>
+            @Suppress("UNCHECKED_CAST")
+            val occurrences = args[3] as List<com.example.data.model.RecurringOccurrenceEntity>
+            @Suppress("UNCHECKED_CAST")
+            val rules = args[4] as List<com.example.data.model.RecurringRuleEntity>
+            @Suppress("UNCHECKED_CAST")
+            val reminders = args[5] as List<com.example.data.model.UserReminderEntity>
+
             val items = mutableListOf<DueItem>()
             val ruleMap = rules.associateBy { it.id }
             val debtMap = debts.associateBy { it.id }
+            val eventsByDebt = debtEvents.groupBy { it.debtId }
+
+            fun isOpenDebt(status: DebtStatus): Boolean =
+                status == DebtStatus.ACTIVE || status == DebtStatus.PARTIALLY_PAID
+
+            fun computeOutstandingPaisa(debt: com.example.data.model.DebtEntity): Long {
+                val events = eventsByDebt[debt.id].orEmpty()
+                val advances = events.filter { it.type == com.example.data.model.DebtEventType.ADDITIONAL_ADVANCE }.sumOf { it.amountPaisa }
+                val repaid = events.filter { it.type == com.example.data.model.DebtEventType.REPAYMENT }.sumOf { it.amountPaisa }
+                val adjustments = events.filter { it.type == com.example.data.model.DebtEventType.ADJUSTMENT }.sumOf { it.amountPaisa }
+                return (debt.originalPrincipalPaisa + advances - repaid + adjustments).coerceAtLeast(0L)
+            }
 
             // 1. Debts with due date in range (exclude any debt that has an installment schedule anywhere)
             val debtIdsWithInstallments = allInstallments.map { it.debtId }.toSet()
             for (debt in debts) {
-                if (debt.status == DebtStatus.ACTIVE && debt.dueDateEpochMs != null) {
+                if (isOpenDebt(debt.status) && debt.dueDateEpochMs != null) {
                     val debtDay = epochMsToLocalEpochDay(debt.dueDateEpochMs, zone)
                     if (debtDay in fromDay..toDay && !debtIdsWithInstallments.contains(debt.id)) {
+                        val outstanding = computeOutstandingPaisa(debt)
+                        if (debt.kind == DebtKind.MONEY && outstanding <= 0L) continue
                         val kind = if (debt.direction == DebtDirection.I_GAVE) {
                             DueKind.KARZ_OWES_YOU
                         } else {
                             DueKind.KARZ_YOU_OWE
                         }
                         val status = if (debtDay < todayEpochDay) DueStatus.OVERDUE else DueStatus.PENDING
-                        val amount = if (debt.kind == DebtKind.MONEY) debt.originalPrincipalPaisa else null
+                        val amount = if (debt.kind == DebtKind.MONEY) outstanding else null
 
                         items.add(
                             DueItem(
@@ -66,11 +94,11 @@ class DueRepository(
                 }
             }
 
-            // 2. Karz Installments (respect parent debt direction and active status)
+            // 2. Karz Installments (respect parent debt direction and active/partially-paid status)
             for (inst in allInstallments) {
                 if (inst.dueDateEpochDay !in fromDay..toDay) continue
                 val parentDebt = debtMap[inst.debtId]
-                if (parentDebt != null && parentDebt.status != DebtStatus.ACTIVE) continue
+                if (parentDebt != null && !isOpenDebt(parentDebt.status)) continue
                 if (inst.paidPaisa < inst.scheduledPaisa && inst.status != InstallmentStatus.PAID) {
                     val remaining = inst.scheduledPaisa - inst.paidPaisa
                     val status = if (inst.dueDateEpochDay < todayEpochDay) DueStatus.OVERDUE else DueStatus.PENDING

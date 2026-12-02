@@ -44,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.Money
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 import com.example.ui.theme.Sizes
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -63,15 +65,20 @@ fun ClayDonutChart(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val reduceMotion = LocalReduceMotion.current
     var selectedSliceIndex by remember { mutableIntStateOf(-1) }
-    val animationProgress = remember { Animatable(0f) }
+    val animationProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
 
-    LaunchedEffect(slices) {
-        animationProgress.snapTo(0f)
-        animationProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 800)
-        )
+    LaunchedEffect(slices, reduceMotion) {
+        if (reduceMotion) {
+            animationProgress.snapTo(1f)
+        } else {
+            animationProgress.snapTo(0f)
+            animationProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = Motion.SLOW)
+            )
+        }
     }
 
     val totalValue = remember(slices) {

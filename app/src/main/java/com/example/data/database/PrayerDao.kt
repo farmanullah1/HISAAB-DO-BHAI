@@ -43,4 +43,13 @@ interface PrayerDao {
 
     @Query("DELETE FROM mosque_jamaat WHERE mosqueId = :mosqueId AND prayer = :prayer AND effectiveFromEpochDay = :day")
     suspend fun deleteRule(mosqueId: Long, prayer: String, day: Long)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMosqueWithReplace(m: MosqueEntity): Long
+
+    @Query("DELETE FROM mosque_jamaat")
+    suspend fun clearAllRules()
+
+    @Query("DELETE FROM mosque")
+    suspend fun clearAllMosques()
 }

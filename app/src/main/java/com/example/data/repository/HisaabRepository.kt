@@ -5,21 +5,31 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.room.withTransaction
+import com.example.core.backup.BackupJsonValidator
+import com.example.core.backup.BackupManager
+import com.example.core.backup.BackupRestoreSummary
+import com.example.core.backup.exportAllDataAsJson
+import com.example.core.backup.restoreAllDataFromJson
 import com.example.data.database.HisaabDao
 import com.example.data.database.HisaabDatabase
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.AccountWithBalance
 import com.example.data.model.BudgetProgressItem
+import com.example.data.model.CategoryBudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategorySpendingItem
 import com.example.data.model.CategoryType
+import com.example.data.model.CharityCategory
+import com.example.data.model.CharityRecordEntity
 import com.example.data.model.DebtDirection
-import com.example.data.model.DebtEntity
-import com.example.data.model.DebtEventEntity
-import com.example.data.model.DebtEventType
-import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
+import com.example.data.model.KametiCadence
+import com.example.data.model.KametiContributionEntity
+import com.example.data.model.KametiEntity
+import com.example.data.model.KametiPayoutEntity
+import com.example.data.model.KarzInstallmentEntity
 import com.example.data.model.KarzSummary
 import com.example.data.model.MonthlySummary
 import com.example.data.model.NeedEntity
@@ -33,176 +43,92 @@ import com.example.data.model.ReservedAmountEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import androidx.room.withTransaction
-import com.example.core.backup.BackupManager
-import com.example.core.backup.BackupRestoreSummary
+import com.example.data.model.ZakatCalculationEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.time.LocalDate
 import java.util.Calendar
-import com.example.core.money.InstallmentSplitter
-import com.example.data.model.AuditLogEntity
-import com.example.data.model.CategoryBudgetEntity
-import com.example.data.model.CharityCategory
-import com.example.data.model.CharityRecordEntity
-import com.example.data.model.CharityStatus
-import com.example.data.model.ContributionStatus
-import com.example.data.model.InstallmentStatus
-import com.example.data.model.KametiCadence
-import com.example.data.model.KametiContributionEntity
-import com.example.data.model.KametiEntity
-import com.example.data.model.KametiPayoutEntity
-import com.example.data.model.KametiStatus
-import com.example.data.model.KarzInstallmentEntity
-import com.example.data.model.PayoutStatus
-import com.example.data.model.ZakatCalculationEntity
 
 class HisaabRepository(
     context: Context,
-    private val dao: HisaabDao
+    private val dao: HisaabDao,
+    private val database: HisaabDatabase? = null
 ) {
     private val context: Context = context.applicationContext
 
-    private val prefs = this.context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
-
-    private val _privacyMode = MutableStateFlow(prefs.getBoolean("privacy_mode", false))
-    val privacyMode: Flow<Boolean> = _privacyMode
-
-    fun setPrivacyMode(enabled: Boolean) {
-        prefs.edit().putBoolean("privacy_mode", enabled).apply()
-        _privacyMode.value = enabled
+    private val db: HisaabDatabase by lazy {
+        database ?: runCatching {
+            val field = dao.javaClass.getDeclaredField("__db")
+            field.isAccessible = true
+            field.get(dao) as? HisaabDatabase
+        }.getOrNull() ?: HisaabDatabase.getInstance(this.context)
     }
 
-    private val _themeMode = MutableStateFlow(
-        runCatching {
-            com.example.ui.theme.ThemeMode.valueOf(
-                prefs.getString("theme_mode", com.example.ui.theme.ThemeMode.LIGHT.name)
-                    ?: com.example.ui.theme.ThemeMode.LIGHT.name
-            )
-        }.getOrDefault(com.example.ui.theme.ThemeMode.LIGHT)
-    )
-    val themeMode: Flow<com.example.ui.theme.ThemeMode> = _themeMode
+    private val preferencesStore = AppPreferencesStore(this.context)
+    private val karzLedgerRepository = KarzLedgerRepository(dao) { db }
+    private val kametiZakatRepository = KametiZakatRepository(dao) { db }
+    private val goalsNeedsRepository = GoalsNeedsRepository(dao) { db }
 
-    fun setThemeMode(mode: com.example.ui.theme.ThemeMode) {
-        prefs.edit().putString("theme_mode", mode.name).apply()
-        _themeMode.value = mode
-    }
+    val privacyMode: Flow<Boolean> = preferencesStore.privacyMode
+    fun setPrivacyMode(enabled: Boolean) = preferencesStore.setPrivacyMode(enabled)
 
-    private val _amoledMode = MutableStateFlow(prefs.getBoolean("amoled_mode", true))
-    val amoledMode: Flow<Boolean> = _amoledMode
+    val themeMode: Flow<com.example.ui.theme.ThemeMode> = preferencesStore.themeMode
+    fun setThemeMode(mode: com.example.ui.theme.ThemeMode) = preferencesStore.setThemeMode(mode)
 
-    fun setAmoledMode(enabled: Boolean) {
-        prefs.edit().putBoolean("amoled_mode", enabled).apply()
-        _amoledMode.value = enabled
-    }
+    val amoledMode: Flow<Boolean> = preferencesStore.amoledMode
+    fun setAmoledMode(enabled: Boolean) = preferencesStore.setAmoledMode(enabled)
 
-    private val _accentPreset = MutableStateFlow(
-        runCatching {
-            com.example.ui.theme.AccentPreset.valueOf(
-                prefs.getString("accent_preset", com.example.ui.theme.AccentPreset.EMERALD_NOOR.name)
-                    ?: com.example.ui.theme.AccentPreset.EMERALD_NOOR.name
-            )
-        }.getOrDefault(com.example.ui.theme.AccentPreset.EMERALD_NOOR)
-    )
-    val accentPreset: Flow<com.example.ui.theme.AccentPreset> = _accentPreset
+    val accentPreset: Flow<com.example.ui.theme.AccentPreset> = preferencesStore.accentPreset
+    fun setAccentPreset(preset: com.example.ui.theme.AccentPreset) = preferencesStore.setAccentPreset(preset)
 
-    fun setAccentPreset(preset: com.example.ui.theme.AccentPreset) {
-        prefs.edit().putString("accent_preset", preset.name).apply()
-        _accentPreset.value = preset
-    }
+    val reduceMotion: Flow<Boolean> = preferencesStore.reduceMotion
+    fun setReduceMotion(enabled: Boolean) = preferencesStore.setReduceMotion(enabled)
 
-    private val _reduceMotion = MutableStateFlow(prefs.getBoolean("reduce_motion", false))
-    val reduceMotion: Flow<Boolean> = _reduceMotion
+    val reduceTransparency: Flow<Boolean> = preferencesStore.reduceTransparency
+    fun setReduceTransparency(enabled: Boolean) = preferencesStore.setReduceTransparency(enabled)
 
-    fun setReduceMotion(enabled: Boolean) {
-        prefs.edit().putBoolean("reduce_motion", enabled).apply()
-        _reduceMotion.value = enabled
-    }
+    val useWallpaperColors: Flow<Boolean> = preferencesStore.useWallpaperColors
+    fun setUseWallpaperColors(enabled: Boolean) = preferencesStore.setUseWallpaperColors(enabled)
 
-    private val _useWallpaperColors = MutableStateFlow(prefs.getBoolean("use_wallpaper_colors", false))
-    val useWallpaperColors: Flow<Boolean> = _useWallpaperColors
+    val homeLayoutConfig: Flow<List<com.example.core.finance.HomeSectionItemConfig>> = preferencesStore.homeLayoutConfig
+    fun updateHomeLayoutConfig(items: List<com.example.core.finance.HomeSectionItemConfig>) =
+        preferencesStore.updateHomeLayoutConfig(items)
+    fun resetHomeLayoutConfig() = preferencesStore.resetHomeLayoutConfig()
 
-    fun setUseWallpaperColors(enabled: Boolean) {
-        prefs.edit().putBoolean("use_wallpaper_colors", enabled).apply()
-        _useWallpaperColors.value = enabled
-    }
+    val dismissedAlertIds: Flow<Set<String>> = preferencesStore.dismissedAlertIds
+    fun dismissSmartAlert(id: String) = preferencesStore.dismissSmartAlert(id)
+    fun resetDismissedAlerts() = preferencesStore.resetDismissedAlerts()
 
-    private val _homeLayoutConfig = MutableStateFlow(
-        com.example.core.finance.HomeDashboardConfigCodec.decode(
-            prefs.getString("home_layout_config", null)
-        )
-    )
-    val homeLayoutConfig: Flow<List<com.example.core.finance.HomeSectionItemConfig>> = _homeLayoutConfig
+    val lastBackupEpochMs: Flow<Long?> = preferencesStore.lastBackupEpochMs
+    fun markBackupCompleted(epochMs: Long = System.currentTimeMillis()) =
+        preferencesStore.markBackupCompleted(epochMs)
 
-    fun updateHomeLayoutConfig(items: List<com.example.core.finance.HomeSectionItemConfig>) {
-        prefs.edit().putString(
-            "home_layout_config",
-            com.example.core.finance.HomeDashboardConfigCodec.encode(items)
-        ).apply()
-        _homeLayoutConfig.value = items
-    }
-
-    fun resetHomeLayoutConfig() {
-        val defaults = com.example.core.finance.HomeDashboardConfigCodec.defaultConfig
-        updateHomeLayoutConfig(defaults)
-    }
-
-    private val _dismissedAlertIds = MutableStateFlow(
-        prefs.getStringSet("dismissed_alert_ids", emptySet())?.toSet() ?: emptySet()
-    )
-    val dismissedAlertIds: Flow<Set<String>> = _dismissedAlertIds
-
-    fun dismissSmartAlert(id: String) {
-        val updated = _dismissedAlertIds.value + id
-        prefs.edit().putStringSet("dismissed_alert_ids", updated).apply()
-        _dismissedAlertIds.value = updated
-    }
-
-    fun resetDismissedAlerts() {
-        prefs.edit().remove("dismissed_alert_ids").apply()
-        _dismissedAlertIds.value = emptySet()
-    }
-
-    private val _lastBackupEpochMs = MutableStateFlow(
-        prefs.getLong("last_backup_epoch_ms", -1L).takeIf { it > 0L }
-    )
-    val lastBackupEpochMs: Flow<Long?> = _lastBackupEpochMs
-
-    fun markBackupCompleted(epochMs: Long = System.currentTimeMillis()) {
-        prefs.edit().putLong("last_backup_epoch_ms", epochMs).apply()
-        _lastBackupEpochMs.value = epochMs
-    }
-
+    fun reloadPreferencesFromStorage() = preferencesStore.reloadPreferencesFromStorage()
 
     suspend fun seedInitialDataIfNeeded() = withContext(Dispatchers.IO) {
-        val alreadySeeded = prefs.getBoolean("hisaab_seeded_v2", false)
-        if (alreadySeeded) {
+        if (preferencesStore.isSeededV2()) {
+            com.example.core.receipt.ReceiptPathMigrator.runIfNeeded(context, db)
             checkAndGenerateRecurringOccurrences()
             return@withContext
         }
 
-        // Perform safe migration if legacy accounts (Cash & Wallet) exist
         migrateCashAndWalletIfNeeded()
 
-        // Fresh installation: Exactly one default account named "Cash Wallet"
         if (dao.getAccountsCount() == 0) {
-            val defaultAccount = AccountEntity(
-                name = "Cash Wallet",
-                type = AccountType.CASH_WALLET,
-                openingBalancePaisa = 0L,
-                colorHex = "#7C9A6B"
+            dao.insertAccount(
+                AccountEntity(
+                    name = "Cash Wallet",
+                    type = AccountType.CASH_WALLET,
+                    openingBalancePaisa = 0L,
+                    colorHex = "#7C9A6B"
+                )
             )
-            dao.insertAccount(defaultAccount)
         }
 
         if (dao.getCategoriesCount() == 0) {
@@ -225,7 +151,8 @@ class HisaabRepository(
             dao.insertCategories(defaultCategories)
         }
 
-        prefs.edit().putBoolean("hisaab_seeded_v2", true).apply()
+        preferencesStore.markSeededV2()
+        com.example.core.receipt.ReceiptPathMigrator.runIfNeeded(context, db)
         checkAndGenerateRecurringOccurrences()
     }
 
@@ -305,13 +232,39 @@ class HisaabRepository(
         val catMap = categories.associateBy { it.id }
         val accMap = accounts.associateBy { it.id }
 
-        transactions.map { tx ->
-            val cat = tx.categoryId?.let { catMap[it] }
-            val fromAcc = tx.fromAccountId?.let { accMap[it] }
-            val toAcc = tx.toAccountId?.let { accMap[it] }
+        val pairedTransferGroups = transactions
+            .filter { it.type == TransactionType.TRANSFER && !it.transferId.isNullOrBlank() && it.voidedAtEpochMs == null }
+            .groupBy { it.transferId!! }
+            .filterValues { it.size >= 2 }
+        val emittedTransferGroups = HashSet<String>()
+
+        transactions.mapNotNull { tx ->
+            val groupId = tx.transferId
+            val displayTx = if (
+                tx.type == TransactionType.TRANSFER &&
+                !groupId.isNullOrBlank() &&
+                tx.voidedAtEpochMs == null &&
+                pairedTransferGroups.containsKey(groupId)
+            ) {
+                if (!emittedTransferGroups.add(groupId)) {
+                    return@mapNotNull null
+                }
+                val legs = pairedTransferGroups.getValue(groupId)
+                val primary = legs.firstOrNull { it.fromAccountId != null } ?: legs.first()
+                primary.copy(
+                    fromAccountId = legs.firstNotNullOfOrNull { it.fromAccountId } ?: primary.fromAccountId,
+                    toAccountId = legs.firstNotNullOfOrNull { it.toAccountId } ?: primary.toAccountId
+                )
+            } else {
+                tx
+            }
+
+            val cat = displayTx.categoryId?.let { catMap[it] }
+            val fromAcc = displayTx.fromAccountId?.let { accMap[it] }
+            val toAcc = displayTx.toAccountId?.let { accMap[it] }
 
             TransactionItem(
-                transaction = tx,
+                transaction = displayTx,
                 categoryName = cat?.name,
                 categoryIconKey = cat?.iconKey,
                 categoryColorHex = cat?.colorHex,
@@ -342,8 +295,8 @@ class HisaabRepository(
         }.flowOn(Dispatchers.IO)
     }
 
-    val activeNeeds: Flow<List<NeedEntity>> = dao.getActiveNeedsFlow()
-    val doneNeeds: Flow<List<NeedEntity>> = dao.getDoneNeedsFlow()
+    val activeNeeds: Flow<List<NeedEntity>> = goalsNeedsRepository.activeNeeds
+    val doneNeeds: Flow<List<NeedEntity>> = goalsNeedsRepository.doneNeeds
 
     // --- Budgets ---
     val budgetProgressList: Flow<List<BudgetProgressItem>> = run {
@@ -433,73 +386,9 @@ class HisaabRepository(
     }.flowOn(Dispatchers.IO)
 
     // --- Karz (Debt & Loan Management) Flows ---
-    val allDebtsWithDetails: Flow<List<DebtWithDetails>> = combine(
-        dao.getAllDebtsFlow(),
-        dao.getAllDebtEventsFlow(),
-        dao.getAllAccountsFlow()
-    ) { debts, events, accounts ->
-        val eventsMap = events.groupBy { it.debtId }
-        val accountsMap = accounts.associateBy { it.id }
-        debts.map { debt ->
-            val debtEvents = eventsMap[debt.id] ?: emptyList()
-            val accName = debt.linkedAccountId?.let { accountsMap[it]?.name }
-            DebtWithDetails(
-                debt = debt,
-                events = debtEvents,
-                linkedAccountName = accName
-            )
-        }
-    }.flowOn(Dispatchers.IO)
-
-    val karzSummary: Flow<KarzSummary> = allDebtsWithDetails.map { debtsWithDetails ->
-        var totalGave = 0L
-        var totalTook = 0L
-        var dueSoonCount = 0
-        var dueSoonPaisa = 0L
-        var overdueCount = 0
-        var overduePaisa = 0L
-
-        for (item in debtsWithDetails) {
-            val remaining = item.outstandingPaisa
-            if (item.debt.direction == DebtDirection.I_GAVE) {
-                totalGave += remaining
-            } else {
-                totalTook += remaining
-            }
-
-            if (item.isDueSoon) {
-                dueSoonCount++
-                dueSoonPaisa += remaining
-            }
-            if (item.isOverdue) {
-                overdueCount++
-                overduePaisa += remaining
-            }
-        }
-
-        KarzSummary(
-            totalGavePaisa = totalGave,
-            totalTookPaisa = totalTook,
-            dueSoonCount = dueSoonCount,
-            dueSoonPaisa = dueSoonPaisa,
-            overdueCount = overdueCount,
-            overduePaisa = overduePaisa
-        )
-    }.flowOn(Dispatchers.IO)
-
-    fun getDebtDetailsFlow(debtId: Long): Flow<DebtWithDetails?> = combine(
-        dao.getAllDebtsFlow(),
-        dao.getDebtEventsForDebtFlow(debtId),
-        dao.getAllAccountsFlow()
-    ) { debts, events, accounts ->
-        val debt = debts.find { it.id == debtId } ?: return@combine null
-        val accName = debt.linkedAccountId?.let { id -> accounts.find { it.id == id }?.name }
-        DebtWithDetails(
-            debt = debt,
-            events = events,
-            linkedAccountName = accName
-        )
-    }.flowOn(Dispatchers.IO)
+    val allDebtsWithDetails: Flow<List<DebtWithDetails>> = karzLedgerRepository.allDebtsWithDetails
+    val karzSummary: Flow<KarzSummary> = karzLedgerRepository.karzSummary
+    fun getDebtDetailsFlow(debtId: Long): Flow<DebtWithDetails?> = karzLedgerRepository.getDebtDetailsFlow(debtId)
 
     suspend fun checkAndGenerateRecurringOccurrences() = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -520,83 +409,70 @@ class HisaabRepository(
     }
 
     suspend fun confirmRecurringPayment(occurrenceId: Long): Long = withContext(Dispatchers.IO) {
-        val occurrences = HisaabDatabase.getInstance(context).query(
-            "SELECT * FROM recurring_occurrences WHERE id = ?",
-            arrayOf(occurrenceId)
-        )
-        var ruleId: Long? = null
-        var occDate: Long = System.currentTimeMillis()
-        occurrences.use { c ->
-            if (c.moveToNext()) {
-                ruleId = c.getLong(c.getColumnIndexOrThrow("ruleId"))
-                occDate = c.getLong(c.getColumnIndexOrThrow("occurrenceDateEpochMs"))
+        db.withTransaction {
+            val occ = dao.getOccurrenceById(occurrenceId) ?: throw IllegalArgumentException("Occurrence not found")
+            if (occ.status == OccurrenceStatus.CONFIRMED && occ.transactionId != null) {
+                return@withTransaction occ.transactionId
             }
-        }
-        val targetRuleId = ruleId ?: throw IllegalArgumentException("Occurrence not found")
-        val rule = dao.getRecurringRuleById(targetRuleId) ?: throw IllegalArgumentException("Rule not found")
+            require(occ.status != OccurrenceStatus.SKIPPED) { "Skipped scheduled payment cannot be confirmed" }
 
-        val txId = if (rule.type == TransactionType.EXPENSE) {
-            recordExpense(
-                amountPaisa = rule.amountPaisa,
-                fromAccountId = rule.accountId,
-                categoryId = rule.categoryId,
-                note = rule.title + (if (rule.note.isNotBlank()) " · ${rule.note}" else ""),
-                dateEpochMs = occDate,
-                recurringOccurrenceId = occurrenceId
+            val rule = dao.getRecurringRuleById(occ.ruleId) ?: throw IllegalArgumentException("Rule not found")
+            val noteText = rule.title + (if (rule.note.isNotBlank()) " · ${rule.note}" else "")
+
+            val tx = if (rule.type == TransactionType.EXPENSE) {
+                TransactionEntity(
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = rule.amountPaisa,
+                    fromAccountId = rule.accountId,
+                    toAccountId = null,
+                    categoryId = rule.categoryId,
+                    note = noteText.trim(),
+                    recurringOccurrenceId = occurrenceId,
+                    dateEpochMs = occ.occurrenceDateEpochMs
+                )
+            } else {
+                TransactionEntity(
+                    type = TransactionType.INCOME,
+                    amountPaisa = rule.amountPaisa,
+                    fromAccountId = null,
+                    toAccountId = rule.accountId,
+                    categoryId = rule.categoryId,
+                    note = noteText.trim(),
+                    recurringOccurrenceId = occurrenceId,
+                    dateEpochMs = occ.occurrenceDateEpochMs
+                )
+            }
+            val txId = dao.insertTransaction(tx)
+
+            dao.updateOccurrence(
+                occ.copy(
+                    status = OccurrenceStatus.CONFIRMED,
+                    transactionId = txId
+                )
             )
-        } else {
-            recordIncome(
-                amountPaisa = rule.amountPaisa,
-                toAccountId = rule.accountId,
-                categoryId = rule.categoryId,
-                note = rule.title + (if (rule.note.isNotBlank()) " · ${rule.note}" else ""),
-                dateEpochMs = occDate,
-                recurringOccurrenceId = occurrenceId
-            )
+
+            if (rule.nextDueEpochMs <= occ.occurrenceDateEpochMs) {
+                val nextDue = calculateNextDue(occ.occurrenceDateEpochMs, rule.frequency)
+                dao.updateRecurringRule(rule.copy(nextDueEpochMs = nextDue))
+            }
+
+            txId
         }
-
-        val updatedOcc = RecurringOccurrenceEntity(
-            id = occurrenceId,
-            ruleId = rule.id,
-            occurrenceDateEpochMs = occDate,
-            status = OccurrenceStatus.CONFIRMED,
-            transactionId = txId
-        )
-        dao.updateOccurrence(updatedOcc)
-
-        val nextDue = calculateNextDue(rule.nextDueEpochMs, rule.frequency)
-        dao.updateRecurringRule(rule.copy(nextDueEpochMs = nextDue))
-
-        txId
     }
 
     suspend fun skipRecurringPayment(occurrenceId: Long) = withContext(Dispatchers.IO) {
-        val occurrences = HisaabDatabase.getInstance(context).query(
-            "SELECT * FROM recurring_occurrences WHERE id = ?",
-            arrayOf(occurrenceId)
-        )
-        var ruleId: Long? = null
-        var occDate: Long = System.currentTimeMillis()
-        occurrences.use { c ->
-            if (c.moveToNext()) {
-                ruleId = c.getLong(c.getColumnIndexOrThrow("ruleId"))
-                occDate = c.getLong(c.getColumnIndexOrThrow("occurrenceDateEpochMs"))
+        db.withTransaction {
+            val occ = dao.getOccurrenceById(occurrenceId) ?: return@withTransaction
+            if (occ.status != OccurrenceStatus.PENDING) return@withTransaction
+            val rule = dao.getRecurringRuleById(occ.ruleId) ?: return@withTransaction
+
+            dao.updateOccurrence(occ.copy(status = OccurrenceStatus.SKIPPED))
+
+            if (rule.nextDueEpochMs <= occ.occurrenceDateEpochMs) {
+                val nextDue = calculateNextDue(occ.occurrenceDateEpochMs, rule.frequency)
+                dao.updateRecurringRule(rule.copy(nextDueEpochMs = nextDue))
             }
         }
-        val targetRuleId = ruleId ?: return@withContext
-        val rule = dao.getRecurringRuleById(targetRuleId) ?: return@withContext
-
-        dao.updateOccurrence(
-            RecurringOccurrenceEntity(
-                id = occurrenceId,
-                ruleId = rule.id,
-                occurrenceDateEpochMs = occDate,
-                status = OccurrenceStatus.SKIPPED
-            )
-        )
-
-        val nextDue = calculateNextDue(rule.nextDueEpochMs, rule.frequency)
-        dao.updateRecurringRule(rule.copy(nextDueEpochMs = nextDue))
     }
 
     private fun calculateNextDue(currentEpochMs: Long, frequency: RecurringFrequency): Long {
@@ -665,6 +541,47 @@ class HisaabRepository(
 
     // --- Actions ---
 
+    private fun normalizeReceiptPath(rawPath: String?): String? {
+        if (rawPath.isNullOrBlank()) return null
+        val trimmed = rawPath.trim()
+        if (trimmed.startsWith("missing:")) return trimmed
+        val receiptsDir = com.example.core.receipt.ReceiptPathMigrator.receiptsDir(context)
+        val fileName = File(trimmed).name
+        if (fileName.isBlank() || fileName == "." || fileName == "..") return null
+        return if (!trimmed.contains(File.separator) || File(receiptsDir, fileName).exists()) {
+            fileName
+        } else {
+            trimmed
+        }
+    }
+
+    private suspend fun upsertReceiptAttachmentForTransaction(txId: Long, normalizedPath: String?) {
+        if (normalizedPath == null) {
+            dao.deleteReceiptsForTransaction(txId)
+            return
+        }
+        val fileSize = com.example.core.receipt.ReceiptPathMigrator
+            .resolveReceiptFile(context, normalizedPath)
+            ?.length() ?: 0L
+        val existing = dao.getReceiptForTransactionOnce(txId)
+        if (existing != null) {
+            dao.updateReceiptAttachment(
+                existing.copy(
+                    localRelativePath = normalizedPath,
+                    fileSizeBytes = fileSize
+                )
+            )
+        } else {
+            dao.insertReceipt(
+                ReceiptAttachmentEntity(
+                    transactionId = txId,
+                    localRelativePath = normalizedPath,
+                    fileSizeBytes = fileSize
+                )
+            )
+        }
+    }
+
     suspend fun recordExpense(
         amountPaisa: Long,
         fromAccountId: Long,
@@ -675,27 +592,25 @@ class HisaabRepository(
         recurringOccurrenceId: Long? = null
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0) { "Amount must be greater than zero" }
-        val tx = TransactionEntity(
-            type = TransactionType.EXPENSE,
-            amountPaisa = amountPaisa,
-            fromAccountId = fromAccountId,
-            toAccountId = null,
-            categoryId = categoryId,
-            note = note.trim(),
-            receiptPath = receiptPath,
-            recurringOccurrenceId = recurringOccurrenceId,
-            dateEpochMs = dateEpochMs
-        )
-        val txId = dao.insertTransaction(tx)
-        if (receiptPath != null) {
-            dao.insertReceipt(
-                ReceiptAttachmentEntity(
-                    transactionId = txId,
-                    localRelativePath = receiptPath
-                )
+        val normalizedReceipt = normalizeReceiptPath(receiptPath)
+        db.withTransaction {
+            val tx = TransactionEntity(
+                type = TransactionType.EXPENSE,
+                amountPaisa = amountPaisa,
+                fromAccountId = fromAccountId,
+                toAccountId = null,
+                categoryId = categoryId,
+                note = note.trim(),
+                receiptPath = normalizedReceipt,
+                recurringOccurrenceId = recurringOccurrenceId,
+                dateEpochMs = dateEpochMs
             )
+            val txId = dao.insertTransaction(tx)
+            if (normalizedReceipt != null) {
+                upsertReceiptAttachmentForTransaction(txId, normalizedReceipt)
+            }
+            txId
         }
-        txId
     }
 
     suspend fun recordIncome(
@@ -708,27 +623,25 @@ class HisaabRepository(
         recurringOccurrenceId: Long? = null
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0) { "Amount must be greater than zero" }
-        val tx = TransactionEntity(
-            type = TransactionType.INCOME,
-            amountPaisa = amountPaisa,
-            fromAccountId = null,
-            toAccountId = toAccountId,
-            categoryId = categoryId,
-            note = note.trim(),
-            receiptPath = receiptPath,
-            recurringOccurrenceId = recurringOccurrenceId,
-            dateEpochMs = dateEpochMs
-        )
-        val txId = dao.insertTransaction(tx)
-        if (receiptPath != null) {
-            dao.insertReceipt(
-                ReceiptAttachmentEntity(
-                    transactionId = txId,
-                    localRelativePath = receiptPath
-                )
+        val normalizedReceipt = normalizeReceiptPath(receiptPath)
+        db.withTransaction {
+            val tx = TransactionEntity(
+                type = TransactionType.INCOME,
+                amountPaisa = amountPaisa,
+                fromAccountId = null,
+                toAccountId = toAccountId,
+                categoryId = categoryId,
+                note = note.trim(),
+                receiptPath = normalizedReceipt,
+                recurringOccurrenceId = recurringOccurrenceId,
+                dateEpochMs = dateEpochMs
             )
+            val txId = dao.insertTransaction(tx)
+            if (normalizedReceipt != null) {
+                upsertReceiptAttachmentForTransaction(txId, normalizedReceipt)
+            }
+            txId
         }
-        txId
     }
 
     suspend fun recordTransfer(
@@ -740,37 +653,80 @@ class HisaabRepository(
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0) { "Amount must be greater than zero" }
         require(fromAccountId != toAccountId) { "Source and destination accounts must differ" }
-        val tx = TransactionEntity(
-            type = TransactionType.TRANSFER,
-            amountPaisa = amountPaisa,
-            fromAccountId = fromAccountId,
-            toAccountId = toAccountId,
-            categoryId = null,
-            note = note.trim(),
-            dateEpochMs = dateEpochMs
-        )
-        dao.insertTransaction(tx)
+        val transferGroupId = java.util.UUID.randomUUID().toString()
+        val cleanNote = note.trim()
+        db.withTransaction {
+            val debitLeg = TransactionEntity(
+                type = TransactionType.TRANSFER,
+                amountPaisa = amountPaisa,
+                fromAccountId = fromAccountId,
+                toAccountId = null,
+                categoryId = null,
+                transferId = transferGroupId,
+                note = cleanNote,
+                dateEpochMs = dateEpochMs
+            )
+            val creditLeg = TransactionEntity(
+                type = TransactionType.TRANSFER,
+                amountPaisa = amountPaisa,
+                fromAccountId = null,
+                toAccountId = toAccountId,
+                categoryId = null,
+                transferId = transferGroupId,
+                note = cleanNote,
+                dateEpochMs = dateEpochMs
+            )
+            val debitId = dao.insertTransaction(debitLeg)
+            dao.insertTransaction(creditLeg)
+            debitId
+        }
     }
 
     suspend fun deleteTransaction(txId: Long): TransactionEntity? = withContext(Dispatchers.IO) {
-        val tx = dao.getTransactionById(txId) ?: return@withContext null
-        dao.deleteTransaction(tx)
-        tx
+        val deleted = deleteTransactionGroup(txId)
+        deleted.firstOrNull { it.id == txId } ?: deleted.firstOrNull()
+    }
+
+    suspend fun deleteTransactionGroup(txId: Long): List<TransactionEntity> = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val tx = dao.getTransactionById(txId) ?: return@withTransaction emptyList()
+            val toDelete = if (tx.type == TransactionType.TRANSFER && !tx.transferId.isNullOrBlank()) {
+                dao.getTransactionsByTransferId(tx.transferId).ifEmpty { listOf(tx) }
+            } else {
+                listOf(tx)
+            }
+            for (row in toDelete) {
+                dao.deleteReceiptsForTransaction(row.id)
+                dao.deleteTransaction(row)
+            }
+            toDelete
+        }
     }
 
     suspend fun restoreTransaction(tx: TransactionEntity) = withContext(Dispatchers.IO) {
-        dao.insertTransaction(tx)
+        restoreTransactions(listOf(tx))
     }
 
     suspend fun batchDeleteTransactions(txIds: Collection<Long>): List<TransactionEntity> = withContext(Dispatchers.IO) {
         if (txIds.isEmpty()) return@withContext emptyList()
-        val db = HisaabDatabase.getInstance(context)
         val deleted = mutableListOf<TransactionEntity>()
+        val seenIds = HashSet<Long>()
         db.withTransaction {
             for (id in txIds.distinct()) {
+                if (id in seenIds) continue
                 val tx = dao.getTransactionById(id) ?: continue
-                dao.deleteTransaction(tx)
-                deleted += tx
+                val group = if (tx.type == TransactionType.TRANSFER && !tx.transferId.isNullOrBlank()) {
+                    dao.getTransactionsByTransferId(tx.transferId).ifEmpty { listOf(tx) }
+                } else {
+                    listOf(tx)
+                }
+                for (row in group) {
+                    if (seenIds.add(row.id)) {
+                        dao.deleteReceiptsForTransaction(row.id)
+                        dao.deleteTransaction(row)
+                        deleted += row
+                    }
+                }
             }
         }
         deleted
@@ -778,10 +734,13 @@ class HisaabRepository(
 
     suspend fun restoreTransactions(txs: List<TransactionEntity>) = withContext(Dispatchers.IO) {
         if (txs.isEmpty()) return@withContext
-        val db = HisaabDatabase.getInstance(context)
         db.withTransaction {
             for (tx in txs) {
-                dao.insertTransaction(tx)
+                val restoredId = dao.insertTransaction(tx)
+                val normalized = normalizeReceiptPath(tx.receiptPath)
+                if (normalized != null) {
+                    upsertReceiptAttachmentForTransaction(restoredId, normalized)
+                }
             }
         }
     }
@@ -790,32 +749,55 @@ class HisaabRepository(
         val tag = com.example.core.finance.TransactionTagCodec.normalizeTag(rawTag)
         require(tag.isNotBlank()) { "Enter a valid tag" }
         if (txIds.isEmpty()) return@withContext 0
-        val db = HisaabDatabase.getInstance(context)
         var updatedCount = 0
         val now = System.currentTimeMillis()
+        val seenIds = HashSet<Long>()
         db.withTransaction {
             for (id in txIds.distinct()) {
+                if (id in seenIds) continue
                 val tx = dao.getTransactionById(id) ?: continue
-                val parsed = com.example.core.finance.TransactionTagCodec.parse(tx.note)
-                if (tag in parsed.tags) continue
-                val encoded = com.example.core.finance.TransactionTagCodec.encode(
-                    cleanNote = parsed.cleanNote,
-                    tags = parsed.tags + tag
-                )
-                dao.updateTransaction(
-                    tx.copy(
-                        note = encoded,
-                        updatedAtEpochMs = now
+                val group = if (tx.type == TransactionType.TRANSFER && !tx.transferId.isNullOrBlank()) {
+                    dao.getTransactionsByTransferId(tx.transferId).ifEmpty { listOf(tx) }
+                } else {
+                    listOf(tx)
+                }
+                var groupUpdated = false
+                for (row in group) {
+                    if (!seenIds.add(row.id)) continue
+                    val parsed = com.example.core.finance.TransactionTagCodec.parse(row.note)
+                    if (tag in parsed.tags) continue
+                    val encoded = com.example.core.finance.TransactionTagCodec.encode(
+                        cleanNote = parsed.cleanNote,
+                        tags = parsed.tags + tag
                     )
-                )
-                updatedCount++
+                    dao.updateTransaction(
+                        row.copy(
+                            note = encoded,
+                            updatedAtEpochMs = now
+                        )
+                    )
+                    groupUpdated = true
+                }
+                if (groupUpdated) {
+                    updatedCount++
+                }
             }
         }
         updatedCount
     }
 
     suspend fun getTransactionById(txId: Long): TransactionEntity? = withContext(Dispatchers.IO) {
-        dao.getTransactionById(txId)
+        val tx = dao.getTransactionById(txId) ?: return@withContext null
+        if (tx.type == TransactionType.TRANSFER && !tx.transferId.isNullOrBlank()) {
+            val legs = dao.getTransactionsByTransferId(tx.transferId)
+            if (legs.size >= 2) {
+                return@withContext tx.copy(
+                    fromAccountId = legs.firstNotNullOfOrNull { it.fromAccountId } ?: tx.fromAccountId,
+                    toAccountId = legs.firstNotNullOfOrNull { it.toAccountId } ?: tx.toAccountId
+                )
+            }
+        }
+        tx
     }
 
     suspend fun updateTransaction(
@@ -830,37 +812,115 @@ class HisaabRepository(
         receiptPath: String?
     ) = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Amount must be greater than zero" }
-        val existing = dao.getTransactionById(txId) ?: throw IllegalArgumentException("Transaction not found")
-        if (type == TransactionType.TRANSFER) {
-            require(fromAccountId != null && toAccountId != null && fromAccountId != toAccountId) {
-                "Source and destination accounts must differ"
+        val normalizedReceipt = normalizeReceiptPath(receiptPath)
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val existing = dao.getTransactionById(txId) ?: throw IllegalArgumentException("Transaction not found")
+            if (type == TransactionType.TRANSFER) {
+                require(fromAccountId != null && toAccountId != null && fromAccountId != toAccountId) {
+                    "Source and destination accounts must differ"
+                }
+                val transferGroupId = existing.transferId ?: java.util.UUID.randomUUID().toString()
+                val existingLegs = if (!existing.transferId.isNullOrBlank()) {
+                    dao.getTransactionsByTransferId(existing.transferId)
+                } else {
+                    listOf(existing)
+                }
+                val debitLeg = existingLegs.firstOrNull { it.fromAccountId != null } ?: existing
+                val creditLeg = existingLegs.firstOrNull { it.id != debitLeg.id }
+
+                dao.updateTransaction(
+                    debitLeg.copy(
+                        type = TransactionType.TRANSFER,
+                        amountPaisa = amountPaisa,
+                        fromAccountId = fromAccountId,
+                        toAccountId = null,
+                        categoryId = null,
+                        transferId = transferGroupId,
+                        note = note.trim(),
+                        dateEpochMs = dateEpochMs,
+                        receiptPath = normalizedReceipt,
+                        updatedAtEpochMs = now
+                    )
+                )
+                if (creditLeg != null) {
+                    dao.updateTransaction(
+                        creditLeg.copy(
+                            type = TransactionType.TRANSFER,
+                            amountPaisa = amountPaisa,
+                            fromAccountId = null,
+                            toAccountId = toAccountId,
+                            categoryId = null,
+                            transferId = transferGroupId,
+                            note = note.trim(),
+                            dateEpochMs = dateEpochMs,
+                            receiptPath = normalizedReceipt,
+                            updatedAtEpochMs = now
+                        )
+                    )
+                    // Clean up any extra duplicate legs beyond the pair
+                    existingLegs.filter { it.id != debitLeg.id && it.id != creditLeg.id }.forEach { extra ->
+                        dao.deleteReceiptsForTransaction(extra.id)
+                        dao.deleteTransaction(extra)
+                    }
+                } else {
+                    dao.insertTransaction(
+                        TransactionEntity(
+                            type = TransactionType.TRANSFER,
+                            amountPaisa = amountPaisa,
+                            fromAccountId = null,
+                            toAccountId = toAccountId,
+                            categoryId = null,
+                            transferId = transferGroupId,
+                            note = note.trim(),
+                            dateEpochMs = dateEpochMs,
+                            receiptPath = normalizedReceipt,
+                            createdAtEpochMs = existing.createdAtEpochMs,
+                            updatedAtEpochMs = now
+                        )
+                    )
+                }
+                upsertReceiptAttachmentForTransaction(debitLeg.id, normalizedReceipt)
+                return@withTransaction
             }
+
+            if (existing.type == TransactionType.TRANSFER && !existing.transferId.isNullOrBlank()) {
+                dao.getTransactionsByTransferId(existing.transferId)
+                    .filter { it.id != existing.id }
+                    .forEach { partner ->
+                        dao.deleteReceiptsForTransaction(partner.id)
+                        dao.deleteTransaction(partner)
+                    }
+            }
+
+            val updated = existing.copy(
+                type = type,
+                amountPaisa = amountPaisa,
+                fromAccountId = when (type) {
+                    TransactionType.EXPENSE -> fromAccountId
+                    TransactionType.INCOME -> null
+                    else -> fromAccountId
+                },
+                toAccountId = when (type) {
+                    TransactionType.INCOME -> toAccountId
+                    TransactionType.EXPENSE -> null
+                    else -> toAccountId
+                },
+                categoryId = categoryId,
+                transferId = null,
+                note = note.trim(),
+                dateEpochMs = dateEpochMs,
+                receiptPath = normalizedReceipt,
+                updatedAtEpochMs = now
+            )
+            dao.updateTransaction(updated)
+            upsertReceiptAttachmentForTransaction(existing.id, normalizedReceipt)
         }
-        val updated = existing.copy(
-            type = type,
-            amountPaisa = amountPaisa,
-            fromAccountId = when (type) {
-                TransactionType.EXPENSE, TransactionType.TRANSFER -> fromAccountId
-                TransactionType.INCOME -> null
-                else -> fromAccountId
-            },
-            toAccountId = when (type) {
-                TransactionType.INCOME, TransactionType.TRANSFER -> toAccountId
-                TransactionType.EXPENSE -> null
-                else -> toAccountId
-            },
-            categoryId = if (type == TransactionType.TRANSFER) null else categoryId,
-            note = note.trim(),
-            dateEpochMs = dateEpochMs,
-            receiptPath = receiptPath,
-            updatedAtEpochMs = System.currentTimeMillis()
-        )
-        dao.updateTransaction(updated)
     }
 
     // --- Reusable Transaction Templates ---
     val topTemplates: Flow<List<com.example.data.model.TxnTemplateEntity>>
-        get() = HisaabDatabase.getInstance(context).templateDao().observeTop()
+        get() = goalsNeedsRepository.topTemplates
 
     suspend fun saveTemplate(
         label: String,
@@ -869,27 +929,11 @@ class HisaabRepository(
         accountId: Long?,
         categoryId: Long?,
         note: String
-    ): Long = withContext(Dispatchers.IO) {
-        require(label.isNotBlank()) { "Template label cannot be blank" }
-        val entity = com.example.data.model.TxnTemplateEntity(
-            label = label.trim().take(24),
-            type = type.name,
-            amountPaisa = amountPaisa,
-            accountId = accountId,
-            categoryId = categoryId,
-            note = note.trim(),
-            lastUsedEpochMs = System.currentTimeMillis()
-        )
-        HisaabDatabase.getInstance(context).templateDao().insert(entity)
-    }
+    ): Long = goalsNeedsRepository.saveTemplate(label, type, amountPaisa, accountId, categoryId, note)
 
-    suspend fun markTemplateUsed(templateId: Long) = withContext(Dispatchers.IO) {
-        HisaabDatabase.getInstance(context).templateDao().markUsed(templateId, System.currentTimeMillis())
-    }
+    suspend fun markTemplateUsed(templateId: Long) = goalsNeedsRepository.markTemplateUsed(templateId)
 
-    suspend fun archiveTemplate(templateId: Long) = withContext(Dispatchers.IO) {
-        HisaabDatabase.getInstance(context).templateDao().archive(templateId)
-    }
+    suspend fun archiveTemplate(templateId: Long) = goalsNeedsRepository.archiveTemplate(templateId)
 
     // --- Savings Goals & Money Jars ---
     data class SavingsGoalProgress(
@@ -905,179 +949,79 @@ class HisaabRepository(
     }
 
     val savingsGoalsWithProgress: Flow<List<SavingsGoalProgress>>
-        get() {
-            val gDao = HisaabDatabase.getInstance(context).goalDao()
-            return combine(gDao.observeGoals(), gDao.observeSaved()) { goals, savedList ->
-                val savedMap = savedList.associate { it.goalId to it.saved }
-                goals.map { goal ->
-                    SavingsGoalProgress(
-                        goal = goal,
-                        savedPaisa = (savedMap[goal.id] ?: 0L).coerceAtLeast(0L)
-                    )
-                }
-            }.flowOn(Dispatchers.IO)
-        }
+        get() = goalsNeedsRepository.savingsGoalsWithProgress
 
     val totalGoalsSavedPaisa: Flow<Long>
-        get() = HisaabDatabase.getInstance(context).goalDao().observeTotalSetAside()
+        get() = goalsNeedsRepository.totalGoalsSavedPaisa
 
     fun getGoalEntriesFlow(goalId: Long): Flow<List<com.example.data.model.GoalEntryEntity>> =
-        HisaabDatabase.getInstance(context).goalDao().observeEntriesForGoal(goalId)
+        goalsNeedsRepository.getGoalEntriesFlow(goalId)
 
     suspend fun createSavingsGoal(
         name: String,
         targetPaisa: Long,
         targetEpochDay: Long? = null,
         initialSavedPaisa: Long = 0L
-    ): Long = withContext(Dispatchers.IO) {
-        require(name.isNotBlank()) { "Goal name cannot be blank" }
-        require(targetPaisa > 0L) { "Target amount must be greater than zero" }
-        val gDao = HisaabDatabase.getInstance(context).goalDao()
-        val id = gDao.insertGoal(
-            com.example.data.model.SavingsGoalEntity(
-                name = name.trim().take(40),
-                targetPaisa = targetPaisa,
-                targetEpochDay = targetEpochDay,
-                createdAtEpochMs = System.currentTimeMillis()
-            )
-        )
-        if (initialSavedPaisa > 0L) {
-            gDao.insertEntry(
-                com.example.data.model.GoalEntryEntity(
-                    goalId = id,
-                    amountPaisa = initialSavedPaisa,
-                    epochDay = java.time.LocalDate.now().toEpochDay(),
-                    note = "Opening deposit"
-                )
-            )
-        }
-        id
-    }
+    ): Long = goalsNeedsRepository.createSavingsGoal(name, targetPaisa, targetEpochDay, initialSavedPaisa)
 
     suspend fun updateSavingsGoal(
         goalId: Long,
         name: String,
         targetPaisa: Long,
         targetEpochDay: Long?
-    ) = withContext(Dispatchers.IO) {
-        require(name.isNotBlank()) { "Goal name cannot be blank" }
-        require(targetPaisa > 0L) { "Target amount must be greater than zero" }
-        val gDao = HisaabDatabase.getInstance(context).goalDao()
-        val existing = gDao.getGoalById(goalId) ?: throw IllegalArgumentException("Savings jar not found")
-        gDao.updateGoal(
-            existing.copy(
-                name = name.trim().take(40),
-                targetPaisa = targetPaisa,
-                targetEpochDay = targetEpochDay
-            )
-        )
-    }
+    ) = goalsNeedsRepository.updateSavingsGoal(goalId, name, targetPaisa, targetEpochDay)
 
     suspend fun addGoalContribution(
         goalId: Long,
         amountPaisa: Long,
         note: String = "",
         deductAccountId: Long? = null
-    ) = withContext(Dispatchers.IO) {
-        require(amountPaisa != 0L) { "Amount cannot be zero" }
-        val db = HisaabDatabase.getInstance(context)
-        val gDao = db.goalDao()
-        val currentSaved = gDao.savedFor(goalId)
-        val clamped = if (amountPaisa < 0L && -amountPaisa > currentSaved) -currentSaved else amountPaisa
-        if (clamped == 0L) return@withContext
-        val todayEpochDay = LocalDate.now().toEpochDay()
-        val cleanNote = note.trim()
+    ) = goalsNeedsRepository.addGoalContribution(goalId, amountPaisa, note, deductAccountId)
 
-        db.withTransaction {
-            gDao.insertEntry(
-                com.example.data.model.GoalEntryEntity(
-                    goalId = goalId,
-                    amountPaisa = clamped,
-                    epochDay = todayEpochDay,
-                    note = cleanNote.ifEmpty { if (clamped > 0L) "Deposit" else "Withdrawal" }
-                )
-            )
-
-            if (clamped > 0L && deductAccountId != null) {
-                val goal = gDao.getGoalById(goalId)
-                val expenseCategories = dao.getAllCategoriesList()
-                    .filter { it.type == CategoryType.EXPENSE }
-                val cat = expenseCategories.firstOrNull {
-                    it.name.contains("Saving", ignoreCase = true) || it.name.contains("Other", ignoreCase = true)
-                } ?: expenseCategories.firstOrNull()
-                val baseLabel = if (cleanNote.isNotBlank()) {
-                    "Savings jar: ${goal?.name ?: "Goal"} ($cleanNote)"
-                } else {
-                    "Savings jar: ${goal?.name ?: "Goal"}"
-                }
-                val encodedNote = com.example.core.finance.TransactionTagCodec.encode(
-                    cleanNote = baseLabel,
-                    tags = listOf("savings-jar")
-                )
-                dao.insertTransaction(
-                    TransactionEntity(
-                        type = TransactionType.EXPENSE,
-                        amountPaisa = clamped,
-                        fromAccountId = deductAccountId,
-                        toAccountId = null,
-                        categoryId = cat?.id,
-                        note = encodedNote,
-                        dateEpochMs = System.currentTimeMillis()
-                    )
-                )
-            }
-        }
-    }
-
-    suspend fun archiveSavingsGoal(goalId: Long) = withContext(Dispatchers.IO) {
-        HisaabDatabase.getInstance(context).goalDao().archiveGoal(goalId)
-    }
+    suspend fun archiveSavingsGoal(goalId: Long) = goalsNeedsRepository.archiveSavingsGoal(goalId)
 
 
     // Receipt image save helper
     suspend fun saveReceiptImage(uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
-            val receiptsDir = File(context.filesDir, "receipts").apply { mkdirs() }
-            val fileName = "receipt_${System.currentTimeMillis()}.jpg"
+            val receiptsDir = com.example.core.receipt.ReceiptPathMigrator.receiptsDir(context)
+            val fileName = "receipt_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.jpg"
             val targetFile = File(receiptsDir, fileName)
 
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                val bitmap = BitmapFactory.decodeStream(input)
+            val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input)
+            } ?: return@withContext null
+
+            val compressed = try {
                 FileOutputStream(targetFile).use { out ->
                     bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
                 }
+            } finally {
+                bitmap.recycle()
             }
-            targetFile.absolutePath
-        } catch (e: Exception) {
+            if (!compressed) {
+                targetFile.delete()
+                return@withContext null
+            }
+            fileName
+        } catch (_: Exception) {
             null
         }
     }
 
-    // --- Reserved Money ---
+    // --- Reserved Money & Needs ---
     suspend fun addReservedAmount(
         title: String,
         amountPaisa: Long,
         targetDateEpochMs: Long?,
         note: String
-    ): Long = withContext(Dispatchers.IO) {
-        require(title.isNotBlank()) { "Reservation title cannot be blank" }
-        require(amountPaisa > 0) { "Reserved amount must be greater than zero" }
-        val reserved = ReservedAmountEntity(
-            title = title.trim(),
-            amountPaisa = amountPaisa,
-            targetDateEpochMs = targetDateEpochMs,
-            note = note.trim()
-        )
-        dao.insertReservedAmount(reserved)
-    }
+    ): Long = goalsNeedsRepository.addReservedAmount(title, amountPaisa, targetDateEpochMs, note)
 
-    suspend fun toggleReservedAmountActive(reserved: ReservedAmountEntity) = withContext(Dispatchers.IO) {
-        dao.updateReservedAmount(reserved.copy(isActive = !reserved.isActive))
-    }
+    suspend fun toggleReservedAmountActive(reserved: ReservedAmountEntity) =
+        goalsNeedsRepository.toggleReservedAmountActive(reserved)
 
-    suspend fun deleteReservedAmount(reserved: ReservedAmountEntity) = withContext(Dispatchers.IO) {
-        dao.deleteReservedAmount(reserved)
-    }
+    suspend fun deleteReservedAmount(reserved: ReservedAmountEntity) =
+        goalsNeedsRepository.deleteReservedAmount(reserved)
 
     suspend fun addNeed(
         name: String,
@@ -1085,76 +1029,24 @@ class HisaabRepository(
         whereToGet: String,
         externalUrl: String,
         note: String
-    ): Long = withContext(Dispatchers.IO) {
-        require(name.isNotBlank()) { "Need name cannot be blank" }
-        val need = NeedEntity(
-            name = name.trim(),
-            expectedPricePaisa = expectedPricePaisa,
-            whereToGet = whereToGet.trim(),
-            externalUrl = externalUrl.trim(),
-            note = note.trim()
-        )
-        dao.insertNeed(need)
-    }
+    ): Long = goalsNeedsRepository.addNeed(name, expectedPricePaisa, whereToGet, externalUrl, note)
 
-    suspend fun updateNeed(need: NeedEntity) = withContext(Dispatchers.IO) {
-        dao.updateNeed(need)
-    }
+    suspend fun updateNeed(need: NeedEntity) = goalsNeedsRepository.updateNeed(need)
 
-    suspend fun toggleNeedDone(need: NeedEntity) = withContext(Dispatchers.IO) {
-        val updated = if (need.isDone) {
-            need.copy(isDone = false, doneAtEpochMs = null)
-        } else {
-            need.copy(isDone = true, doneAtEpochMs = System.currentTimeMillis())
-        }
-        dao.updateNeed(updated)
-    }
+    suspend fun toggleNeedDone(need: NeedEntity) = goalsNeedsRepository.toggleNeedDone(need)
 
-    suspend fun deleteNeed(needId: Long): NeedEntity? = withContext(Dispatchers.IO) {
-        val need = dao.getNeedById(needId) ?: return@withContext null
-        dao.deleteNeed(need)
-        need
-    }
+    suspend fun deleteNeed(needId: Long): NeedEntity? = goalsNeedsRepository.deleteNeed(needId)
 
-    suspend fun restoreNeed(need: NeedEntity) = withContext(Dispatchers.IO) {
-        dao.insertNeed(need)
-    }
+    suspend fun restoreNeed(need: NeedEntity) = goalsNeedsRepository.restoreNeed(need)
 
-    suspend fun clearAllDoneNeeds() = withContext(Dispatchers.IO) {
-        dao.clearAllDoneNeeds()
-    }
+    suspend fun clearAllDoneNeeds() = goalsNeedsRepository.clearAllDoneNeeds()
 
     suspend fun buyNeed(
         need: NeedEntity,
         accountId: Long,
         actualAmountPaisa: Long,
         categoryId: Long? = null
-    ): Long = withContext(Dispatchers.IO) {
-        require(actualAmountPaisa > 0) { "Amount must be greater than zero" }
-        val db = HisaabDatabase.getInstance(context)
-        val cats = dao.getAllCategoriesList()
-        val effCatId = categoryId ?: (
-            cats.firstOrNull { it.type == CategoryType.EXPENSE && (it.name.contains("Shopping", ignoreCase = true) || it.name.contains("General", ignoreCase = true)) }?.id
-                ?: cats.firstOrNull { it.type == CategoryType.EXPENSE }?.id
-                ?: 1L
-        )
-
-        var txId = 0L
-        db.withTransaction {
-            val tx = TransactionEntity(
-                type = TransactionType.EXPENSE,
-                amountPaisa = actualAmountPaisa,
-                fromAccountId = accountId,
-                toAccountId = null,
-                categoryId = effCatId,
-                note = need.name + (if (need.note.isNotBlank()) " · ${need.note}" else ""),
-                dateEpochMs = System.currentTimeMillis()
-            )
-            txId = dao.insertTransaction(tx)
-            dao.updateNeed(need.copy(isDone = true, doneAtEpochMs = System.currentTimeMillis()))
-        }
-        txId
-    }
+    ): Long = goalsNeedsRepository.buyNeed(need, accountId, actualAmountPaisa, categoryId)
 
     suspend fun addAccount(
         name: String,
@@ -1221,73 +1113,25 @@ class HisaabRepository(
         itemQuantity: Double? = null,
         itemUnit: String = "",
         estimatedValuePaisa: Long? = null
-    ): Long = withContext(Dispatchers.IO) {
-        require(personName.isNotBlank()) { "Person name is required" }
-        require(amountPaisa > 0L) { "Amount must be greater than zero" }
-
-        // Invariant I-4: Item/service debts NEVER touch accounts
-        val effectiveRecordCash = recordCashMovement && (kind == com.example.data.model.DebtKind.MONEY)
-
-        val debt = DebtEntity(
-            personName = personName.trim(),
-            direction = direction,
-            originalPrincipalPaisa = amountPaisa,
-            kind = kind,
-            itemDescription = itemDescription.trim(),
-            itemQuantity = itemQuantity,
-            itemUnit = itemUnit.trim(),
-            estimatedValuePaisa = estimatedValuePaisa,
-            dateEpochMs = dateEpochMs,
-            dueDateEpochMs = dueDateEpochMs,
-            description = description.trim(),
-            phoneNumber = phoneNumber.trim(),
-            notes = notes.trim(),
-            status = DebtStatus.ACTIVE,
-            linkedAccountId = if (effectiveRecordCash) accountId else null,
-            isInterestEnabled = isInterestEnabled,
-            interestRatePercent = interestRatePercent,
-            createdAtEpochMs = System.currentTimeMillis(),
-            updatedAtEpochMs = System.currentTimeMillis()
-        )
-        val debtId = dao.insertDebt(debt)
-
-        var createdTxId: Long? = null
-        if (effectiveRecordCash && accountId != null) {
-            val txType = if (direction == DebtDirection.I_GAVE) {
-                TransactionType.DEBT_LENT
-            } else {
-                TransactionType.DEBT_BORROWED
-            }
-            val txNote = if (direction == DebtDirection.I_GAVE) {
-                "Karz Lent to ${personName.trim()}" + if (description.isNotBlank()) " · $description" else ""
-            } else {
-                "Karz Borrowed from ${personName.trim()}" + if (description.isNotBlank()) " · $description" else ""
-            }
-            val tx = TransactionEntity(
-                type = txType,
-                amountPaisa = amountPaisa,
-                fromAccountId = if (direction == DebtDirection.I_GAVE) accountId else null,
-                toAccountId = if (direction == DebtDirection.I_TOOK) accountId else null,
-                categoryId = null,
-                note = txNote,
-                debtId = debtId,
-                dateEpochMs = dateEpochMs
-            )
-            createdTxId = dao.insertTransaction(tx)
-        }
-
-        val event = DebtEventEntity(
-            debtId = debtId,
-            type = DebtEventType.ORIGINAL_ADVANCE,
-            amountPaisa = amountPaisa,
-            dateEpochMs = dateEpochMs,
-            note = "Original amount" + if (description.isNotBlank()) ": $description" else "",
-            accountId = if (recordCashMovement) accountId else null,
-            transactionId = createdTxId
-        )
-        dao.insertDebtEvent(event)
-        debtId
-    }
+    ): Long = karzLedgerRepository.createDebt(
+        personName = personName,
+        direction = direction,
+        amountPaisa = amountPaisa,
+        dateEpochMs = dateEpochMs,
+        dueDateEpochMs = dueDateEpochMs,
+        description = description,
+        phoneNumber = phoneNumber,
+        notes = notes,
+        accountId = accountId,
+        recordCashMovement = recordCashMovement,
+        isInterestEnabled = isInterestEnabled,
+        interestRatePercent = interestRatePercent,
+        kind = kind,
+        itemDescription = itemDescription,
+        itemQuantity = itemQuantity,
+        itemUnit = itemUnit,
+        estimatedValuePaisa = estimatedValuePaisa
+    )
 
     suspend fun recordDebtRepayment(
         debtId: Long,
@@ -1296,70 +1140,7 @@ class HisaabRepository(
         accountId: Long? = null,
         recordCashMovement: Boolean = false,
         note: String = ""
-    ): Long = withContext(Dispatchers.IO) {
-        val debt = dao.getDebtById(debtId) ?: throw IllegalArgumentException("Debt not found")
-        val events = dao.getDebtEventsForDebt(debtId)
-        val totalPrincipal = debt.originalPrincipalPaisa + events.filter { it.type == DebtEventType.ADDITIONAL_ADVANCE }.sumOf { it.amountPaisa }
-        val currentRepaid = events.filter { it.type == DebtEventType.REPAYMENT }.sumOf { it.amountPaisa }
-        val currentAdjustments = events.filter { it.type == DebtEventType.ADJUSTMENT }.sumOf { it.amountPaisa }
-        val currentOutstanding = (totalPrincipal - currentRepaid + currentAdjustments).coerceAtLeast(0L)
-
-        require(amountPaisa > 0L) { "Repayment amount must be positive" }
-        require(amountPaisa <= currentOutstanding) { "Repayment cannot exceed outstanding balance" }
-
-        var createdTxId: Long? = null
-        if (recordCashMovement && accountId != null) {
-            val txType = if (debt.direction == DebtDirection.I_GAVE) {
-                TransactionType.DEBT_REPAYMENT_IN
-            } else {
-                TransactionType.DEBT_REPAYMENT_OUT
-            }
-            val txNote = if (debt.direction == DebtDirection.I_GAVE) {
-                "Karz Repayment received from ${debt.personName}" + if (note.isNotBlank()) " · $note" else ""
-            } else {
-                "Karz Repayment paid to ${debt.personName}" + if (note.isNotBlank()) " · $note" else ""
-            }
-            val tx = TransactionEntity(
-                type = txType,
-                amountPaisa = amountPaisa,
-                fromAccountId = if (debt.direction == DebtDirection.I_TOOK) accountId else null,
-                toAccountId = if (debt.direction == DebtDirection.I_GAVE) accountId else null,
-                categoryId = null,
-                note = txNote,
-                debtId = debtId,
-                dateEpochMs = dateEpochMs
-            )
-            createdTxId = dao.insertTransaction(tx)
-        }
-
-        val event = DebtEventEntity(
-            debtId = debtId,
-            type = DebtEventType.REPAYMENT,
-            amountPaisa = amountPaisa,
-            dateEpochMs = dateEpochMs,
-            note = note.trim().ifEmpty { "Repayment" },
-            accountId = if (recordCashMovement) accountId else null,
-            transactionId = createdTxId
-        )
-        val eventId = dao.insertDebtEvent(event)
-
-        val newRepaid = currentRepaid + amountPaisa
-        val newOutstanding = (totalPrincipal - newRepaid + currentAdjustments).coerceAtLeast(0L)
-        val newStatus = if (newOutstanding == 0L) {
-            DebtStatus.SETTLED
-        } else {
-            DebtStatus.PARTIALLY_PAID
-        }
-
-        dao.updateDebt(
-            debt.copy(
-                status = newStatus,
-                settledAtEpochMs = if (newStatus == DebtStatus.SETTLED) System.currentTimeMillis() else null,
-                updatedAtEpochMs = System.currentTimeMillis()
-            )
-        )
-        eventId
-    }
+    ): Long = karzLedgerRepository.recordDebtRepayment(debtId, amountPaisa, dateEpochMs, accountId, recordCashMovement, note)
 
     suspend fun recordAdditionalAdvance(
         debtId: Long,
@@ -1368,169 +1149,29 @@ class HisaabRepository(
         accountId: Long? = null,
         recordCashMovement: Boolean = false,
         note: String = ""
-    ): Long = withContext(Dispatchers.IO) {
-        val debt = dao.getDebtById(debtId) ?: throw IllegalArgumentException("Debt not found")
-        require(amountPaisa > 0L) { "Advance amount must be greater than zero" }
+    ): Long = karzLedgerRepository.recordAdditionalAdvance(debtId, amountPaisa, dateEpochMs, accountId, recordCashMovement, note)
 
-        var createdTxId: Long? = null
-        if (recordCashMovement && accountId != null) {
-            val txType = if (debt.direction == DebtDirection.I_GAVE) {
-                TransactionType.DEBT_LENT
-            } else {
-                TransactionType.DEBT_BORROWED
-            }
-            val txNote = if (debt.direction == DebtDirection.I_GAVE) {
-                "Additional Karz to ${debt.personName}" + if (note.isNotBlank()) " · $note" else ""
-            } else {
-                "Additional Karz from ${debt.personName}" + if (note.isNotBlank()) " · $note" else ""
-            }
-            val tx = TransactionEntity(
-                type = txType,
-                amountPaisa = amountPaisa,
-                fromAccountId = if (debt.direction == DebtDirection.I_GAVE) accountId else null,
-                toAccountId = if (debt.direction == DebtDirection.I_TOOK) accountId else null,
-                categoryId = null,
-                note = txNote,
-                debtId = debtId,
-                dateEpochMs = dateEpochMs
-            )
-            createdTxId = dao.insertTransaction(tx)
-        }
+    suspend fun settleDebtWithAdjustment(debtId: Long, reason: String) =
+        karzLedgerRepository.settleDebtWithAdjustment(debtId, reason)
 
-        val event = DebtEventEntity(
-            debtId = debtId,
-            type = DebtEventType.ADDITIONAL_ADVANCE,
-            amountPaisa = amountPaisa,
-            dateEpochMs = dateEpochMs,
-            note = note.trim().ifEmpty { "Additional Advance" },
-            accountId = if (recordCashMovement) accountId else null,
-            transactionId = createdTxId
-        )
-        val eventId = dao.insertDebtEvent(event)
+    suspend fun updateDebtDueDate(debtId: Long, newDueDateEpochMs: Long?) =
+        karzLedgerRepository.updateDebtDueDate(debtId, newDueDateEpochMs)
 
-        val newStatus = if (debt.status == DebtStatus.SETTLED) DebtStatus.ACTIVE else debt.status
-        dao.updateDebt(
-            debt.copy(
-                status = newStatus,
-                settledAtEpochMs = null,
-                updatedAtEpochMs = System.currentTimeMillis()
-            )
-        )
-        eventId
-    }
+    suspend fun updateDebtDetails(debtId: Long, personName: String, notes: String, phoneNumber: String) =
+        karzLedgerRepository.updateDebtDetails(debtId, personName, notes, phoneNumber)
 
-    suspend fun settleDebtWithAdjustment(
-        debtId: Long,
-        reason: String
-    ) = withContext(Dispatchers.IO) {
-        val debt = dao.getDebtById(debtId) ?: throw IllegalArgumentException("Debt not found")
-        require(reason.isNotBlank()) { "Settlement / write-off reason is required" }
-        val events = dao.getDebtEventsForDebt(debtId)
-        val totalPrincipal = debt.originalPrincipalPaisa + events.filter { it.type == DebtEventType.ADDITIONAL_ADVANCE }.sumOf { it.amountPaisa }
-        val currentRepaid = events.filter { it.type == DebtEventType.REPAYMENT }.sumOf { it.amountPaisa }
-        val currentAdjustments = events.filter { it.type == DebtEventType.ADJUSTMENT }.sumOf { it.amountPaisa }
-        val currentOutstanding = (totalPrincipal - currentRepaid + currentAdjustments).coerceAtLeast(0L)
-
-        if (currentOutstanding > 0L) {
-            val event = DebtEventEntity(
-                debtId = debtId,
-                type = DebtEventType.WRITE_OFF,
-                amountPaisa = currentOutstanding,
-                dateEpochMs = System.currentTimeMillis(),
-                note = "Written off: ${reason.trim()}"
-            )
-            dao.insertDebtEvent(event)
-        }
-
-        dao.updateDebt(
-            debt.copy(
-                status = DebtStatus.WRITTEN_OFF,
-                writtenOffReason = reason.trim(),
-                settledAtEpochMs = System.currentTimeMillis(),
-                updatedAtEpochMs = System.currentTimeMillis()
-            )
-        )
-    }
-
-    suspend fun updateDebtDueDate(debtId: Long, newDueDateEpochMs: Long?) = withContext(Dispatchers.IO) {
-        val debt = dao.getDebtById(debtId) ?: return@withContext
-        dao.updateDebt(debt.copy(dueDateEpochMs = newDueDateEpochMs, updatedAtEpochMs = System.currentTimeMillis()))
-    }
-
-    suspend fun updateDebtDetails(
-        debtId: Long,
-        personName: String,
-        notes: String,
-        phoneNumber: String
-    ) = withContext(Dispatchers.IO) {
-        val debt = dao.getDebtById(debtId) ?: return@withContext
-        dao.updateDebt(
-            debt.copy(
-                personName = personName.trim(),
-                notes = notes.trim(),
-                phoneNumber = phoneNumber.trim(),
-                updatedAtEpochMs = System.currentTimeMillis()
-            )
-        )
-    }
-
-    suspend fun deleteDebt(debtId: Long) = withContext(Dispatchers.IO) {
-        dao.deleteDebtEventsForDebt(debtId)
-        dao.deleteDebtById(debtId)
-    }
+    suspend fun deleteDebt(debtId: Long) = karzLedgerRepository.deleteDebt(debtId)
 
     // --- Karz Installments ---
     fun getInstallmentsForDebtFlow(debtId: Long): Flow<List<KarzInstallmentEntity>> =
-        dao.getInstallmentsForDebtFlow(debtId)
+        karzLedgerRepository.getInstallmentsForDebtFlow(debtId)
 
     suspend fun splitDebtIntoInstallments(
         debtId: Long,
         count: Int,
         isWeekly: Boolean,
         firstDueDateEpochDay: Long
-    ) = withContext(Dispatchers.IO) {
-        val debt = dao.getDebtById(debtId) ?: throw IllegalArgumentException("Debt not found")
-        require(debt.kind == com.example.data.model.DebtKind.MONEY) { "Installments only available for money debts" }
-        require(count in 2..120) { "Installment count must be between 2 and 120" }
-
-        val events = dao.getDebtEventsForDebt(debtId)
-        val totalPrincipal = debt.originalPrincipalPaisa + events.filter { it.type == DebtEventType.ADDITIONAL_ADVANCE }.sumOf { it.amountPaisa }
-        val currentRepaid = events.filter { it.type == DebtEventType.REPAYMENT }.sumOf { it.amountPaisa }
-        val currentAdjustments = events.filter { it.type == DebtEventType.ADJUSTMENT }.sumOf { it.amountPaisa }
-        val outstandingPaisa = (totalPrincipal - currentRepaid + currentAdjustments).coerceAtLeast(0L)
-        require(outstandingPaisa > 0L) { "Debt is already settled or has no outstanding balance" }
-
-        val splitAmounts = InstallmentSplitter.split(outstandingPaisa, count)
-        val anchorDate = LocalDate.ofEpochDay(firstDueDateEpochDay)
-        val dueDates = if (isWeekly) {
-            InstallmentSplitter.weeklyDates(anchorDate, count)
-        } else {
-            InstallmentSplitter.monthlyDates(anchorDate, count)
-        }
-
-        val installments = splitAmounts.mapIndexed { index, amount ->
-            KarzInstallmentEntity(
-                debtId = debtId,
-                number = index + 1,
-                totalCount = count,
-                dueDateEpochDay = dueDates[index].toEpochDay(),
-                scheduledPaisa = amount,
-                paidPaisa = 0L,
-                status = InstallmentStatus.SCHEDULED,
-                note = "Installment ${index + 1} of $count"
-            )
-        }
-        dao.insertInstallments(installments)
-        dao.insertAuditLog(
-            AuditLogEntity(
-                createdAtEpochMs = System.currentTimeMillis(),
-                entityType = "KARZ_INSTALLMENTS",
-                entityId = debtId,
-                action = "SPLIT",
-                amountPaisa = outstandingPaisa
-            )
-        )
-    }
+    ) = karzLedgerRepository.splitDebtIntoInstallments(debtId, count, isWeekly, firstDueDateEpochDay)
 
     suspend fun recordKarzInstallmentPayment(
         installment: KarzInstallmentEntity,
@@ -1539,72 +1180,28 @@ class HisaabRepository(
         recordCashMovement: Boolean,
         dateEpochMs: Long,
         note: String
-    ): Long = withContext(Dispatchers.IO) {
-        require(amountPaisa > 0L) { "Payment amount must be positive" }
-        val newPaid = installment.paidPaisa + amountPaisa
-        require(newPaid <= installment.scheduledPaisa) { "Payment cannot exceed installment amount" }
+    ): Long = karzLedgerRepository.recordKarzInstallmentPayment(
+        installment = installment,
+        amountPaisa = amountPaisa,
+        accountId = accountId,
+        recordCashMovement = recordCashMovement,
+        dateEpochMs = dateEpochMs,
+        note = note
+    )
 
-        val newStatus = if (newPaid >= installment.scheduledPaisa) InstallmentStatus.PAID else InstallmentStatus.PARTIAL
-        dao.updateInstallment(
-            installment.copy(
-                paidPaisa = newPaid,
-                status = newStatus,
-                note = if (note.isNotBlank()) note else installment.note
-            )
-        )
-
-        // Record repayment on parent debt
-        val eventId = recordDebtRepayment(
-            debtId = installment.debtId,
-            amountPaisa = amountPaisa,
-            dateEpochMs = dateEpochMs,
-            accountId = accountId,
-            recordCashMovement = recordCashMovement,
-            note = "Installment ${installment.number}/${installment.totalCount}" + if (note.isNotBlank()) " · $note" else ""
-        )
-
-        dao.insertAuditLog(
-            AuditLogEntity(
-                createdAtEpochMs = System.currentTimeMillis(),
-                entityType = "KARZ_INSTALLMENT",
-                entityId = installment.id,
-                action = "PAID",
-                amountPaisa = amountPaisa
-            )
-        )
-        eventId
-    }
-
-    suspend fun rescheduleInstallment(
-        installment: KarzInstallmentEntity,
-        newDueDateEpochDay: Long
-    ) = withContext(Dispatchers.IO) {
-        dao.updateInstallment(
-            installment.copy(
-                dueDateEpochDay = newDueDateEpochDay,
-                status = InstallmentStatus.RESCHEDULED
-            )
-        )
-        dao.insertAuditLog(
-            AuditLogEntity(
-                createdAtEpochMs = System.currentTimeMillis(),
-                entityType = "KARZ_INSTALLMENT",
-                entityId = installment.id,
-                action = "RESCHEDULED"
-            )
-        )
-    }
+    suspend fun rescheduleInstallment(installment: KarzInstallmentEntity, newDueDateEpochDay: Long) =
+        karzLedgerRepository.rescheduleInstallment(installment, newDueDateEpochDay)
 
     // --- Kameti (Committee Savings) ---
-    fun getAllKametisFlow(): Flow<List<KametiEntity>> = dao.getAllKametisFlow()
+    fun getAllKametisFlow(): Flow<List<KametiEntity>> = kametiZakatRepository.getAllKametisFlow()
 
-    suspend fun getKametiById(id: Long): KametiEntity? = dao.getKametiById(id)
+    suspend fun getKametiById(id: Long): KametiEntity? = kametiZakatRepository.getKametiById(id)
 
     fun getContributionsForKametiFlow(kametiId: Long): Flow<List<KametiContributionEntity>> =
-        dao.getContributionsForKametiFlow(kametiId)
+        kametiZakatRepository.getContributionsForKametiFlow(kametiId)
 
     fun getPayoutForKametiFlow(kametiId: Long): Flow<KametiPayoutEntity?> =
-        dao.getPayoutForKametiFlow(kametiId)
+        kametiZakatRepository.getPayoutForKametiFlow(kametiId)
 
     suspend fun createKameti(
         name: String,
@@ -1616,67 +1213,17 @@ class HisaabRepository(
         myPayoutInstallment: Int,
         expectedPayoutPaisa: Long?,
         note: String
-    ): Long = withContext(Dispatchers.IO) {
-        require(name.isNotBlank()) { "Committee name is required" }
-        require(memberCount >= 2) { "Member count must be at least 2" }
-        require(contributionPaisa > 0L) { "Contribution amount must be greater than zero" }
-        require(myPayoutInstallment in 1..totalInstallments) { "Payout installment must be between 1 and $totalInstallments" }
-
-        val kameti = KametiEntity(
-            name = name.trim(),
-            memberCount = memberCount,
-            contributionPaisa = contributionPaisa,
-            cadence = cadence,
-            startDateEpochDay = startDateEpochDay,
-            totalInstallments = totalInstallments,
-            myPayoutInstallment = myPayoutInstallment,
-            expectedPayoutPaisa = expectedPayoutPaisa ?: (contributionPaisa * memberCount),
-            status = KametiStatus.ACTIVE,
-            note = note.trim()
-        )
-        val kametiId = dao.insertKameti(kameti)
-
-        // Generate contribution schedule using InstallmentSplitter dates
-        val anchorDate = LocalDate.ofEpochDay(startDateEpochDay)
-        val dueDates = if (cadence == KametiCadence.WEEKLY) {
-            InstallmentSplitter.weeklyDates(anchorDate, totalInstallments)
-        } else {
-            InstallmentSplitter.monthlyDates(anchorDate, totalInstallments)
-        }
-
-        val contributions = dueDates.mapIndexed { index, date ->
-            KametiContributionEntity(
-                kametiId = kametiId,
-                installmentIndex = index + 1,
-                dueDateEpochDay = date.toEpochDay(),
-                expectedPaisa = contributionPaisa,
-                paidPaisa = 0L,
-                status = ContributionStatus.PENDING
-            )
-        }
-        dao.insertContributions(contributions)
-
-        // Insert payout record
-        val payoutDueDate = dueDates.getOrNull(myPayoutInstallment - 1)?.toEpochDay() ?: startDateEpochDay
-        val payout = KametiPayoutEntity(
-            kametiId = kametiId,
-            expectedDateEpochDay = payoutDueDate,
-            expectedPaisa = expectedPayoutPaisa ?: (contributionPaisa * memberCount),
-            status = PayoutStatus.EXPECTED
-        )
-        dao.insertPayout(payout)
-
-        dao.insertAuditLog(
-            AuditLogEntity(
-                createdAtEpochMs = System.currentTimeMillis(),
-                entityType = "KAMETI",
-                entityId = kametiId,
-                action = "CREATED",
-                amountPaisa = contributionPaisa
-            )
-        )
-        kametiId
-    }
+    ): Long = kametiZakatRepository.createKameti(
+        name = name,
+        memberCount = memberCount,
+        contributionPaisa = contributionPaisa,
+        cadence = cadence,
+        startDateEpochDay = startDateEpochDay,
+        totalInstallments = totalInstallments,
+        myPayoutInstallment = myPayoutInstallment,
+        expectedPayoutPaisa = expectedPayoutPaisa,
+        note = note
+    )
 
     suspend fun recordKametiContribution(
         contributionId: Long,
@@ -1684,49 +1231,7 @@ class HisaabRepository(
         amountPaisa: Long,
         dateEpochDay: Long,
         note: String
-    ): Long = withContext(Dispatchers.IO) {
-        val contribution = dao.getContributionById(contributionId) ?: throw IllegalArgumentException("Contribution not found")
-        val kameti = dao.getKametiById(contribution.kametiId) ?: throw IllegalArgumentException("Kameti not found")
-        require(amountPaisa > 0L) { "Payment amount must be greater than zero" }
-
-        val remaining = contribution.expectedPaisa - contribution.paidPaisa
-        require(amountPaisa <= remaining) { "Amount exceeds remaining installment balance" }
-
-        val now = System.currentTimeMillis()
-        val tx = TransactionEntity(
-            type = TransactionType.EXPENSE,
-            amountPaisa = amountPaisa,
-            fromAccountId = accountId,
-            toAccountId = null,
-            categoryId = null,
-            sourceType = "KAMETI_CONTRIBUTION",
-            sourceId = contributionId,
-            note = "Kameti contribution: ${kameti.name} (Installment ${contribution.installmentIndex})" + if (note.isNotBlank()) " · $note" else "",
-            dateEpochMs = LocalDate.ofEpochDay(dateEpochDay).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        )
-        val txId = dao.insertTransaction(tx)
-
-        val newPaid = contribution.paidPaisa + amountPaisa
-        dao.updateContribution(
-            contribution.copy(
-                paidPaisa = newPaid,
-                status = if (newPaid >= contribution.expectedPaisa) ContributionStatus.PAID else ContributionStatus.PARTIAL,
-                lastPaidDateEpochDay = dateEpochDay,
-                note = if (note.isNotBlank()) note else contribution.note
-            )
-        )
-
-        dao.insertAuditLog(
-            AuditLogEntity(
-                createdAtEpochMs = now,
-                entityType = "KAMETI_CONTRIBUTION",
-                entityId = contributionId,
-                action = "PAID",
-                amountPaisa = amountPaisa
-            )
-        )
-        txId
-    }
+    ): Long = kametiZakatRepository.recordKametiContribution(contributionId, accountId, amountPaisa, dateEpochDay, note)
 
     suspend fun claimKametiPayout(
         payoutId: Long,
@@ -1735,59 +1240,17 @@ class HisaabRepository(
         receivedAmountPaisa: Long,
         dateEpochDay: Long,
         note: String
-    ): Long = withContext(Dispatchers.IO) {
-        val kameti = dao.getKametiById(kametiId) ?: throw IllegalArgumentException("Kameti not found")
-        val payout = dao.getPayoutForKameti(kametiId) ?: throw IllegalArgumentException("Payout not found")
-        require(receivedAmountPaisa > 0L) { "Payout amount must be greater than zero" }
+    ): Long = kametiZakatRepository.claimKametiPayout(payoutId, kametiId, accountId, receivedAmountPaisa, dateEpochDay, note)
 
-        val now = System.currentTimeMillis()
-        val tx = TransactionEntity(
-            type = TransactionType.INCOME,
-            amountPaisa = receivedAmountPaisa,
-            fromAccountId = null,
-            toAccountId = accountId,
-            categoryId = null,
-            sourceType = "KAMETI_PAYOUT",
-            sourceId = payout.id,
-            note = "Kameti Payout Received: ${kameti.name}" + if (note.isNotBlank()) " · $note" else "",
-            dateEpochMs = LocalDate.ofEpochDay(dateEpochDay).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        )
-        val txId = dao.insertTransaction(tx)
-
-        dao.updatePayout(
-            payout.copy(
-                receivedPaisa = receivedAmountPaisa,
-                receivedDateEpochDay = dateEpochDay,
-                status = PayoutStatus.RECEIVED,
-                transactionId = txId
-            )
-        )
-
-        dao.insertAuditLog(
-            AuditLogEntity(
-                createdAtEpochMs = now,
-                entityType = "KAMETI_PAYOUT",
-                entityId = payout.id,
-                action = "RECEIVED",
-                amountPaisa = receivedAmountPaisa
-            )
-        )
-        txId
-    }
-
-    suspend fun archiveKameti(kametiId: Long) = withContext(Dispatchers.IO) {
-        val kameti = dao.getKametiById(kametiId) ?: return@withContext
-        dao.updateKameti(kameti.copy(archived = true, status = KametiStatus.COMPLETED, updatedAtEpochMs = System.currentTimeMillis()))
-    }
+    suspend fun archiveKameti(kametiId: Long) = kametiZakatRepository.archiveKameti(kametiId)
 
     // --- Zakat & Charity ---
-    fun getAllCharityRecordsFlow(): Flow<List<CharityRecordEntity>> = dao.getAllCharityRecordsFlow()
+    fun getAllCharityRecordsFlow(): Flow<List<CharityRecordEntity>> = kametiZakatRepository.getAllCharityRecordsFlow()
 
-    fun getAllZakatCalculationsFlow(): Flow<List<ZakatCalculationEntity>> = dao.getAllZakatCalculationsFlow()
+    fun getAllZakatCalculationsFlow(): Flow<List<ZakatCalculationEntity>> = kametiZakatRepository.getAllZakatCalculationsFlow()
 
-    suspend fun saveZakatCalculation(calculation: ZakatCalculationEntity): Long = withContext(Dispatchers.IO) {
-        dao.insertZakatCalculation(calculation)
-    }
+    suspend fun saveZakatCalculation(calculation: ZakatCalculationEntity): Long =
+        kametiZakatRepository.saveZakatCalculation(calculation)
 
     suspend fun recordCharityPayment(
         category: CharityCategory,
@@ -1798,36 +1261,16 @@ class HisaabRepository(
         recordCashMovement: Boolean,
         note: String,
         zakatCalculationId: Long? = null
-    ): Long = withContext(Dispatchers.IO) {
-        require(amountPaisa > 0L) { "Charity amount must be positive" }
-
-        var txId: Long? = null
-        if (recordCashMovement && accountId != null) {
-            val tx = TransactionEntity(
-                type = TransactionType.EXPENSE,
-                amountPaisa = amountPaisa,
-                fromAccountId = accountId,
-                toAccountId = null,
-                categoryId = null,
-                note = "${category.name}: ${recipientName.trim()}" + if (note.isNotBlank()) " · $note" else "",
-                dateEpochMs = LocalDate.ofEpochDay(dateEpochDay).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-            )
-            txId = dao.insertTransaction(tx)
-        }
-
-        val record = CharityRecordEntity(
-            category = category,
-            recipientName = recipientName.trim(),
-            amountPaisa = amountPaisa,
-            status = CharityStatus.PAID,
-            paidDateEpochDay = dateEpochDay,
-            accountId = if (recordCashMovement) accountId else null,
-            transactionId = txId,
-            zakatCalculationId = if (category == CharityCategory.ZAKAT) zakatCalculationId else null,
-            note = note.trim()
-        )
-        dao.insertCharityRecord(record)
-    }
+    ): Long = kametiZakatRepository.recordCharityPayment(
+        category = category,
+        recipientName = recipientName,
+        amountPaisa = amountPaisa,
+        dateEpochDay = dateEpochDay,
+        accountId = accountId,
+        recordCashMovement = recordCashMovement,
+        note = note,
+        zakatCalculationId = zakatCalculationId
+    )
 
     // --- Category Budgets ---
     fun getAllCategoryBudgetsFlow(): Flow<List<CategoryBudgetEntity>> = dao.getAllCategoryBudgetsFlow()
@@ -1842,134 +1285,7 @@ class HisaabRepository(
     }
 
     suspend fun exportDataAsJsonFile(): File = withContext(Dispatchers.IO) {
-        val root = JSONObject()
-        root.put("app", "Hisaab Do Bhai")
-        root.put("version", "2.1")
-        root.put("exportedAtEpochMs", System.currentTimeMillis())
-
-        // Accounts
-        val accountsArray = JSONArray()
-        dao.getAllAccountsFlow().first().forEach { acc ->
-            val obj = JSONObject().apply {
-                put("id", acc.id)
-                put("name", acc.name)
-                put("type", acc.type.name)
-                put("openingBalancePaisa", acc.openingBalancePaisa)
-                put("colorHex", acc.colorHex)
-                put("isArchived", acc.isArchived)
-                put("createdAtEpochMs", acc.createdAtEpochMs)
-            }
-            accountsArray.put(obj)
-        }
-        root.put("accounts", accountsArray)
-
-        // Categories
-        val categoriesArray = JSONArray()
-        dao.getAllCategoriesFlow().first().forEach { cat ->
-            val obj = JSONObject().apply {
-                put("id", cat.id)
-                put("name", cat.name)
-                put("type", cat.type.name)
-                put("iconKey", cat.iconKey)
-                put("colorHex", cat.colorHex)
-                cat.monthlyLimitPaisa?.let { put("monthlyLimitPaisa", it) }
-                put("createdAtEpochMs", cat.createdAtEpochMs)
-            }
-            categoriesArray.put(obj)
-        }
-        root.put("categories", categoriesArray)
-
-        // Transactions
-        val txArray = JSONArray()
-        dao.getAllTransactionsFlow().first().forEach { tx ->
-            val obj = JSONObject().apply {
-                put("id", tx.id)
-                put("type", tx.type.name)
-                put("amountPaisa", tx.amountPaisa)
-                tx.fromAccountId?.let { put("fromAccountId", it) }
-                tx.toAccountId?.let { put("toAccountId", it) }
-                tx.categoryId?.let { put("categoryId", it) }
-                put("note", tx.note)
-                put("dateEpochMs", tx.dateEpochMs)
-                tx.debtId?.let { put("debtId", it) }
-                put("createdAtEpochMs", tx.createdAtEpochMs)
-            }
-            txArray.put(obj)
-        }
-        root.put("transactions", txArray)
-
-        // Needs
-        val needsArray = JSONArray()
-        dao.getAllNeedsFlow().first().forEach { need ->
-            val obj = JSONObject().apply {
-                put("id", need.id)
-                put("name", need.name)
-                need.expectedPricePaisa?.let { put("expectedPricePaisa", it) }
-                put("whereToGet", need.whereToGet)
-                put("externalUrl", need.externalUrl)
-                put("note", need.note)
-                put("isDone", need.isDone)
-                put("createdAtEpochMs", need.createdAtEpochMs)
-            }
-            needsArray.put(obj)
-        }
-        root.put("needs", needsArray)
-
-        // Reserved amounts
-        val reservedArray = JSONArray()
-        dao.getAllReservedAmountsFlow().first().forEach { res ->
-            val obj = JSONObject().apply {
-                put("id", res.id)
-                put("title", res.title)
-                put("amountPaisa", res.amountPaisa)
-                res.targetDateEpochMs?.let { put("targetDateEpochMs", it) }
-                put("note", res.note)
-                put("isActive", res.isActive)
-            }
-            reservedArray.put(obj)
-        }
-        root.put("reservedAmounts", reservedArray)
-
-        // Debts
-        val debtsArray = JSONArray()
-        dao.getAllDebtsFlow().first().forEach { debt ->
-            val obj = JSONObject().apply {
-                put("id", debt.id)
-                put("personName", debt.personName)
-                put("direction", debt.direction.name)
-                put("originalPrincipalPaisa", debt.originalPrincipalPaisa)
-                put("dateEpochMs", debt.dateEpochMs)
-                debt.dueDateEpochMs?.let { put("dueDateEpochMs", it) }
-                put("description", debt.description)
-                put("phoneNumber", debt.phoneNumber)
-                put("notes", debt.notes)
-                put("status", debt.status.name)
-                debt.linkedAccountId?.let { put("linkedAccountId", it) }
-                put("createdAtEpochMs", debt.createdAtEpochMs)
-                put("updatedAtEpochMs", debt.updatedAtEpochMs)
-            }
-            debtsArray.put(obj)
-        }
-        root.put("debts", debtsArray)
-
-        // Debt Events
-        val debtEventsArray = JSONArray()
-        dao.getAllDebtEventsFlow().first().forEach { ev ->
-            val obj = JSONObject().apply {
-                put("id", ev.id)
-                put("debtId", ev.debtId)
-                put("type", ev.type.name)
-                put("amountPaisa", ev.amountPaisa)
-                put("dateEpochMs", ev.dateEpochMs)
-                put("note", ev.note)
-                ev.accountId?.let { put("accountId", it) }
-                ev.transactionId?.let { put("transactionId", it) }
-                put("createdAtEpochMs", ev.createdAtEpochMs)
-            }
-            debtEventsArray.put(obj)
-        }
-        root.put("debtEvents", debtEventsArray)
-
+        val root = db.exportAllDataAsJson()
         val exportDir = File(context.filesDir, "exports").apply { mkdirs() }
         val exportFile = File(exportDir, "hisaab_backup_${System.currentTimeMillis()}.json")
         exportFile.writeText(root.toString(2))
@@ -1978,137 +1294,20 @@ class HisaabRepository(
     }
 
     suspend fun restoreDataFromJson(jsonString: String): Result<String> = withContext(Dispatchers.IO) {
-        try {
+        runCatching {
             val root = JSONObject(jsonString)
-            if (!root.has("accounts") || !root.has("categories")) {
-                return@withContext Result.failure(IllegalArgumentException("Invalid Hisaab backup: missing accounts or categories"))
+            BackupJsonValidator.validate(root)
+            db.withTransaction {
+                db.restoreAllDataFromJson(root)
             }
-
-            val accountsArray = root.getJSONArray("accounts")
-            val categoriesArray = root.getJSONArray("categories")
-            val txArray = root.optJSONArray("transactions") ?: JSONArray()
-            val needsArray = root.optJSONArray("needs") ?: JSONArray()
-            val debtsArray = root.optJSONArray("debts") ?: JSONArray()
-            val debtEventsArray = root.optJSONArray("debtEvents") ?: JSONArray()
-
-            // Restore Accounts
-            val accounts = mutableListOf<AccountEntity>()
-            for (i in 0 until accountsArray.length()) {
-                val obj = accountsArray.getJSONObject(i)
-                val typeStr = obj.getString("type")
-                val accType = when (typeStr.uppercase()) {
-                    "CASH", "WALLET", "CASH_WALLET" -> AccountType.CASH_WALLET
-                    "BANK" -> AccountType.BANK
-                    "SAVINGS" -> AccountType.SAVINGS
-                    else -> AccountType.OTHER
-                }
-                accounts.add(
-                    AccountEntity(
-                        id = obj.optLong("id", 0),
-                        name = obj.getString("name"),
-                        type = accType,
-                        openingBalancePaisa = obj.optLong("openingBalancePaisa", 0L),
-                        colorHex = obj.optString("colorHex", "#7C9A6B"),
-                        isArchived = obj.optBoolean("isArchived", false)
-                    )
-                )
-            }
-            dao.insertAccounts(accounts)
-
-            // Restore Categories
-            val categories = mutableListOf<CategoryEntity>()
-            for (i in 0 until categoriesArray.length()) {
-                val obj = categoriesArray.getJSONObject(i)
-                categories.add(
-                    CategoryEntity(
-                        id = obj.optLong("id", 0),
-                        name = obj.getString("name"),
-                        type = CategoryType.valueOf(obj.getString("type")),
-                        iconKey = obj.optString("iconKey", "category"),
-                        colorHex = obj.optString("colorHex", "#8A8F99"),
-                        monthlyLimitPaisa = if (obj.has("monthlyLimitPaisa")) obj.getLong("monthlyLimitPaisa") else null
-                    )
-                )
-            }
-            dao.insertCategories(categories)
-
-            // Restore Transactions
-            for (i in 0 until txArray.length()) {
-                val obj = txArray.getJSONObject(i)
-                dao.insertTransaction(
-                    TransactionEntity(
-                        id = obj.optLong("id", 0),
-                        type = TransactionType.valueOf(obj.getString("type")),
-                        amountPaisa = obj.getLong("amountPaisa"),
-                        fromAccountId = if (obj.has("fromAccountId")) obj.getLong("fromAccountId") else null,
-                        toAccountId = if (obj.has("toAccountId")) obj.getLong("toAccountId") else null,
-                        categoryId = if (obj.has("categoryId")) obj.getLong("categoryId") else null,
-                        note = obj.optString("note", ""),
-                        dateEpochMs = obj.optLong("dateEpochMs", System.currentTimeMillis()),
-                        debtId = if (obj.has("debtId")) obj.getLong("debtId") else null
-                    )
-                )
-            }
-
-            // Restore Needs
-            for (i in 0 until needsArray.length()) {
-                val obj = needsArray.getJSONObject(i)
-                dao.insertNeed(
-                    NeedEntity(
-                        id = obj.optLong("id", 0),
-                        name = obj.getString("name"),
-                        expectedPricePaisa = if (obj.has("expectedPricePaisa")) obj.getLong("expectedPricePaisa") else null,
-                        whereToGet = obj.optString("whereToGet", ""),
-                        externalUrl = obj.optString("externalUrl", ""),
-                        note = obj.optString("note", ""),
-                        isDone = obj.optBoolean("isDone", false)
-                    )
-                )
-            }
-
-            // Restore Debts
-            for (i in 0 until debtsArray.length()) {
-                val obj = debtsArray.getJSONObject(i)
-                dao.insertDebt(
-                    DebtEntity(
-                        id = obj.optLong("id", 0),
-                        personName = obj.getString("personName"),
-                        direction = DebtDirection.valueOf(obj.getString("direction")),
-                        originalPrincipalPaisa = obj.getLong("originalPrincipalPaisa"),
-                        dateEpochMs = obj.optLong("dateEpochMs", System.currentTimeMillis()),
-                        dueDateEpochMs = if (obj.has("dueDateEpochMs")) obj.getLong("dueDateEpochMs") else null,
-                        description = obj.optString("description", ""),
-                        phoneNumber = obj.optString("phoneNumber", ""),
-                        notes = obj.optString("notes", ""),
-                        status = DebtStatus.valueOf(obj.optString("status", "ACTIVE")),
-                        linkedAccountId = if (obj.has("linkedAccountId")) obj.getLong("linkedAccountId") else null,
-                        createdAtEpochMs = obj.optLong("createdAtEpochMs", System.currentTimeMillis()),
-                        updatedAtEpochMs = obj.optLong("updatedAtEpochMs", System.currentTimeMillis())
-                    )
-                )
-            }
-
-            // Restore Debt Events
-            for (i in 0 until debtEventsArray.length()) {
-                val obj = debtEventsArray.getJSONObject(i)
-                dao.insertDebtEvent(
-                    DebtEventEntity(
-                        id = obj.optLong("id", 0),
-                        debtId = obj.getLong("debtId"),
-                        type = DebtEventType.valueOf(obj.getString("type")),
-                        amountPaisa = obj.getLong("amountPaisa"),
-                        dateEpochMs = obj.optLong("dateEpochMs", System.currentTimeMillis()),
-                        note = obj.optString("note", ""),
-                        accountId = if (obj.has("accountId")) obj.getLong("accountId") else null,
-                        transactionId = if (obj.has("transactionId")) obj.getLong("transactionId") else null,
-                        createdAtEpochMs = obj.optLong("createdAtEpochMs", System.currentTimeMillis())
-                    )
-                )
-            }
-
-            Result.success("Restored ${accounts.size} accounts, ${categories.size} categories, ${txArray.length()} transactions, ${needsArray.length()} needs, and ${debtsArray.length()} debts.")
-        } catch (e: Exception) {
-            Result.failure(e)
+            val accountsCount = root.optJSONArray("accounts")?.length() ?: 0
+            val categoriesCount = root.optJSONArray("categories")?.length() ?: 0
+            val txCount = root.optJSONArray("transactions")?.length() ?: 0
+            val needsCount = root.optJSONArray("needs")?.length() ?: 0
+            val debtsCount = root.optJSONArray("debts")?.length() ?: 0
+            val kametiCount = root.optJSONArray("kametis")?.length() ?: 0
+            val goalsCount = root.optJSONArray("savingsGoals")?.length() ?: 0
+            "Restored $accountsCount accounts, $categoriesCount categories, $txCount transactions, $needsCount needs, $debtsCount debts, $kametiCount kametis, and $goalsCount goals."
         }
     }
 
@@ -2135,8 +1334,11 @@ class HisaabRepository(
         dateEpochMs: Long,
         fingerprint: String
     ): Long = withContext(Dispatchers.IO) {
-        val db = HisaabDatabase.getInstance(context)
+        require(amountPaisa > 0L) { "Imported amount must be greater than zero" }
         db.withTransaction {
+            dao.getTransactionIdByFingerprint(fingerprint)?.let { existingTxId ->
+                return@withTransaction existingTxId
+            }
             val tx = if (type == TransactionType.INCOME) {
                 TransactionEntity(
                     type = TransactionType.INCOME,
@@ -2190,6 +1392,27 @@ class HisaabRepository(
         dao.deleteReminderById(reminderId)
     }
 
+    private val dueRepository: DueRepository by lazy { DueRepository(dao) }
+
+    fun observeDuesRange(fromDay: Long, toDay: Long): Flow<List<com.example.core.dues.DueItem>> =
+        dueRepository.observeRange(fromDay, toDay)
+
+    suspend fun getDiagnosticsMetrics(): DiagnosticsMetrics = withContext(Dispatchers.IO) {
+        DiagnosticsMetrics(
+            accountsCount = dao.getAccountsCount(),
+            debtsCount = dao.getDebtsCount(),
+            needsCount = dao.getNeedsCount(),
+            recurringCount = dao.getRecurringRulesCount()
+        )
+    }
+
+    data class DiagnosticsMetrics(
+        val accountsCount: Int,
+        val debtsCount: Int,
+        val needsCount: Int,
+        val recurringCount: Int
+    )
+
     companion object {
         @SuppressLint("StaticFieldLeak")
         @Volatile
@@ -2198,7 +1421,7 @@ class HisaabRepository(
         fun getInstance(context: Context): HisaabRepository {
             return INSTANCE ?: synchronized(this) {
                 val db = HisaabDatabase.getInstance(context)
-                val repo = HisaabRepository(context.applicationContext, db.dao())
+                val repo = HisaabRepository(context.applicationContext, db.dao(), db)
                 INSTANCE = repo
                 repo
             }

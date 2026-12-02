@@ -127,19 +127,22 @@ class NewFeaturesTest {
 
     @Test
     fun testSecurityManager_PinVerificationAndState() {
-        val security = SecurityManager.getInstance(context)
+        SecurityManager.resetForTesting()
+        context.getSharedPreferences(SecurityManager.SECURITY_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        val security = SecurityManager(context, pinIterations = 10_000)
 
-        // Default PIN test
-        assertTrue("Default pin should be 1234 when not set", security.verifyPin("1234"))
-        assertFalse("Wrong pin should fail", security.verifyPin("9999"))
+        // Default hardcoded PIN removed in Phase 1
+        assertFalse("Unconfigured vault must reject default PIN 1234", security.verifyPin("1234"))
+        assertFalse("Cannot enable app lock before a PIN is configured", security.setLockConfigured(true))
 
         // Set custom PIN
         security.setVaultPin("7860")
         assertTrue("Configured pin should verify", security.verifyPin("7860"))
-        assertFalse("Old pin should fail", security.verifyPin("1234"))
+        assertFalse("Wrong pin should fail", security.verifyPin("1234"))
 
         // Master lock configure
-        security.setLockConfigured(true)
+        assertTrue(security.setLockConfigured(true))
         assertTrue("Lock should be configured", security.isLockConfigured.value)
 
         security.lockNow()
@@ -151,5 +154,6 @@ class NewFeaturesTest {
         // Reset for clean state
         security.setLockConfigured(false)
         assertFalse(security.isLocked.value)
+        SecurityManager.resetForTesting()
     }
 }

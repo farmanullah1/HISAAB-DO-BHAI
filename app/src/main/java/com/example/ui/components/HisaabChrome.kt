@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,30 +11,33 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -42,23 +46,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HisaabTopBar(
+fun GlassTopBar(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
@@ -66,8 +73,13 @@ fun HisaabTopBar(
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val bannerHost = LocalHisaabBanner.current
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(glass.chromeFill)
+    ) {
         TopAppBar(
             title = {
                 Column {
@@ -109,11 +121,15 @@ fun HisaabTopBar(
             actions = actions,
             windowInsets = WindowInsets.statusBars,
             colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = colors.canvas,
+                containerColor = Color.Transparent,
                 titleContentColor = colors.ink,
                 navigationIconContentColor = colors.ink,
                 actionIconContentColor = colors.ink
             )
+        )
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = glass.borderEdge.copy(alpha = 0.65f)
         )
         if (bannerHost != null) {
             GlobalErrorBanner(
@@ -126,6 +142,21 @@ fun HisaabTopBar(
     }
 }
 
+@Composable
+fun HisaabTopBar(
+    title: String,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    backTestTag: String? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) = GlassTopBar(
+    title = title,
+    subtitle = subtitle,
+    onBack = onBack,
+    backTestTag = backTestTag,
+    actions = actions
+)
+
 data class FilterPillOption<T>(
     val value: T,
     val label: String,
@@ -135,7 +166,7 @@ data class FilterPillOption<T>(
 )
 
 @Composable
-fun <T> HisaabFilterRow(
+fun <T> GlassFilterRow(
     options: List<FilterPillOption<T>>,
     selectedValue: T,
     onSelect: (T) -> Unit,
@@ -152,7 +183,7 @@ fun <T> HisaabFilterRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         itemsIndexed(options, key = { index, item -> "${index}_${item.label}" }) { _, opt ->
-            HisaabFilterChip(
+            GlassFilterChip(
                 label = if (opt.count != null) "${opt.label} (${opt.count})" else opt.label,
                 selected = selectedValue == opt.value,
                 leadingIcon = opt.icon,
@@ -202,7 +233,26 @@ fun <T> HisaabFilterRow(
 }
 
 @Composable
-fun HisaabFilterChip(
+fun <T> HisaabFilterRow(
+    options: List<FilterPillOption<T>>,
+    selectedValue: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = Space.l),
+    showResetPill: Boolean = false,
+    onReset: (() -> Unit)? = null
+) = GlassFilterRow(
+    options = options,
+    selectedValue = selectedValue,
+    onSelect = onSelect,
+    modifier = modifier,
+    contentPadding = contentPadding,
+    showResetPill = showResetPill,
+    onReset = onReset
+)
+
+@Composable
+fun GlassFilterChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -211,17 +261,18 @@ fun HisaabFilterChip(
     showCheckmarkWhenSelected: Boolean = true
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val reduceMotion = LocalReduceMotion.current
     val haptics = LocalHaptics.current
 
     val containerColor by animateColorAsState(
-        targetValue = if (selected) colors.primaryContainer else colors.surfaceRaised,
-        animationSpec = tween(if (reduceMotion) 0 else 140),
+        targetValue = if (selected) colors.primaryContainer else glass.subtleFill,
+        animationSpec = tween(if (reduceMotion) 0 else Motion.FAST),
         label = "filterChipBg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.primary else colors.outline,
-        animationSpec = tween(if (reduceMotion) 0 else 140),
+        targetValue = if (selected) colors.primary else glass.borderEdge,
+        animationSpec = tween(if (reduceMotion) 0 else Motion.FAST),
         label = "filterChipBorder"
     )
     val contentColor = if (selected) colors.onPrimaryContainer else colors.inkSecondary
@@ -277,6 +328,118 @@ fun HisaabFilterChip(
 }
 
 @Composable
+fun HisaabFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    showCheckmarkWhenSelected: Boolean = true
+) = GlassFilterChip(
+    label = label,
+    selected = selected,
+    onClick = onClick,
+    modifier = modifier,
+    leadingIcon = leadingIcon,
+    showCheckmarkWhenSelected = showCheckmarkWhenSelected
+)
+
+/**
+ * Reusable Frosted Emerald Glass text input using central [hisaabOutlinedTextFieldColors]
+ * and consistent inline validation display.
+ */
+@Composable
+fun GlassInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    errorText: String? = null,
+    singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else 4,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None
+) {
+    Column(modifier = modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            label = { Text(label) },
+            placeholder = placeholder?.let { { Text(it) } },
+            isError = !errorText.isNullOrBlank(),
+            singleLine = singleLine,
+            maxLines = maxLines,
+            enabled = enabled,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
+            shape = RoundedCornerShape(Radius.m),
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        InlineErrorText(error = errorText)
+    }
+}
+
+/**
+ * Frosted glass snackbar surface matching [GlobalErrorBanner] visual tokens.
+ */
+@Composable
+fun GlassSnackbar(
+    message: String,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    val accent = if (isError) colors.error else colors.primary
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = Space.l, vertical = Space.s),
+        shape = RoundedCornerShape(Radius.m),
+        color = glass.chromeFill,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
+        shadowElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Space.m, vertical = Space.s),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s)
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = colors.ink,
+                modifier = Modifier.weight(1f)
+            )
+            if (!actionLabel.isNullOrBlank() && onAction != null) {
+                TextButton(onClick = onAction) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun InlineErrorText(
     error: String?,
     modifier: Modifier = Modifier
@@ -293,19 +456,20 @@ fun InlineErrorText(
 @Composable
 fun hisaabOutlinedTextFieldColors(): TextFieldColors {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     return OutlinedTextFieldDefaults.colors(
         focusedTextColor = colors.ink,
         unfocusedTextColor = colors.ink,
         disabledTextColor = colors.inkSecondary,
         errorTextColor = colors.ink,
-        focusedContainerColor = colors.surface,
-        unfocusedContainerColor = colors.surface,
+        focusedContainerColor = glass.inputFill,
+        unfocusedContainerColor = glass.inputFill,
         disabledContainerColor = colors.surfaceSunken,
-        errorContainerColor = colors.surface,
+        errorContainerColor = glass.inputFill,
         cursorColor = colors.primary,
         errorCursorColor = colors.error,
         focusedBorderColor = colors.primary,
-        unfocusedBorderColor = colors.outline,
+        unfocusedBorderColor = glass.borderEdge,
         disabledBorderColor = colors.outline.copy(alpha = 0.5f),
         errorBorderColor = colors.error,
         focusedLabelColor = colors.primary,

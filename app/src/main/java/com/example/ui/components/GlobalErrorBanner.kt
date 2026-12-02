@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
@@ -57,6 +60,8 @@ fun GlobalErrorBanner(
     inline: Boolean = false
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    val reduceMotion = LocalReduceMotion.current
 
     LaunchedEffect(banner?.id) {
         if (banner != null && !banner.isError) {
@@ -65,10 +70,11 @@ fun GlobalErrorBanner(
         }
     }
 
+    val duration = if (reduceMotion) 0 else Motion.FAST
     AnimatedVisibility(
         visible = banner != null,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
+        enter = fadeIn(tween(duration)) + expandVertically(tween(duration)),
+        exit = fadeOut(tween(duration)) + shrinkVertically(tween(duration)),
         modifier = modifier
             .fillMaxWidth()
             .then(if (inline) Modifier else Modifier.statusBarsPadding())
@@ -79,16 +85,11 @@ fun GlobalErrorBanner(
     ) {
         if (banner != null) {
             val accent = if (banner.isError) colors.error else colors.success
-            val bg = if (banner.isError) {
-                if (colors.isDark) colors.surfaceRaised else colors.surface
-            } else {
-                colors.surfaceRaised
-            }
 
             Surface(
                 shape = RoundedCornerShape(Radius.m),
-                color = bg,
-                border = BorderStroke(if (inline) 1.dp else 1.5.dp, accent.copy(alpha = 0.6f)),
+                color = glass.chromeFill,
+                border = BorderStroke(if (inline) 1.dp else 1.5.dp, accent.copy(alpha = 0.55f)),
                 shadowElevation = if (inline) 2.dp else 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -133,7 +134,7 @@ fun GlobalErrorBanner(
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(Sizes.minTouch)
                             .testTag("global_banner_dismiss")
                     ) {
                         Icon(

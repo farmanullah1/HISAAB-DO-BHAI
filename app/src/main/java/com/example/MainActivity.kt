@@ -36,12 +36,14 @@ class MainActivity : ComponentActivity() {
             val accentPreset by viewModel.accentPreset.collectAsStateWithLifecycle()
             val useWallpaperColors by viewModel.useWallpaperColors.collectAsStateWithLifecycle()
             val reduceMotion by viewModel.reduceMotion.collectAsStateWithLifecycle()
+            val reduceTransparency by viewModel.reduceTransparency.collectAsStateWithLifecycle()
             HisaabTheme(
                 mode = themeMode,
                 amoled = amoledMode,
                 accent = accentPreset,
                 useWallpaperColors = useWallpaperColors,
-                reduceMotion = reduceMotion
+                reduceMotion = reduceMotion,
+                reduceTransparency = reduceTransparency
             ) {
                 HisaabApp(viewModel = viewModel)
             }

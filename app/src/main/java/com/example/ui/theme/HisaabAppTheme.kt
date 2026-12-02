@@ -9,6 +9,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -22,6 +23,7 @@ fun HisaabAppTheme(
     accent: AccentPreset = AccentPreset.EMERALD_NOOR,
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
+    reduceTransparency: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val dark = when (mode) {
@@ -37,6 +39,14 @@ fun HisaabAppTheme(
         tokensFor(dark = dark, amoled = amoled, accent = accent)
     }
     val tokens = animateHisaabColors(target = rawTokens, reduceMotion = reduceMotion)
+    val glassTokens = remember(tokens, amoled, reduceTransparency, reduceMotion) {
+        computeGlassTokens(
+            colors = tokens,
+            amoled = amoled,
+            reduceTransparency = reduceTransparency,
+            reduceMotion = reduceMotion
+        )
+    }
     val scheme = tokens.toMaterial()
 
     val view = LocalView.current
@@ -53,7 +63,9 @@ fun HisaabAppTheme(
     }
     CompositionLocalProvider(
         LocalHisaabColors provides tokens,
+        LocalHisaabGlass provides glassTokens,
         LocalReduceMotion provides reduceMotion,
+        LocalReduceTransparency provides reduceTransparency,
         LocalContentColor provides tokens.ink
     ) {
         MaterialTheme(

@@ -6,16 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,11 +29,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
-import com.example.ui.theme.Sizes
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Space
 
 @Composable
-fun ClayEmptyState(
+fun GlassEmptyState(
     icon: ImageVector,
     title: String,
     description: String,
@@ -45,16 +45,14 @@ fun ClayEmptyState(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.surfaceRaised)
-            .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
-            .padding(vertical = 32.dp, horizontal = 20.dp),
-        contentAlignment = Alignment.Center
+    val glass = HisaabTheme.glass
+    GlassCard(
+        modifier = modifier.fillMaxWidth(),
+        variant = GlassVariant.Card,
+        contentPadding = PaddingValues(vertical = Space.xxl, horizontal = Space.l)
     ) {
         Column(
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (illustrationRes != null) {
@@ -62,7 +60,7 @@ fun ClayEmptyState(
                     modifier = Modifier
                         .size(110.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, colors.outline, RoundedCornerShape(24.dp))
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(24.dp))
                         .background(colors.surface),
                     contentAlignment = Alignment.Center
                 ) {
@@ -76,27 +74,32 @@ fun ClayEmptyState(
                     )
                 }
             } else {
+                val primaryGlow = colors.primary
                 val accentColor = colors.accent
-                val accentEdgeColor = colors.accentContainer
-                val iconTintColor = colors.onAccent
+                val iconTintColor = colors.onPrimaryContainer
+                val shadowColor = colors.ink.copy(alpha = 0.16f)
                 Box(
                     modifier = Modifier
-                        .size(90.dp)
+                        .size(92.dp)
                         .clip(CircleShape)
-                        .background(colors.surface),
+                        .background(colors.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.55f else 1f))
+                        .border(1.dp, glass.borderHighlight, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.size(90.dp)) {
+                    Canvas(modifier = Modifier.size(92.dp)) {
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0x33000000), Color.Transparent),
-                                center = Offset(size.width * 0.5f, size.height * 0.75f),
-                                radius = size.width * 0.45f
+                                colors = listOf(shadowColor, Color.Transparent),
+                                center = Offset(size.width * 0.5f, size.height * 0.78f),
+                                radius = size.width * 0.44f
                             )
                         )
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(accentColor, accentEdgeColor),
+                                colors = listOf(
+                                    primaryGlow.copy(alpha = 0.24f),
+                                    accentColor.copy(alpha = 0.14f)
+                                ),
                                 center = Offset(size.width * 0.35f, size.height * 0.3f),
                                 radius = size.width * 0.45f
                             ),
@@ -130,27 +133,37 @@ fun ClayEmptyState(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.padding(horizontal = Space.l)
             )
 
             if (actionTitle != null && onAction != null) {
                 Spacer(modifier = Modifier.height(18.dp))
-                Button(
+                GlassButton(
                     onClick = onAction,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                    variant = GlassButtonVariant.Primary
                 ) {
-                    Text(
-                        text = actionTitle,
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    Text(text = actionTitle)
                 }
             }
         }
     }
 }
 
+@Composable
+fun ClayEmptyState(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    actionTitle: String? = null,
+    onAction: (() -> Unit)? = null,
+    illustrationRes: Int? = null,
+    modifier: Modifier = Modifier
+) = GlassEmptyState(
+    icon = icon,
+    title = title,
+    description = description,
+    actionTitle = actionTitle,
+    onAction = onAction,
+    illustrationRes = illustrationRes,
+    modifier = modifier
+)

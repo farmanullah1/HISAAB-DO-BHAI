@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.Space
 import kotlin.math.roundToInt
 
@@ -41,17 +42,23 @@ fun EmptyState(
     onAction: (() -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
+    val reduceMotion = LocalReduceMotion.current
 
-    val infiniteTransition = rememberInfiniteTransition(label = "float")
-    val offsetY by infiniteTransition.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "offsetY"
-    )
+    val offsetY = if (reduceMotion) {
+        0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "float")
+        val animatedOffset by infiniteTransition.animateFloat(
+            initialValue = -4f,
+            targetValue = 4f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "offsetY"
+        )
+        animatedOffset
+    }
 
     Column(
         modifier = modifier
@@ -118,9 +125,9 @@ fun EmptyState(
 
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(Space.l))
-            ClayButton(
+            GlassButton(
                 onClick = onAction,
-                style = ClayButtonStyle.Filled
+                variant = GlassButtonVariant.Primary
             ) {
                 Text(text = actionLabel)
             }

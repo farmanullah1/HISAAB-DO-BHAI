@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.Money
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 
 data class BarGroup(
     val label: String,
@@ -50,12 +52,17 @@ fun ClayBarChart(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val reduceMotion = LocalReduceMotion.current
     var selectedGroup by remember { mutableStateOf<BarGroup?>(null) }
-    val animationProgress = remember { Animatable(0f) }
+    val animationProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
 
-    LaunchedEffect(barGroups) {
-        animationProgress.snapTo(0f)
-        animationProgress.animateTo(1f, tween(800))
+    LaunchedEffect(barGroups, reduceMotion) {
+        if (reduceMotion) {
+            animationProgress.snapTo(1f)
+        } else {
+            animationProgress.snapTo(0f)
+            animationProgress.animateTo(1f, tween(Motion.SLOW))
+        }
     }
 
     val maxVal = remember(barGroups) {

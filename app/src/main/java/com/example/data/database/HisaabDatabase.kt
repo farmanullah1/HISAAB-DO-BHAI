@@ -318,7 +318,7 @@ abstract class HisaabDatabase : RoomDatabase() {
                     "hisaab_database.db"
                 )
                 .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
-                .fallbackToDestructiveMigration()
+                .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)
                 .build()
                 INSTANCE = instance
                 instance

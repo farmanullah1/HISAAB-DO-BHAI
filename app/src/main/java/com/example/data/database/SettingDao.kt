@@ -20,4 +20,7 @@ interface SettingDao {
 
     @Query("DELETE FROM app_setting WHERE `key` IN (:keys)")
     suspend fun remove(keys: List<String>)
+
+    @Query("DELETE FROM app_setting")
+    suspend fun clearAll()
 }

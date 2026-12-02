@@ -4,13 +4,18 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.HisaabAmoled
 import com.example.ui.theme.HisaabColors
 import com.example.ui.theme.HisaabDark
 import com.example.ui.theme.HisaabLight
 import com.example.ui.theme.WindowClass
+import com.example.ui.theme.computeGlassTokens
+import com.example.ui.theme.effectiveSurfaceColor
 import com.example.ui.theme.harmonizeWithDynamicScheme
+import com.example.ui.theme.tokensFor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
@@ -54,7 +59,7 @@ class DesignSystemContrastTest {
         )
     }
 
-    private fun verifyPalette(name: String, colors: HisaabColors) {
+    private fun verifyPalette(name: String, colors: HisaabColors, amoled: Boolean = false) {
         // High contrast body text assertions (>= 4.5:1)
         assertContrast("$name: ink on canvas", colors.ink, colors.canvas, 4.5)
         assertContrast("$name: ink on surface", colors.ink, colors.surface, 4.5)
@@ -63,6 +68,7 @@ class DesignSystemContrastTest {
         assertContrast("$name: inkSecondary on surface", colors.inkSecondary, colors.surface, 4.5)
         assertContrast("$name: onPrimary on primary", colors.onPrimary, colors.primary, 4.5)
         assertContrast("$name: onAccent on accent", colors.onAccent, colors.accent, 4.5)
+        assertContrast("$name: onPrimaryContainer on primaryContainer", colors.onPrimaryContainer, colors.primaryContainer, 4.5)
         assertContrast("$name: onHero on heroTop", colors.onHero, colors.heroTop, 4.5)
         assertContrast("$name: onHero on heroBottom", colors.onHero, colors.heroBottom, 4.5)
 
@@ -71,6 +77,32 @@ class DesignSystemContrastTest {
         assertContrast("$name: expense on canvas", colors.expense, colors.canvas, 3.0)
         assertContrast("$name: transfer on canvas", colors.transfer, colors.canvas, 3.0)
         assertContrast("$name: warning on canvas", colors.warning, colors.canvas, 3.0)
+
+        // Translucent & opaque Frosted Emerald Glass composited surface legibility
+        listOf(false, true).forEach { reduceTransparency ->
+            val glass = computeGlassTokens(
+                colors = colors,
+                amoled = amoled,
+                reduceTransparency = reduceTransparency,
+                reduceMotion = false,
+                sdkInt = 33
+            )
+            val cardBg = effectiveSurfaceColor(glass.cardFill, colors.canvas)
+            val subtleBg = effectiveSurfaceColor(glass.subtleFill, colors.canvas)
+            val chromeBg = effectiveSurfaceColor(glass.chromeFill, colors.canvas)
+            val sheetBg = effectiveSurfaceColor(glass.sheetFill, colors.canvas)
+
+            val modeLabel = "$name (reduceTransparency=$reduceTransparency)"
+            assertContrast("$modeLabel: ink on cardFill", colors.ink, cardBg, 4.5)
+            assertContrast("$modeLabel: inkSecondary on cardFill", colors.inkSecondary, cardBg, 4.5)
+            assertContrast("$modeLabel: ink on subtleFill", colors.ink, subtleBg, 4.5)
+            assertContrast("$modeLabel: ink on chromeFill", colors.ink, chromeBg, 4.5)
+            assertContrast("$modeLabel: ink on sheetFill", colors.ink, sheetBg, 4.5)
+            assertContrast("$modeLabel: income on cardFill", colors.income, cardBg, 3.0)
+            assertContrast("$modeLabel: expense on cardFill", colors.expense, cardBg, 3.0)
+            assertContrast("$modeLabel: transfer on cardFill", colors.transfer, cardBg, 3.0)
+            assertContrast("$modeLabel: warning on cardFill", colors.warning, cardBg, 3.0)
+        }
     }
 
     @Test
@@ -85,7 +117,47 @@ class DesignSystemContrastTest {
 
     @Test
     fun testHisaabAmoledContrast() {
-        verifyPalette("HisaabAmoled", HisaabAmoled)
+        verifyPalette("HisaabAmoled", HisaabAmoled, amoled = true)
+    }
+
+    @Test
+    fun testAllAccentPresetsAcrossModesAndGlass() {
+        AccentPreset.entries.forEach { preset ->
+            verifyPalette("Light-${preset.name}", tokensFor(dark = false, amoled = false, accent = preset))
+            verifyPalette("Dark-${preset.name}", tokensFor(dark = true, amoled = false, accent = preset))
+            verifyPalette("Amoled-${preset.name}", tokensFor(dark = true, amoled = true, accent = preset), amoled = true)
+        }
+    }
+
+    @Test
+    fun testGlassBlurAndOpaqueFallbackPolicy() {
+        // SDK 31+ Light/Dark supports selective ambient blur
+        val light33 = computeGlassTokens(HisaabLight, amoled = false, reduceTransparency = false, reduceMotion = false, sdkInt = 33)
+        assertTrue(light33.isTranslucent)
+        assertTrue(light33.isBlurSupported)
+
+        // Pre-API 31 disables RenderEffect blur gracefully while keeping translucent tokens
+        val light30 = computeGlassTokens(HisaabLight, amoled = false, reduceTransparency = false, reduceMotion = false, sdkInt = 30)
+        assertTrue(light30.isTranslucent)
+        assertFalse(light30.isBlurSupported)
+
+        // Reduce Motion disables ambient blur
+        val reducedMotion = computeGlassTokens(HisaabDark, amoled = false, reduceTransparency = false, reduceMotion = true, sdkInt = 34)
+        assertFalse(reducedMotion.isBlurSupported)
+
+        // AMOLED true black disables ambient blur so black pixels stay crisp
+        val amoledTokens = computeGlassTokens(HisaabAmoled, amoled = true, reduceTransparency = false, reduceMotion = false, sdkInt = 34)
+        assertFalse(amoledTokens.isBlurSupported)
+
+        // Reduce Transparency enforces opaque surface fills and disables blur/glow
+        val opaque = computeGlassTokens(HisaabDark, amoled = false, reduceTransparency = true, reduceMotion = false, sdkInt = 34)
+        assertFalse(opaque.isTranslucent)
+        assertFalse(opaque.isBlurSupported)
+        assertEquals(HisaabDark.surfaceRaised, opaque.cardFill)
+        assertEquals(HisaabDark.surface, opaque.subtleFill)
+        assertEquals(HisaabDark.surfaceRaised, opaque.chromeFill)
+        assertEquals(HisaabDark.surfaceRaised, opaque.sheetFill)
+        assertEquals(0f, opaque.ambientGlowPrimary.alpha, 0.0001f)
     }
 
     @Test
@@ -121,7 +193,7 @@ class DesignSystemContrastTest {
 
         verifyPalette("HarmonizedLight", lightHarmonized)
         verifyPalette("HarmonizedDark", darkHarmonized)
-        verifyPalette("HarmonizedAmoled", amoledHarmonized)
+        verifyPalette("HarmonizedAmoled", amoledHarmonized, amoled = true)
         assertEquals(Color(0xFF000000), amoledHarmonized.canvas)
     }
 

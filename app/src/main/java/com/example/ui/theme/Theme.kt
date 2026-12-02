@@ -9,6 +9,7 @@ fun HisaabTheme(
     accent: AccentPreset = AccentPreset.EMERALD_NOOR,
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
+    reduceTransparency: Boolean = false,
     content: @Composable () -> Unit
 ) {
     HisaabAppTheme(
@@ -17,6 +18,7 @@ fun HisaabTheme(
         accent = accent,
         useWallpaperColors = useWallpaperColors,
         reduceMotion = reduceMotion,
+        reduceTransparency = reduceTransparency,
         content = content
     )
 }
@@ -28,6 +30,7 @@ fun HisaabTheme(
     accent: AccentPreset = AccentPreset.EMERALD_NOOR,
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
+    reduceTransparency: Boolean = false,
     content: @Composable () -> Unit
 ) {
     HisaabAppTheme(
@@ -36,6 +39,7 @@ fun HisaabTheme(
         accent = accent,
         useWallpaperColors = useWallpaperColors,
         reduceMotion = reduceMotion,
+        reduceTransparency = reduceTransparency,
         content = content
     )
 }
