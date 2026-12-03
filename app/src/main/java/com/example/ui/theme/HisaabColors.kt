@@ -249,7 +249,7 @@ fun harmonizeWithDynamicScheme(
     } else {
         ensureContrastRatioMulti(
             fg = dynamicScheme.onSurfaceVariant,
-            bgs = listOf(canvasColor, surfaceColor),
+            bgs = listOf(canvasColor, surfaceColor, raisedColor),
             minRatio = 4.5,
             fallback = inkColor
         )

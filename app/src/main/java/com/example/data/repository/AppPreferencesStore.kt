@@ -109,6 +109,26 @@ internal class AppPreferencesStore(context: Context) {
         _lastBackupEpochMs.value = epochMs
     }
 
+    private val _pinnedPlanRoutes = MutableStateFlow(readPinnedPlanRoutes())
+    val pinnedPlanRoutes: Flow<Set<String>> = _pinnedPlanRoutes
+
+    fun togglePinPlanRoute(routeKey: String) {
+        val current = _pinnedPlanRoutes.value
+        val updated = if (routeKey in current) current - routeKey else current + routeKey
+        prefs.edit().putStringSet("pinned_plan_routes", updated).apply()
+        _pinnedPlanRoutes.value = updated
+    }
+
+    private val _recentPlanRoutes = MutableStateFlow(readRecentPlanRoutes())
+    val recentPlanRoutes: Flow<List<String>> = _recentPlanRoutes
+
+    fun recordRecentPlanRoute(routeKey: String) {
+        if (routeKey.isBlank()) return
+        val updated = (listOf(routeKey) + _recentPlanRoutes.value.filterNot { it == routeKey }).take(5)
+        prefs.edit().putString("recent_plan_routes", updated.joinToString(",")).apply()
+        _recentPlanRoutes.value = updated
+    }
+
     fun isSeededV2(): Boolean = prefs.getBoolean("hisaab_seeded_v2", false)
 
     fun markSeededV2() {
@@ -132,7 +152,21 @@ internal class AppPreferencesStore(context: Context) {
         _homeLayoutConfig.value = HomeDashboardConfigCodec.decode(prefs.getString("home_layout_config", null))
         _dismissedAlertIds.value = prefs.getStringSet("dismissed_alert_ids", emptySet())?.toSet() ?: emptySet()
         _lastBackupEpochMs.value = prefs.getLong("last_backup_epoch_ms", -1L).takeIf { it > 0L }
+        _pinnedPlanRoutes.value = readPinnedPlanRoutes()
+        _recentPlanRoutes.value = readRecentPlanRoutes()
     }
+
+    private fun readPinnedPlanRoutes(): Set<String> =
+        prefs.getStringSet("pinned_plan_routes", emptySet())?.toSet() ?: emptySet()
+
+    private fun readRecentPlanRoutes(): List<String> =
+        prefs.getString("recent_plan_routes", null)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            ?.take(5)
+            ?: emptyList()
 
     private fun readThemeMode(): ThemeMode = runCatching {
         ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.LIGHT.name) ?: ThemeMode.LIGHT.name)

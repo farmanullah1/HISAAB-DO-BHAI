@@ -295,20 +295,22 @@ All versions below come directly from `gradle/libs.versions.toml` and `app/build
 | `prayer` | `PrayerScreen` (`ui/prayer/PrayerScreen.kt`) | Hidden | Live prayer countdown, daily start/jamaat timetable, Qibla card, Salah tracker & streak, 7-day sheet |
 | `prayer_settings` | `PrayerSettingsScreen` (`ui/prayer/PrayerSettingsScreen.kt`) | Hidden | City picker, calc method, madhab, offsets, mosque CRUD, reminders, OEM battery/alarm links |
 | `widgets` | `WidgetsSettingsScreen` (`ui/screens/WidgetsSettingsScreen.kt`) | Hidden | Widget privacy toggles & system launcher pin actions |
-| `diagnostics` | `DiagnosticsScreen` (`ui/screens/DiagnosticsScreen.kt`) | Hidden | `DatabaseSelfCheck` audit findings & one-tap repairs |
+| `diagnostics` | `DiagnosticsScreen` (`ui/screens/DiagnosticsScreen.kt`) | Hidden | `DatabaseSelfCheck` audit findings & explicit-confirmation repairs |
+| `design_catalogue` *(debug only)* | `DesignSystemCatalogueScreen` (`ui/screens/DesignSystemCatalogueScreen.kt`) | Hidden | Interactive token, contrast, and Glass component showcase (`BuildConfig.DEBUG`) |
 
-### Design System ("Clay Noor")
+### Design System ("Frosted Emerald / Hisaab Glass")
 
-- **Components (`ui/components/`, `ui/charts/`):**
-  - Surfaces & cards: `Modifier.clay()` (tonal fill + directional 1dp white/black rim gradient + soft shadow, `Radius.l` = `20.dp`), `Modifier.flatSurface()`, `ClayCard` (press spring scale `0.97f` + haptics via `LocalHaptics`).
-  - Buttons & inputs: `ClayButton` (`ClayButtonStyle`), `NumericKeypad`, `HisaabTopBar` (hosts inline `GlobalErrorBanner`), `HisaabFilterRow` / `HisaabFilterChip`, `hisaabOutlinedTextFieldColors()`, `HisaabSheet` (bottom sheet wrapper).
-  - Visual polish & charts: `AnimatedAmountText`, `ClayEmptyState`, `ClayDonutChart`, `ClayBarChart`, `KarzLiabilityGauge`, bundled drawables `img_clay_karz_art.jpg`, `img_clay_ledger_hero.jpg`.
-- **Color Palette (`ui/theme/HisaabColors.kt`):**
-  - **Light (`HisaabLight`):** `canvas = #F7F3EC`, `surface = #FFFFFF`, `surfaceRaised = #FFFDF8`, `surfaceSunken = #EFE8DB`, `ink = #1E1A17`, `inkSecondary = #5E5448`, `outline = #E0D5C3`, `outlineStrong = #BFB19B`, `primary = #165B40`, `primaryContainer = #D4EEDB`, `onPrimaryContainer = #093725`, `accent = #D99420`, `accentContainer = #FDF0CF`, `income = #1B8054`, `expense = #C84630`, `transfer = #2563EB`, `debt = #1E3A8A`, `committee = #7C3AED`, `charity = #059669`, `prayer = #0D7355`, `warning = #B45309`, `error = #DC2626`, `heroTop = #165B40`, `heroBottom = #0E3E2B`.
-  - **Dark (`HisaabDark`):** `canvas = #14110E`, `surface = #1D1914`, `surfaceRaised = #27221B`, `surfaceSunken = #0E0C0A`, `ink = #F2EBDD`, `inkSecondary = #BDB1A0`, `outline = #3A332A`, `outlineStrong = #5A4F41`, `primary = #7FD1A8`, `primaryContainer = #1B4A38`, `accent = #E8B84A`, `income = #6FD3A0`, `expense = #F0907A`, `transfer = #8FB1E3`, `debt = #E3B866`, `committee = #C4A8EE`, `charity = #EE9DBA`, `prayer = #7CCBD6`, `warning = #F2B65A`, `error = #F2B8B5`.
-  - **AMOLED (`HisaabAmoled`):** `canvas = #000000`, `surface = #0E0D0B`, `surfaceRaised = #171512`, `surfaceSunken = #060504`, `outline = #2F2921`, `outlineStrong = #4C4337`, `heroTop = #17402F`, `heroBottom = #0A1F17`.
-  - **4 Accent Presets (`AccentPreset`):** `EMERALD_NOOR` (`0xFF165B40`), `AMBER_SAFFRON` (`0xFFB8740E`), `SLATE_INDIGO` (`0xFF33499E`), `TERRACOTTA_CLAY` (`0xFFA6462F`).
-  - **Dynamic Wallpaper Harmonization (API 31+):** `harmonizeWithDynamicScheme()` blends Material You `ColorScheme` tokens while enforcing WCAG 2.1 contrast (`>= 4.5:1` for text, `>= 3.0:1` for accents/UI), nudging colors out of the luminance dead-zone (`0.170..0.215`), and preserving true-black AMOLED surfaces.
+- **Components (`ui/components/`, `ui/charts/`, `ui/navigation/`):**
+  - Surfaces & cards: `GlassSurface` / `GlassCard` / `Modifier.hisaabGlass()` (`GlassVariant.Card`, `Subtle`, `Chrome`, `Sheet`, `Hero`) with translucent frosted fills (or opaque `reduceTransparency` fallback), directional rim gradient, tactile press scale, and haptics (`Modifier.clay()` and `ClayCard()` delegate here).
+  - Navigation & bars: `GlassNavigationBar` (compact floating pill), `GlassNavigationRail` (medium/expanded rail), `GlassTopBar` (hosts inline `GlobalErrorBanner`), `GlassAtmosphereBackdrop` (subtle emerald/gold glow behind root `AdaptiveScaffold`, selective blur strictly on API 31+ when `!reduceTransparency && !reduceMotion && !isAmoledCanvas`).
+  - Buttons, inputs & sheets: `GlassButton` (`Primary`, `Tonal`, `Quiet`, `Danger`, `Accent`; `ClayButton` delegates), `GlassIconButton`, `GlassInput`, `GlassFilterRow` / `GlassFilterChip`, `GlassBottomSheet` (`HisaabSheet`), `GlassDialog`, `NumericKeypad`.
+  - Visual polish & charts: `AnimatedAmountText`, `GlassProgress` / `GlassCircularProgress`, `GlassChartContainer`, `GlassEmptyState` (`ClayEmptyState`), `GlassSnackbar`, `ClayDonutChart`, `ClayBarChart`, `KarzLiabilityGauge`, bundled drawables `img_clay_karz_art.jpg`, `img_clay_ledger_hero.jpg`.
+- **Color & Glass Tokens (`ui/theme/HisaabColors.kt`, `HisaabGlass.kt`):**
+  - **Light (`HisaabLight`):** `canvas = #F5F6F3`, `surface = #FFFFFF`, `surfaceRaised = #FCFDFA`, `surfaceSunken = #E7EDE8`, `ink = #151B18`, `inkSecondary = #4B5B53`, `primary = #176B4B`, `accent = #D7AD55`, `income = #1A875F`, `expense = #C9403C`, `transfer = #2764C7`, `warning = #AD6809`, `error = #C9403C`, `heroTop = #176B4B`, `heroBottom = #0C422D`.
+  - **Dark (`HisaabDark`):** `canvas = #101512`, `surface = #171E1A`, `surfaceRaised = #202923`, `surfaceSunken = #0A0E0B`, `ink = #F2F6F3`, `inkSecondary = #A8BAB0`, `primary = #A4D7BE`, `accent = #D7AD55`, `income = #28A879`, `expense = #E46D69`, `transfer = #6497E8`, `warning = #E5A845`, `error = #E46D69`, `heroTop = #195840`, `heroBottom = #0D3022`.
+  - **AMOLED (`HisaabAmoled`):** `canvas = #000000`, `surface = #0A0F0C`, `surfaceRaised = #131B16`, `surfaceSunken = #050806`, `heroTop = #144633`, `heroBottom = #081F16`.
+  - **4 Accent Presets (`AccentPreset`):** `EMERALD_NOOR` (`0xFF176B4B`), `AMBER_SAFFRON` (`0xFFB8740E`), `SLATE_INDIGO` (`0xFF33499E`), `TERRACOTTA_CLAY` (`0xFFA6462F`).
+  - **Dynamic Wallpaper Harmonization (API 31+):** `harmonizeWithDynamicScheme()` blends Material You `ColorScheme` tokens while enforcing WCAG 2.1 contrast (`>= 4.5:1` text on `canvas`/`surface`/`raised`, `>= 3.0:1` accents/UI) and preserving true-black AMOLED surfaces.
 - **Typography (`ui/theme/HisaabType.kt`):**
   - `DisplayFontFamily` = `Plus Jakarta Sans` (`res/font/plus_jakarta_sans.ttf`); `BodyFontFamily` = `Inter` (`res/font/inter.ttf`).
   - `displayLarge` (`44.sp`), `displayMedium` (`34.sp`), and all `AmountStyle` tokens (`hero = 40.sp`, `large = 24.sp`, `row = 16.sp`, `small = 13.sp`) force `fontFeatureSettings = "tnum"` (tabular numerals) so PKR columns align vertically.
@@ -318,14 +320,14 @@ All versions below come directly from `gradle/libs.versions.toml` and `app/build
   - `Elev`: `card = 3.dp`, `raised = 6.dp`, `sheet = 12.dp`.
   - `Sizes`: `minTouch = 48.dp`, `fab = 64.dp`, `navBar = 72.dp`, `topBar = 56.dp`, `maxFormWidth = 640.dp`, `maxContentWidth = 1200.dp`, `maxDialogWidth = 560.dp`.
 - **Layout Breakpoints & Navigation Model (`WindowClass.kt`, `AdaptiveScaffold.kt`, `ListDetailPane.kt`):**
-  - `Compact` (`< 600.dp` width): floating pill `FloatingNavBar` (`64.dp` tall, `maxWidth = 520.dp`) + `FloatingActionButton` (`home_fab`, Home tab only) + `16.dp` horizontal padding.
-  - `Medium` (`600..839.dp`): `HisaabRail` (`80.dp` wide) + `24.dp` horizontal padding.
-  - `Expanded` (`>= 840.dp`) or short height (`< 480.dp`): `HisaabRail` (`104.dp` wide on Expanded) + `32.dp` padding, with `NavHost` constrained to `widthIn(max = 1040.dp)`.
-  - Banner Feedback (`GlobalErrorBanner.kt`): Rendered inline inside `HisaabTopBar` (sub-screens) and below `HomeTopBar` (Home) to prevent top-bar overlap; rendered at `Alignment.TopCenter` with `statusBarsPadding()` only during Onboarding and LockScreen.
+  - `Compact` (`< 600.dp` width): floating pill `GlassNavigationBar` (`64.dp` tall, `maxWidth = 520.dp`) + `FloatingActionButton` (`home_fab`, Home tab only) + `16.dp` horizontal padding.
+  - `Medium` (`600..839.dp`): `GlassNavigationRail` (`80.dp` wide) + `24.dp` horizontal padding.
+  - `Expanded` (`>= 840.dp`) or short height (`< 480.dp`): `GlassNavigationRail` (`104.dp` wide on Expanded) + `32.dp` padding, with `NavHost` constrained to `widthIn(max = 1040.dp)`.
+  - Banner Feedback (`GlobalErrorBanner.kt`): Rendered inline inside `GlassTopBar` (sub-screens) and below `HomeTopBar` (Home) to prevent top-bar overlap; rendered at `Alignment.TopCenter` with `statusBarsPadding()` only during Onboarding and LockScreen.
 - **Accessibility, Responsiveness & Motion:**
-  - Minimum `48.dp` touch targets enforced via `Sizes.minTouch`; `Role.Tab` and `selected` semantics on nav pills; RTL enabled (`android:supportsRtl="true"`); contrast verified by `DesignSystemContrastTest`.
-  - Motion tokens (`Motion.FAST = 120ms`, `NORMAL = 220ms`, `SLOW = 360ms`, `pressSpring`, `settleSpring`, `240ms` theme color transitions) respect `LocalReduceMotion` (`reduceMotion` preference).
-- **Overall Look & Feel:** Warm ivory/sandstone paper (`#F7F3EC`) paired with deep Islamic emerald (`#165B40`) and antique gold (`#D99420`), tactile clay cards with subtle top-left highlights, dense scannable financial figures, and zero-clutter 4-tab bottom navigation.
+  - Minimum `48.dp` touch targets enforced via `Sizes.minTouch`; `Role.Tab` and `selected` semantics on nav pills; RTL enabled (`android:supportsRtl="true"`); contrast verified across all themes & opaque fallbacks by `DesignSystemContrastTest` and `GlassDesignSystemTest`.
+  - Motion tokens (`Motion.FAST = 120ms`, `NORMAL = 220ms`, `SLOW = 360ms`, `pressSpring`, `settleSpring`, `240ms` theme color transitions) respect `LocalReduceMotion` (`reduceMotion` preference), while `reduceTransparency` switches all glass layers to crisp opaque surfaces.
+- **Overall Look & Feel:** Frosted emerald and warm ivory glass over a subtle forest-emerald & gold ambient backdrop (`#F5F6F3` light / `#101512` dark / `#000000` AMOLED), crisp tabular numerals, high-clarity chart containers, and 4-tab floating navigation (`docs/DESIGN_SYSTEM.md`).
 
 ---
 
@@ -403,7 +405,7 @@ gradle assembleDebug
 # Verify zero forbidden permissions in merged manifests
 gradle verifyManifestPermissions
 
-# Run Android Lint checks (Phase 3 verified: 0 errors, 199 warnings)
+# Run Android Lint checks (Phase 4 verified: 0 errors, 200 warnings, 1 hint)
 gradle lintDebug
 ```
 
@@ -412,7 +414,7 @@ gradle lintDebug
 # Run pure-JVM unit tests
 gradle :app:testDebugUnitTest --tests "com.example.core.*" --tests "com.example.MoneyTest" --tests "com.example.DesignSystemContrastTest" --tests "com.example.PrayerEngineTest" --tests "com.example.DueRepositoryDateTest"
 
-# Run full unit + Robolectric suite (Phase 3 verified: 31 suites, 157 tests passed offline)
+# Run full unit + Robolectric suite (Phase 4 verified: 32 suites, 162 tests passed offline)
 gradle :app:testDebugUnitTest
 ```
 
@@ -450,7 +452,7 @@ gradle :app:testDebugUnitTest
 - **Thin Wrapper `domain/Money.kt` vs `core/money/Money.kt`:** `domain.Money` delegates normalization, paisa scaling, and overflow-checked math to `core.money.Money`, while preserving distinct formatting (`"Rs. 1,234.56"` vs `PkrFormatter`'s `"₨ 12,34,567"`).
 - **Larger Files Worth Optional Future Splits:** `HisaabRepository.kt` (facade `1,427` lines delegating to 4 extracted domain stores/repos), `HisaabViewModel.kt` (`1,314` lines), `AddTransactionScreen.kt` (`1,171` lines), and `LedgerScreen.kt` (`1,112` lines).
 - **Outdated Historical Docs:** `Up_Until_Now.md`, `brain.md`, `newUpdate.md`, `Hisaab_Do_Bhai_Master_Specification*.md`, and `docs/QA_DEFECTS.md` describe older schemas/designs. Use `README.md`, `docs/IMPROVEMENT_ROADMAP.md`, `docs/SECURITY_AND_PRIVACY.md`, `docs/FINANCIAL_INVARIANTS.md`, `docs/DATABASE_AND_MIGRATIONS.md`, and `CHANGELOG.md` as current engineering references.
-- **Robolectric Offline Status:** All 31 test suites (157 tests, including `@Config(sdk = [36])` Robolectric suites) run and pass offline with cached dependencies (`-Drobolectric` uses `~/.m2` symlinked to `/home/appuser/.m2` in container).
+- **Robolectric Offline Status:** All 32 test suites (162 tests, including `@Config(sdk = [36])` Robolectric suites) run and pass offline with cached dependencies (`-Drobolectric` uses `~/.m2` symlinked to `/home/appuser/.m2` in container).
 
 ---
 
@@ -486,10 +488,10 @@ gradle :app:testDebugUnitTest
 | :--- | :--- |
 | App name, package ID, SDK versions, dependencies, or forbidden permissions | `app/build.gradle.kts`, `gradle/libs.versions.toml`, `settings.gradle.kts`, `metadata.json` |
 | Manifest permissions, widgets, receivers, `FileProvider`, share intents | `app/src/main/AndroidManifest.xml`, `app/src/main/res/xml/file_paths.xml` |
-| Theme colors, accent presets, dark/AMOLED tokens, wallpaper harmonization | `app/src/main/java/com/example/ui/theme/HisaabColors.kt`, `HisaabAppTheme.kt` |
+| Theme colors, glass tokens, accent presets, dark/AMOLED, wallpaper harmonization | `app/src/main/java/com/example/ui/theme/HisaabColors.kt`, `HisaabGlass.kt`, `HisaabAppTheme.kt` |
 | Typography, tabular numerals, spacing, radii, breakpoints | `app/src/main/java/com/example/ui/theme/HisaabType.kt`, `HisaabDimens.kt`, `WindowClass.kt` |
-| Navigation routes, bottom pill bar, navigation rail, deep-link dispatch | `app/src/main/java/com/example/ui/navigation/NavScreen.kt`, `AdaptiveScaffold.kt`, `ui/HisaabApp.kt` |
-| Inline top-bar error/success banners & Clay UI surfaces | `app/src/main/java/com/example/ui/components/GlobalErrorBanner.kt`, `HisaabChrome.kt`, `ClaySurface.kt` |
+| Navigation routes, bottom pill bar, navigation rail, deep-link dispatch | `app/src/main/java/com/example/ui/navigation/NavScreen.kt`, `AdaptiveScaffold.kt`, `HisaabNavGraph.kt`, `ui/HisaabApp.kt` |
+| Inline top-bar error/success banners, Glass surfaces & Design System Catalogue | `app/src/main/java/com/example/ui/components/GlobalErrorBanner.kt`, `HisaabChrome.kt`, `GlassSurface.kt`, `DesignSystemCatalogueScreen.kt`, `docs/DESIGN_SYSTEM.md` |
 | PKR currency parsing & South Asian lakh/crore formatting | `app/src/main/java/com/example/core/money/Money.kt`, `PkrFormatter.kt`, `domain/Money.kt` |
 | Room database version, migrations, DAOs, and 26 tables | `app/src/main/java/com/example/data/database/HisaabDatabase.kt`, `HisaabDao.kt`, `data/model/*.kt` |
 | Core financial mutations, seeding, and business rules | `app/src/main/java/com/example/data/repository/HisaabRepository.kt`, `ui/viewmodel/HisaabViewModel.kt` |

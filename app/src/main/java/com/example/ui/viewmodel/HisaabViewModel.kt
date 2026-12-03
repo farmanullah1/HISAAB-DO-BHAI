@@ -148,6 +148,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         retryAction: (() -> Unit)? = null,
         successMessage: String? = null,
         refreshWidgets: Boolean = true,
+        onFailure: (() -> Unit)? = null,
         block: suspend () -> Unit
     ) {
         viewModelScope.launch {
@@ -165,6 +166,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                 val detail = t.message?.takeIf { it.isNotBlank() }
                 val text = if (detail != null) "$errorPrefix: $detail" else errorPrefix
                 reportError(text, retryAction)
+                onFailure?.invoke()
             }
         }
     }
@@ -227,6 +229,20 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
 
     fun resetHomeLayoutConfig() {
         repository.resetHomeLayoutConfig()
+    }
+
+    val pinnedPlanRoutes: StateFlow<Set<String>> = repository.pinnedPlanRoutes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    fun togglePinPlan(routeKey: String) {
+        repository.togglePinPlanRoute(routeKey)
+    }
+
+    val recentPlanRoutes: StateFlow<List<String>> = repository.recentPlanRoutes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun recordPlanVisit(routeKey: String) {
+        repository.recordRecentPlanRoute(routeKey)
     }
 
     val totalBalancePaisa: StateFlow<Long> = repository.totalBalancePaisa
@@ -371,17 +387,22 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         categoryId: Long,
         note: String,
         dateEpochMs: Long,
-        receiptPath: String? = null
+        receiptPath: String? = null,
+        onComplete: () -> Unit = {},
+        onError: () -> Unit = {}
     ) {
         if (amountPaisa <= 0L) {
             reportError("Enter an amount greater than zero")
+            onError()
             return
         }
         launchSafe(
             errorPrefix = "Could not save expense",
-            retryAction = { recordExpense(amountPaisa, fromAccountId, categoryId, note, dateEpochMs, receiptPath) }
+            retryAction = { recordExpense(amountPaisa, fromAccountId, categoryId, note, dateEpochMs, receiptPath) },
+            onFailure = onError
         ) {
             repository.recordExpense(amountPaisa, fromAccountId, categoryId, note, dateEpochMs, receiptPath)
+            onComplete()
         }
     }
 
@@ -391,34 +412,51 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         categoryId: Long,
         note: String,
         dateEpochMs: Long,
-        receiptPath: String? = null
+        receiptPath: String? = null,
+        onComplete: () -> Unit = {},
+        onError: () -> Unit = {}
     ) {
         if (amountPaisa <= 0L) {
             reportError("Enter an amount greater than zero")
+            onError()
             return
         }
         launchSafe(
             errorPrefix = "Could not save income",
-            retryAction = { recordIncome(amountPaisa, toAccountId, categoryId, note, dateEpochMs, receiptPath) }
+            retryAction = { recordIncome(amountPaisa, toAccountId, categoryId, note, dateEpochMs, receiptPath) },
+            onFailure = onError
         ) {
             repository.recordIncome(amountPaisa, toAccountId, categoryId, note, dateEpochMs, receiptPath)
+            onComplete()
         }
     }
 
-    fun recordTransfer(amountPaisa: Long, fromAccountId: Long, toAccountId: Long, note: String, dateEpochMs: Long) {
+    fun recordTransfer(
+        amountPaisa: Long,
+        fromAccountId: Long,
+        toAccountId: Long,
+        note: String,
+        dateEpochMs: Long,
+        onComplete: () -> Unit = {},
+        onError: () -> Unit = {}
+    ) {
         if (amountPaisa <= 0L) {
             reportError("Enter a transfer amount greater than zero")
+            onError()
             return
         }
         if (fromAccountId == toAccountId) {
             reportError("Choose two different accounts for a transfer")
+            onError()
             return
         }
         launchSafe(
             errorPrefix = "Could not record transfer",
-            retryAction = { recordTransfer(amountPaisa, fromAccountId, toAccountId, note, dateEpochMs) }
+            retryAction = { recordTransfer(amountPaisa, fromAccountId, toAccountId, note, dateEpochMs) },
+            onFailure = onError
         ) {
             repository.recordTransfer(amountPaisa, fromAccountId, toAccountId, note, dateEpochMs)
+            onComplete()
         }
     }
 
@@ -474,13 +512,18 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         note: String,
         dateEpochMs: Long,
         receiptPath: String?,
-        onComplete: () -> Unit = {}
+        onComplete: () -> Unit = {},
+        onError: () -> Unit = {}
     ) {
         if (amountPaisa <= 0L) {
             reportError("Amount must be greater than zero")
+            onError()
             return
         }
-        launchSafe("Could not update transaction") {
+        launchSafe(
+            errorPrefix = "Could not update transaction",
+            onFailure = onError
+        ) {
             repository.updateTransaction(
                 txId = txId,
                 type = type,

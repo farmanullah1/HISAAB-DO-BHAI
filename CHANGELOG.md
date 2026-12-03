@@ -4,6 +4,20 @@ All notable engineering, security, financial integrity, and documentation change
 
 ---
 
+## [Phase 4 — Frosted Emerald / Hisaab Glass Design System] (Completed)
+
+### Theme, Glass Tokens & Dynamic Harmonization (`ui/theme/`, `data/repository/AppPreferencesStore.kt`, `HisaabViewModel.kt`)
+- Evolved the palette and visual system into **Frosted Emerald / Hisaab Glass** while keeping semantic roles, Light/Dark/AMOLED themes, and all 4 `AccentPreset` palettes (`EMERALD_NOOR`, `AMBER_SAFFRON`, `SLATE_INDIGO`, `TERRACOTTA_CLAY`).
+- Added `HisaabGlass.kt` (`computeGlassTokens`, `effectiveSurfaceColor`, `GlassAtmosphereBackdrop`, `GlassVariant`) with crisp opaque tonal fallback (`reduceTransparency` toggle in *Settings → Appearance*) and selective RenderEffect blur (`sdk >= 31`, `!reduceTransparency`, `!reduceMotion`, `!isAmoledCanvas`) applied strictly behind root backgrounds rather than on text/numbers/charts.
+- Fixed `harmonizeWithDynamicScheme()` in `HisaabColors.kt` so `inkSecondary` meets `>= 4.5:1` contrast against `raised` as well as `canvas` and `surface`.
+
+### Reusable Glass Component Library, Catalogue & Docs (`ui/components/`, `ui/navigation/`, `ui/screens/`)
+- Delivered `GlassSurface` / `GlassCard` (`Modifier.hisaabGlass()`), `GlassTopBar`, `GlassBottomSheet`, `GlassDialog`, `GlassButton` / `GlassIconButton`, `GlassInput`, `GlassFilterRow` / `GlassFilterChip`, `GlassProgress` / `GlassCircularProgress`, `GlassChartContainer`, `GlassEmptyState`, `GlassSnackbar`, and `GlassNavigationBar` / `GlassNavigationRail` while keeping legacy `Clay*` / `Hisaab*` APIs delegating cleanly.
+- Added debug-only `DesignSystemCatalogueScreen` (`NavScreen.DesignCatalogue`, reachable via *Diagnostics* in `BuildConfig.DEBUG`) with live Light/Dark/AMOLED/Opaque/Reduce-Motion/Accent switches, plus `docs/DESIGN_SYSTEM.md`.
+- Verified cleanly with `verifyManifestPermissions`, `32` test suites / `162` passing unit & Robolectric tests (`DesignSystemContrastTest` + `GlassDesignSystemTest`, `0` failures), `assembleDebug`, and `lintDebug` (`0` errors, `200` warnings, `1` hint).
+
+---
+
 ## [Phase 3 — Architecture Cleanup & Technical Debt Reduction] (Completed)
 
 ### Repository Modularization & Dead-Code Cleanup (`data/repository/`, `ui/`)

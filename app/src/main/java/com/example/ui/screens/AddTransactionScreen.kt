@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,10 +60,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.example.core.finance.TransactionTagCodec
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassSnackbar
+import com.example.ui.components.GlassTopBar
 import com.example.ui.components.HisaabFilterChip
-import com.example.ui.components.HisaabTopBar
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.theme.AmountStyle
+import com.example.ui.theme.GlassVariant
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -123,10 +131,10 @@ fun AddTransactionScreen(
     onUseTemplate: (Long) -> Unit = {},
     onSaveTemplate: ((label: String, type: TransactionType, amountPaisa: Long?, accountId: Long?, categoryId: Long?, note: String) -> Unit)? = null,
     onArchiveTemplate: (Long) -> Unit = {},
-    onSaveExpense: (amountPaisa: Long, fromAccountId: Long, categoryId: Long, note: String, dateEpochMs: Long, receiptPath: String?) -> Unit,
-    onSaveIncome: (amountPaisa: Long, toAccountId: Long, categoryId: Long, note: String, dateEpochMs: Long, receiptPath: String?) -> Unit,
-    onSaveTransfer: (amountPaisa: Long, fromAccountId: Long, toAccountId: Long, note: String, dateEpochMs: Long) -> Unit,
-    onUpdateTransaction: ((txId: Long, type: TransactionType, amountPaisa: Long, fromAccId: Long?, toAccId: Long?, categoryId: Long?, note: String, dateEpochMs: Long, receiptPath: String?) -> Unit)? = null,
+    onSaveExpense: (amountPaisa: Long, fromAccountId: Long, categoryId: Long, note: String, dateEpochMs: Long, receiptPath: String?, onComplete: () -> Unit, onError: () -> Unit) -> Unit,
+    onSaveIncome: (amountPaisa: Long, toAccountId: Long, categoryId: Long, note: String, dateEpochMs: Long, receiptPath: String?, onComplete: () -> Unit, onError: () -> Unit) -> Unit,
+    onSaveTransfer: (amountPaisa: Long, fromAccountId: Long, toAccountId: Long, note: String, dateEpochMs: Long, onComplete: () -> Unit, onError: () -> Unit) -> Unit,
+    onUpdateTransaction: ((txId: Long, type: TransactionType, amountPaisa: Long, fromAccId: Long?, toAccId: Long?, categoryId: Long?, note: String, dateEpochMs: Long, receiptPath: String?, onComplete: () -> Unit, onError: () -> Unit) -> Unit)? = null,
     onSaveReceiptImage: suspend (Uri) -> String?,
     onTransactionSaved: () -> Unit,
     onNavigateBack: (() -> Unit)? = null,
@@ -137,6 +145,7 @@ fun AddTransactionScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
 
     val isEditMode = editingTransaction != null
     val startingType = editingTransaction?.type?.takeIf {
@@ -195,6 +204,7 @@ fun AddTransactionScreen(
     var receiptFilePath by remember(editingTransaction?.id) { mutableStateOf(editingTransaction?.receiptPath) }
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var submitAttempted by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialType, editingTransaction?.id) {
         if (editingTransaction == null) {
@@ -275,10 +285,14 @@ fun AddTransactionScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                GlassSnackbar(data)
+            }
+        },
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
-            HisaabTopBar(
+            GlassTopBar(
                 title = if (isEditMode) "Edit Transaction" else "New Transaction",
                 subtitle = if (isEditMode) "Update amount, account, or note" else "Log an offline ledger entry",
                 onBack = onNavigateBack,
@@ -294,7 +308,7 @@ fun AddTransactionScreen(
                 }
             )
         },
-        containerColor = colors.canvas
+        containerColor = Color.Transparent
     ) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
@@ -317,8 +331,8 @@ fun AddTransactionScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Radius.pill))
-                        .background(colors.surfaceRaised)
-                        .border(1.dp, colors.outline, RoundedCornerShape(Radius.pill))
+                        .background(glass.subtleFill)
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.pill))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -446,18 +460,14 @@ fun AddTransactionScreen(
                 }
 
                 // Amount Display Card
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .border(1.dp, colors.outline, RoundedCornerShape(20.dp)),
-                    color = colors.surface,
-                    shape = RoundedCornerShape(20.dp)
+                GlassCard(
+                    variant = GlassVariant.Elevated,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 18.dp, horizontal = 20.dp),
+                            .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -477,7 +487,7 @@ fun AddTransactionScreen(
                         val displayAmountText = if (keypadBuffer.isEmpty()) "0.00" else keypadBuffer
                         Text(
                             text = "Rs. $displayAmountText",
-                            style = MaterialTheme.typography.displayMedium,
+                            style = AmountStyle.hero,
                             color = when (selectedType) {
                                 TransactionType.EXPENSE -> colors.expense
                                 TransactionType.INCOME -> colors.income
@@ -731,8 +741,8 @@ fun AddTransactionScreen(
                         .fillMaxWidth()
                         .heightIn(min = Sizes.minTouch)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                        .background(glass.subtleFill)
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(12.dp))
                         .clickable { showDatePicker() }
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .testTag("date_picker_row"),
@@ -769,8 +779,8 @@ fun AddTransactionScreen(
                         .fillMaxWidth()
                         .heightIn(min = Sizes.minTouch)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                        .background(glass.subtleFill)
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(12.dp))
                         .clickable {
                             photoPickerLauncher.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -947,9 +957,17 @@ fun AddTransactionScreen(
                 Button(
                     onClick = {
                         submitAttempted = true
-                        if (!isValid) return@Button
+                        if (!isValid || isSaving) return@Button
+                        isSaving = true
                         val finalAmount = amountPaisa
                         val encodedNote = TransactionTagCodec.encode(note, selectedTags)
+                        val onSuccessCallback: () -> Unit = {
+                            isSaving = false
+                            onTransactionSaved()
+                        }
+                        val onFailureCallback: () -> Unit = {
+                            isSaving = false
+                        }
 
                         if (isEditMode && editingTransaction != null && onUpdateTransaction != null) {
                             onUpdateTransaction(
@@ -961,7 +979,9 @@ fun AddTransactionScreen(
                                 selectedCategoryId,
                                 encodedNote,
                                 selectedDateEpochMs,
-                                receiptFilePath
+                                receiptFilePath,
+                                onSuccessCallback,
+                                onFailureCallback
                             )
                         } else {
                             when (selectedType) {
@@ -972,7 +992,9 @@ fun AddTransactionScreen(
                                         selectedCategoryId!!,
                                         encodedNote,
                                         selectedDateEpochMs,
-                                        receiptFilePath
+                                        receiptFilePath,
+                                        onSuccessCallback,
+                                        onFailureCallback
                                     )
                                 }
                                 TransactionType.INCOME -> {
@@ -982,7 +1004,9 @@ fun AddTransactionScreen(
                                         selectedCategoryId!!,
                                         encodedNote,
                                         selectedDateEpochMs,
-                                        receiptFilePath
+                                        receiptFilePath,
+                                        onSuccessCallback,
+                                        onFailureCallback
                                     )
                                 }
                                 TransactionType.TRANSFER -> {
@@ -991,14 +1015,18 @@ fun AddTransactionScreen(
                                         selectedFromAccountId!!,
                                         selectedToAccountId!!,
                                         encodedNote,
-                                        selectedDateEpochMs
+                                        selectedDateEpochMs,
+                                        onSuccessCallback,
+                                        onFailureCallback
                                     )
                                 }
-                                else -> {}
+                                else -> {
+                                    isSaving = false
+                                }
                             }
                         }
-                        onTransactionSaved()
                     },
+                    enabled = !isSaving,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isValid) colors.primary else colors.surfaceRaised,
                         contentColor = if (isValid) colors.onPrimary else colors.inkSecondary
@@ -1009,16 +1037,29 @@ fun AddTransactionScreen(
                         .height(50.dp)
                         .testTag("save_transaction_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isEditMode) "Save Changes" else "Save Transaction",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Saving...",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isEditMode) "Save Changes" else "Save Transaction",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
                 }
             }
         }
@@ -1027,31 +1068,20 @@ fun AddTransactionScreen(
     if (showSaveTemplateDialog && onSaveTemplate != null) {
         var tplLabel by remember { mutableStateOf(note.ifBlank { "Daily Preset" }.take(24)) }
         var tplAttempted by remember { mutableStateOf(false) }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showSaveTemplateDialog = false },
-            containerColor = colors.surfaceRaised,
-            title = { Text("Save Reusable Template", color = colors.ink) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = tplLabel,
-                        onValueChange = { if (it.length <= 24) tplLabel = it },
-                        label = { Text("Template label (max 24 chars)") },
-                        singleLine = true,
-                        isError = tplAttempted && tplLabel.isBlank(),
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (tplAttempted && tplLabel.isBlank()) {
-                        InlineErrorText("Enter a short template label")
-                    }
+            title = "Save Reusable Template",
+            actions = {
+                TextButton(
+                    onClick = { showSaveTemplateDialog = false },
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
                 }
-            },
-            confirmButton = {
-                Button(
+                GlassButton(
                     onClick = {
                         tplAttempted = true
-                        if (tplLabel.isBlank()) return@Button
+                        if (tplLabel.isBlank()) return@GlassButton
                         val accId = if (selectedType == TransactionType.INCOME) selectedToAccountId else selectedFromAccountId
                         onSaveTemplate(
                             tplLabel.trim(),
@@ -1066,21 +1096,25 @@ fun AddTransactionScreen(
                             snackbarHostState.showSnackbar("Saved template \"${tplLabel.trim()}\"")
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                    variant = GlassButtonVariant.Primary
                 ) {
                     Text("Save Template")
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showSaveTemplateDialog = false },
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Text("Cancel", color = colors.inkSecondary)
-                }
             }
-        )
+        ) {
+            OutlinedTextField(
+                value = tplLabel,
+                onValueChange = { if (it.length <= 24) tplLabel = it },
+                label = { Text("Template label (max 24 chars)") },
+                singleLine = true,
+                isError = tplAttempted && tplLabel.isBlank(),
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (tplAttempted && tplLabel.isBlank()) {
+                InlineErrorText("Enter a short template label")
+            }
+        }
     }
 }
 

@@ -109,6 +109,12 @@ class HisaabRepository(
     fun markBackupCompleted(epochMs: Long = System.currentTimeMillis()) =
         preferencesStore.markBackupCompleted(epochMs)
 
+    val pinnedPlanRoutes: Flow<Set<String>> = preferencesStore.pinnedPlanRoutes
+    fun togglePinPlanRoute(routeKey: String) = preferencesStore.togglePinPlanRoute(routeKey)
+
+    val recentPlanRoutes: Flow<List<String>> = preferencesStore.recentPlanRoutes
+    fun recordRecentPlanRoute(routeKey: String) = preferencesStore.recordRecentPlanRoute(routeKey)
+
     fun reloadPreferencesFromStorage() = preferencesStore.reloadPreferencesFromStorage()
 
     suspend fun seedInitialDataIfNeeded() = withContext(Dispatchers.IO) {

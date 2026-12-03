@@ -3,8 +3,9 @@ package com.example
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.example.ui.charts.BarGroup
 import com.example.ui.charts.ClayBarChart
@@ -74,7 +76,7 @@ class GlassDesignSystemTest {
                 reduceTransparency = reduceTransparency,
                 reduceMotion = true
             ) {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     GlassTopBar(
                         title = "Glass Header",
                         subtitle = "Frosted Emerald",
@@ -146,10 +148,10 @@ class GlassDesignSystemTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        composeRule.onNodeWithTag("test_filter_chip").assertIsSelected().performClick()
-        composeRule.onNodeWithText("Required field").assertIsDisplayed()
-        composeRule.onNodeWithText("Saved offline").assertIsDisplayed()
-        composeRule.onNodeWithText("Warning notice").assertIsDisplayed()
+        composeRule.onNodeWithTag("test_filter_chip").performScrollTo().assertIsSelected().performClick()
+        composeRule.onNodeWithText("Required field").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Saved offline").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Warning notice").performScrollTo().assertIsDisplayed()
         assertEquals(1, buttonClicks)
         assertEquals(1, iconClicks)
 
@@ -183,12 +185,10 @@ class GlassDesignSystemTest {
                         subtitle = "Crisp unblurred chart frame"
                     ) {
                         ClayBarChart(
-                            groups = listOf(
-                                BarGroup("Jan", 100.0, 60.0),
-                                BarGroup("Feb", 120.0, 80.0)
-                            ),
-                            legendIncome = "Income",
-                            legendExpense = "Expense"
+                            barGroups = listOf(
+                                BarGroup("Jan", 10_000L, 6_000L),
+                                BarGroup("Feb", 12_000L, 8_000L)
+                            )
                         )
                     }
                     GlassEmptyState(

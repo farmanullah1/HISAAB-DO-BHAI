@@ -40,7 +40,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,7 +72,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,13 +88,20 @@ import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FilterPillOption
+import com.example.ui.components.GlassBottomSheet
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassFilterChip
+import com.example.ui.components.GlassFilterRow
+import com.example.ui.components.GlassSnackbar
+import com.example.ui.components.GlassTopBar
 import com.example.ui.components.HisaabFilterChip
-import com.example.ui.components.HisaabFilterRow
-import com.example.ui.components.HisaabTopBar
 import com.example.ui.components.ImportBankMessageDialog
 import com.example.ui.components.StatementExportDialog
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.navigation.ListDetailPane
+import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabIcons
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
@@ -114,9 +124,6 @@ private enum class DateWindowFilter(val label: String) {
     DAYS_30("30 Days"),
     THIS_MONTH("This Month")
 }
-
-private val LEDGER_GROUP_DATE_FMT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault())
 
 private data class LedgerComputedState(
     val filtered: List<TransactionItem> = emptyList(),
@@ -149,6 +156,8 @@ fun LedgerScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    val locale = Locale.getDefault()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val supportsBatchActions = onBatchAddTag != null || onBatchDeleteTransactions != null
@@ -189,6 +198,7 @@ fun LedgerScreen(
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
+    var showMoreFiltersSheet by remember { mutableStateOf(false) }
     var initialImportText by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -207,6 +217,11 @@ fun LedgerScreen(
         value = withContext(Dispatchers.Default) {
             TransactionTagCodec.extractAllTags(transactions)
         }
+    }
+    val availableCategories = remember(transactions) {
+        transactions.mapNotNull { it.categoryName?.takeIf { name -> name.isNotBlank() } }
+            .distinct()
+            .sorted()
     }
 
     val cutoffStartMs = remember(selectedDateWindow) {
@@ -248,9 +263,11 @@ fun LedgerScreen(
         selectedCategoryFilter,
         selectedAccountId,
         cutoffStartMs,
-        selectedTag
+        selectedTag,
+        locale
     ) {
         value = withContext(Dispatchers.Default) {
+            val dateFmt = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale)
             val q = debouncedSearchQuery.trim()
             val zone = ZoneId.systemDefault()
             val filtered = transactions.filter { item ->
@@ -278,7 +295,7 @@ fun LedgerScreen(
                 Instant.ofEpochMilli(item.transaction.dateEpochMs)
                     .atZone(zone)
                     .toLocalDate()
-                    .format(LEDGER_GROUP_DATE_FMT)
+                    .format(dateFmt)
             }
             LedgerComputedState(filtered = filtered, groupedByDate = grouped)
         }
@@ -400,15 +417,137 @@ fun LedgerScreen(
         accounts.map { FilterPillOption<Long?>(it.id, it.name) }
     }
 
+    val advancedFilterCount = listOfNotNull(
+        selectedCategoryFilter,
+        selectedAccountId,
+        selectedDateWindow.takeIf { it != DateWindowFilter.ALL },
+        selectedTag
+    ).size
+
+    if (showMoreFiltersSheet) {
+        GlassBottomSheet(
+            title = "Filter Ledger",
+            subtitle = "Refine by timeframe, category, wallet, or tag",
+            onDismiss = { showMoreFiltersSheet = false }
+        ) {
+            Text(
+                text = "Timeframe",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.inkSecondary
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                items(dateWindowOptions, key = { it.value.name }) { opt ->
+                    GlassFilterChip(
+                        label = opt.label,
+                        selected = selectedDateWindow == opt.value,
+                        onClick = { selectedDateWindow = opt.value }
+                    )
+                }
+            }
+
+            if (accountOptions.size > 1) {
+                Text(
+                    text = "Wallet",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.inkSecondary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    items(accountOptions, key = { "sheet_acc_${it.value}" }) { opt ->
+                        GlassFilterChip(
+                            label = opt.label,
+                            selected = selectedAccountId == opt.value,
+                            onClick = {
+                                selectedAccountId = if (selectedAccountId == opt.value) null else opt.value
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (availableCategories.isNotEmpty()) {
+                Text(
+                    text = "Category",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.inkSecondary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    items(availableCategories, key = { "sheet_cat_$it" }) { cat ->
+                        GlassFilterChip(
+                            label = cat,
+                            selected = selectedCategoryFilter.equals(cat, ignoreCase = true),
+                            onClick = {
+                                selectedCategoryFilter = if (selectedCategoryFilter.equals(cat, ignoreCase = true)) null else cat
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (availableTags.isNotEmpty()) {
+                Text(
+                    text = "Tags",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.inkSecondary
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    items(availableTags, key = { "sheet_tag_${it.first}" }) { (tag, count) ->
+                        GlassFilterChip(
+                            label = "#$tag ($count)",
+                            selected = selectedTag == tag,
+                            onClick = {
+                                selectedTag = if (selectedTag == tag) null else tag
+                            }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                GlassButton(
+                    onClick = {
+                        selectedTypeFilter = null
+                        selectedCategoryFilter = null
+                        selectedAccountId = null
+                        selectedDateWindow = DateWindowFilter.ALL
+                        selectedTag = null
+                        showMoreFiltersSheet = false
+                    },
+                    variant = GlassButtonVariant.Quiet,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Reset all")
+                }
+                GlassButton(
+                    onClick = { showMoreFiltersSheet = false },
+                    variant = GlassButtonVariant.Primary,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Apply (${filteredTransactions.size})")
+                }
+            }
+        }
+    }
+
     ListDetailPane(
         selectedId = selectedTxId,
         onSelect = { selectedTxId = it },
         list = {
             Scaffold(
                 contentWindowInsets = WindowInsets.navigationBars,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
+                snackbarHost = {
+                    SnackbarHost(snackbarHostState) { data ->
+                        GlassSnackbar(data)
+                    }
+                },
                 topBar = {
-                    HisaabTopBar(
+                    GlassTopBar(
                         title = if (isSelectionMode) "${batchSelectedIds.size} Selected" else "Transaction Ledger",
                         subtitle = if (isSelectionMode) "Tap entries to toggle" else "${filteredTransactions.size} entries",
                         onBack = {
@@ -514,7 +653,7 @@ fun LedgerScreen(
                         )
                     }
                 },
-                containerColor = colors.canvas,
+                containerColor = Color.Transparent,
                 modifier = modifier.fillMaxSize()
             ) { innerPadding ->
                 Column(
@@ -545,7 +684,7 @@ fun LedgerScreen(
                         colors = hisaabOutlinedTextFieldColors()
                     )
 
-                    HisaabFilterRow(
+                    GlassFilterRow(
                         options = typeOptions,
                         selectedValue = selectedTypeFilter,
                         onSelect = { selectedTypeFilter = it },
@@ -560,45 +699,54 @@ fun LedgerScreen(
                         }
                     )
 
-                    HisaabFilterRow(
-                        options = dateWindowOptions,
-                        selectedValue = selectedDateWindow,
-                        onSelect = { selectedDateWindow = it }
-                    )
-
-                    if (selectedCategoryFilter != null || accountOptions.size > 1 || availableTags.isNotEmpty()) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = Space.l),
-                            horizontalArrangement = Arrangement.spacedBy(Space.s)
-                        ) {
-                            selectedCategoryFilter?.let { cat ->
-                                item(key = "active_cat_filter") {
-                                    HisaabFilterChip(
-                                        label = "Category: $cat ×",
-                                        selected = true,
-                                        onClick = { selectedCategoryFilter = null },
-                                        modifier = Modifier.testTag("ledger_clear_category_filter")
-                                    )
-                                }
-                            }
-                            if (accountOptions.size > 1) {
-                                items(accountOptions, key = { "acc_${it.value}" }) { opt ->
-                                    HisaabFilterChip(
-                                        label = opt.label,
-                                        selected = selectedAccountId == opt.value,
-                                        onClick = {
-                                            selectedAccountId = if (selectedAccountId == opt.value) null else opt.value
-                                        }
-                                    )
-                                }
-                            }
-                            items(availableTags, key = { "tag_$it" }) { (tag, count) ->
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = Space.l),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    ) {
+                        item(key = "more_filters_chip") {
+                            GlassFilterChip(
+                                label = if (advancedFilterCount > 0) "Filters ($advancedFilterCount)" else "More Filters",
+                                selected = advancedFilterCount > 0,
+                                icon = Icons.Default.Tune,
+                                onClick = { showMoreFiltersSheet = true },
+                                modifier = Modifier.testTag("ledger_more_filters_button")
+                            )
+                        }
+                        selectedCategoryFilter?.let { cat ->
+                            item(key = "active_cat_filter") {
                                 HisaabFilterChip(
-                                    label = "#$tag ($count)",
-                                    selected = selectedTag == tag,
-                                    onClick = {
-                                        selectedTag = if (selectedTag == tag) null else tag
-                                    }
+                                    label = "Category: $cat ×",
+                                    selected = true,
+                                    onClick = { selectedCategoryFilter = null },
+                                    modifier = Modifier.testTag("ledger_clear_category_filter")
+                                )
+                            }
+                        }
+                        if (selectedDateWindow != DateWindowFilter.ALL) {
+                            item(key = "active_date_filter") {
+                                HisaabFilterChip(
+                                    label = "${selectedDateWindow.label} ×",
+                                    selected = true,
+                                    onClick = { selectedDateWindow = DateWindowFilter.ALL }
+                                )
+                            }
+                        }
+                        selectedAccountId?.let { accId ->
+                            val accLabel = accountOptions.firstOrNull { it.value == accId }?.label ?: "Wallet"
+                            item(key = "active_acc_filter") {
+                                HisaabFilterChip(
+                                    label = "$accLabel ×",
+                                    selected = true,
+                                    onClick = { selectedAccountId = null }
+                                )
+                            }
+                        }
+                        selectedTag?.let { tag ->
+                            item(key = "active_tag_filter") {
+                                HisaabFilterChip(
+                                    label = "#$tag ×",
+                                    selected = true,
+                                    onClick = { selectedTag = null }
                                 )
                             }
                         }
@@ -743,9 +891,7 @@ fun LedgerScreen(
         },
         emptyDetail = {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.canvas),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -770,6 +916,7 @@ private fun LedgerRow(
     onLongClick: () -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val tx = item.transaction
 
     val isExpense = tx.type == TransactionType.EXPENSE
@@ -787,15 +934,18 @@ private fun LedgerRow(
         else -> colors.ink
     }
 
+    val formattedAmount = if (privacyMode) "Rs. •••••" else "$sign${PkrFormatter.formatPaisa(tx.amountPaisa)}"
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = Sizes.minTouch)
             .clip(RoundedCornerShape(Radius.m))
-            .background(if (isSelected) colors.primary.copy(alpha = 0.12f) else colors.surfaceRaised)
-            .then(
-                if (isBatchChecked && isSelectionMode) {
-                    Modifier.border(1.dp, colors.primary, RoundedCornerShape(Radius.m))
-                } else Modifier
+            .background(if (isSelected) colors.primary.copy(alpha = 0.14f) else glass.cardFill)
+            .border(
+                width = 1.dp,
+                color = if ((isBatchChecked && isSelectionMode) || isSelected) colors.primary else glass.borderEdge,
+                shape = RoundedCornerShape(Radius.m)
             )
             .combinedClickable(
                 onClick = onClick,
@@ -895,10 +1045,12 @@ private fun LedgerRow(
             horizontalArrangement = Arrangement.spacedBy(Space.xs)
         ) {
             Text(
-                text = if (privacyMode) "Rs. •••••" else "$sign${PkrFormatter.formatPaisa(tx.amountPaisa)}",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = amountColor
+                text = formattedAmount,
+                style = AmountStyle.row,
+                color = amountColor,
+                modifier = Modifier.semantics {
+                    contentDescription = "${tx.type.name.lowercase()} amount $formattedAmount"
+                }
             )
 
             if (!isSelectionMode) {
@@ -921,10 +1073,11 @@ private fun BatchSelectionActionBar(
     onCancel: () -> Unit
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     Surface(
-        color = colors.surfaceRaised,
+        color = glass.chromeFill,
         shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, colors.outline),
+        border = BorderStroke(1.dp, glass.borderEdge),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1000,67 +1153,49 @@ private fun BatchAddTagDialog(
         TransactionTagCodec.normalizeTag(rawTag).takeIf { it.isNotEmpty() }
     }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 460.dp),
-        containerColor = colors.surfaceRaised,
-        title = {
-            Text(
-                text = "Tag $selectedCount Selected",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.ink
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                OutlinedTextField(
-                    value = rawTag,
-                    onValueChange = { if (it.length <= 28) rawTag = it },
-                    label = { Text("Tag name (e.g. groceries, ramadan)") },
-                    prefix = { Text("#") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(Radius.m),
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("ledger_batch_tag_input")
-                )
-                if (existingTags.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(existingTags.take(8), key = { it }) { tag ->
-                            HisaabFilterChip(
-                                label = "#$tag",
-                                selected = normalized == tag,
-                                onClick = { rawTag = tag }
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { normalized?.let(onConfirm) },
-                enabled = normalized != null,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary
-                ),
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
-            ) {
-                Text("Apply #${normalized ?: "tag"}")
-            }
-        },
-        dismissButton = {
+        title = "Tag $selectedCount Selected",
+        actions = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
                 Text("Cancel", color = colors.inkSecondary)
             }
+            GlassButton(
+                onClick = { normalized?.let(onConfirm) },
+                enabled = normalized != null,
+                variant = GlassButtonVariant.Primary
+            ) {
+                Text("Apply #${normalized ?: "tag"}")
+            }
         }
-    )
+    ) {
+        OutlinedTextField(
+            value = rawTag,
+            onValueChange = { if (it.length <= 28) rawTag = it },
+            label = { Text("Tag name (e.g. groceries, ramadan)") },
+            prefix = { Text("#") },
+            singleLine = true,
+            shape = RoundedCornerShape(Radius.m),
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("ledger_batch_tag_input")
+        )
+        if (existingTags.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(existingTags.take(8), key = { it }) { tag ->
+                    HisaabFilterChip(
+                        label = "#$tag",
+                        selected = normalized == tag,
+                        onClick = { rawTag = tag }
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1070,43 +1205,28 @@ private fun BatchDeleteConfirmDialog(
     onConfirm: () -> Unit
 ) {
     val colors = HisaabTheme.colors
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceRaised,
-        title = {
-            Text(
-                text = "Delete $selectedCount Transactions?",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.ink
-            )
-        },
-        text = {
-            Text(
-                text = "Selected entries will be removed from your ledger and wallet balances. You can tap Undo right after deleting.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.inkSecondary
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                ),
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
-            ) {
-                Text("Delete ($selectedCount)")
-            }
-        },
-        dismissButton = {
+        title = "Delete $selectedCount Transactions?",
+        actions = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
                 Text("Cancel", color = colors.inkSecondary)
             }
+            GlassButton(
+                onClick = onConfirm,
+                variant = GlassButtonVariant.Danger
+            ) {
+                Text("Delete ($selectedCount)")
+            }
         }
-    )
+    ) {
+        Text(
+            text = "Selected entries will be removed from your ledger and wallet balances. You can tap Undo right after deleting.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.inkSecondary
+        )
+    }
 }

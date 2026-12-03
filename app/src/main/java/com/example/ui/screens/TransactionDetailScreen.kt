@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -84,7 +85,11 @@ import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
 import com.example.ui.components.EmptyState
-import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassSnackbar
+import com.example.ui.components.GlassTopBar
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.AmountStyle
@@ -127,13 +132,13 @@ fun TransactionDetailScreen(
     if (item == null) {
         Scaffold(
             topBar = {
-                HisaabTopBar(
+                GlassTopBar(
                     title = "Transaction Details",
                     onBack = onNavigateBack
                 )
             },
             contentWindowInsets = WindowInsets.navigationBars,
-            containerColor = colors.canvas,
+            containerColor = Color.Transparent,
             modifier = modifier.fillMaxSize()
         ) { innerPadding ->
             Box(
@@ -167,7 +172,7 @@ fun TransactionDetailScreen(
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
-            HisaabTopBar(
+            GlassTopBar(
                 title = "Transaction Details",
                 onBack = onNavigateBack,
                 actions = {
@@ -235,8 +240,12 @@ fun TransactionDetailScreen(
                 }
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = colors.canvas,
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                GlassSnackbar(data)
+            }
+        },
+        containerColor = Color.Transparent,
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
         LazyColumn(
@@ -527,28 +536,17 @@ fun TransactionDetailScreen(
 
     if (showTemplateDialog && onSaveAsTemplate != null) {
         var label by remember { mutableStateOf(parsedNote.cleanNote.ifBlank { item.categoryName ?: "Quick Template" }.take(24)) }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showTemplateDialog = false },
-            containerColor = colors.surfaceRaised,
-            title = { Text("Save as Reusable Template", color = colors.ink) },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = label,
-                        onValueChange = { if (it.length <= 24) label = it },
-                        label = { Text("Template name (max 24 chars)") },
-                        singleLine = true,
-                        isError = label.isBlank(),
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (label.isBlank()) {
-                        InlineErrorText("Please enter a template name.")
-                    }
+            title = "Save as Reusable Template",
+            actions = {
+                TextButton(
+                    onClick = { showTemplateDialog = false },
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
                 }
-            },
-            confirmButton = {
-                Button(
+                GlassButton(
                     enabled = label.isNotBlank(),
                     onClick = {
                         onSaveAsTemplate(label.trim(), item)
@@ -557,67 +555,41 @@ fun TransactionDetailScreen(
                             snackbarHostState.showSnackbar("Saved template \"${label.trim()}\"")
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                    variant = GlassButtonVariant.Primary
                 ) {
                     Text("Save Template")
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showTemplateDialog = false },
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Text("Cancel", color = colors.inkSecondary)
-                }
             }
-        )
+        ) {
+            OutlinedTextField(
+                value = label,
+                onValueChange = { if (it.length <= 24) label = it },
+                label = { Text("Template name (max 24 chars)") },
+                singleLine = true,
+                isError = label.isBlank(),
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (label.isBlank()) {
+                InlineErrorText("Please enter a template name.")
+            }
+        }
     }
 
     if (showRecurringDialog && onMakeRecurring != null) {
         var selectedFrequency by remember { mutableStateOf(RecurringFrequency.MONTHLY) }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showRecurringDialog = false },
-            containerColor = colors.surfaceRaised,
-            title = { Text("Create Recurring Schedule", color = colors.ink) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Text(
-                        text = "Repeat ${PkrFormatter.formatPaisa(tx.amountPaisa)} automatically for future due reminders.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary
-                    )
-                    Spacer(Modifier.height(Space.xs))
-                    RecurringFrequency.entries.forEach { freq ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = Sizes.minTouch)
-                                .clip(RoundedCornerShape(Radius.s))
-                                .clickable { selectedFrequency = freq }
-                                .padding(horizontal = Space.xs),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selectedFrequency == freq,
-                                onClick = { selectedFrequency = freq },
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = colors.primary,
-                                    unselectedColor = colors.inkSecondary
-                                )
-                            )
-                            Spacer(Modifier.width(Space.xs))
-                            Text(
-                                text = freq.name.lowercase().replaceFirstChar { it.uppercase() },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.ink
-                            )
-                        }
-                    }
+            title = "Create Recurring Schedule",
+            subtitle = "Repeat ${PkrFormatter.formatPaisa(tx.amountPaisa)} automatically for future due reminders.",
+            actions = {
+                TextButton(
+                    onClick = { showRecurringDialog = false },
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
                 }
-            },
-            confirmButton = {
-                Button(
+                GlassButton(
                     onClick = {
                         onMakeRecurring(item, selectedFrequency)
                         showRecurringDialog = false
@@ -625,37 +597,54 @@ fun TransactionDetailScreen(
                             snackbarHostState.showSnackbar("Recurring schedule created")
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                    modifier = Modifier
-                        .heightIn(min = Sizes.minTouch)
-                        .testTag("confirm_make_recurring_button")
+                    variant = GlassButtonVariant.Primary,
+                    modifier = Modifier.testTag("confirm_make_recurring_button")
                 ) {
                     Text("Create Rule")
                 }
-            },
-            dismissButton = {
+            }
+        ) {
+            RecurringFrequency.entries.forEach { freq ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.s))
+                        .clickable { selectedFrequency = freq }
+                        .padding(horizontal = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = selectedFrequency == freq,
+                        onClick = { selectedFrequency = freq },
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = colors.primary,
+                            unselectedColor = colors.inkSecondary
+                        )
+                    )
+                    Spacer(Modifier.width(Space.xs))
+                    Text(
+                        text = freq.name.lowercase().replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.ink
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDeleteDialog) {
+        GlassDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = "Delete Transaction",
+            actions = {
                 TextButton(
-                    onClick = { showRecurringDialog = false },
+                    onClick = { showDeleteDialog = false },
                     modifier = Modifier.heightIn(min = Sizes.minTouch)
                 ) {
                     Text("Cancel", color = colors.inkSecondary)
                 }
-            }
-        )
-    }
-
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete Transaction", color = colors.ink) },
-            text = {
-                Text(
-                    text = "This transaction will be excluded from balances. You can undo this immediately.",
-                    color = colors.inkSecondary
-                )
-            },
-            confirmButton = {
-                ClayButton(
+                GlassButton(
                     onClick = {
                         showDeleteDialog = false
                         onDelete(tx.id)
@@ -672,21 +661,17 @@ fun TransactionDetailScreen(
                             }
                         }
                     },
-                    style = ClayButtonStyle.Danger
+                    variant = GlassButtonVariant.Danger
                 ) {
                     Text("Delete transaction")
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDeleteDialog = false },
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Text("Cancel", color = colors.inkSecondary)
-                }
-            },
-            containerColor = colors.surfaceRaised
-        )
+            }
+        ) {
+            Text(
+                text = "This transaction will be excluded from balances. You can undo this immediately.",
+                color = colors.inkSecondary
+            )
+        }
     }
 }
 

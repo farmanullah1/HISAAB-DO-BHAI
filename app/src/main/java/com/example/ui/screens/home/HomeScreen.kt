@@ -1,18 +1,30 @@
 package com.example.ui.screens.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +33,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.screens.PlanRouteKeys
+import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.core.finance.HomeDashboardConfigCodec
 import com.example.core.finance.HomeSectionItemConfig
 import com.example.core.finance.HomeSectionKey
@@ -96,6 +116,8 @@ fun RedesignedHomeScreen(
     onViewAllNeeds: () -> Unit,
     onViewAllTransactions: () -> Unit,
     onTransactionClick: (Long) -> Unit,
+    pinnedPlanRoutes: Set<String> = emptySet(),
+    onOpenPinnedPlan: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val windowClass = rememberWindowClass()
@@ -331,6 +353,15 @@ fun RedesignedHomeScreen(
                         )
                     }
 
+                    if (pinnedPlanRoutes.isNotEmpty()) {
+                        item(key = "home_pinned_plans") {
+                            HomePinnedPlansStrip(
+                                pinnedPlanRoutes = pinnedPlanRoutes,
+                                onOpenPinnedPlan = onOpenPinnedPlan
+                            )
+                        }
+                    }
+
                     items(visibleSections, key = { it.key.name }) { cfg ->
                         RenderSection(cfg.key)
                     }
@@ -348,5 +379,52 @@ fun RedesignedHomeScreen(
             onResetDefault = onResetHomeSections,
             onDismiss = { showCustomizeSheet = false }
         )
+    }
+}
+
+@Composable
+private fun HomePinnedPlansStrip(
+    pinnedPlanRoutes: Set<String>,
+    onOpenPinnedPlan: (String) -> Unit
+) {
+    val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    val ordered = remember(pinnedPlanRoutes) { pinnedPlanRoutes.toList().sorted() }
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_pinned_plans_strip"),
+        horizontalArrangement = Arrangement.spacedBy(Space.s)
+    ) {
+        items(ordered, key = { it }) { key ->
+            Surface(
+                shape = RoundedCornerShape(Radius.pill),
+                color = glass.subtleFill,
+                modifier = Modifier
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.pill))
+                    .clickable(role = Role.Button) { onOpenPinnedPlan(key) }
+                    .testTag("home_pinned_shortcut_$key")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = PlanRouteKeys.labelFor(key),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink
+                    )
+                }
+            }
+        }
     }
 }

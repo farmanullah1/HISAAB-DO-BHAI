@@ -2,13 +2,17 @@ package com.example.ui.screens.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,8 +41,10 @@ import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.Elev
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BalanceHeroCard(
     totalBalancePaisa: Long,
@@ -50,6 +59,11 @@ fun BalanceHeroCard(
 ) {
     val colors = HisaabTheme.colors
     val shape = RoundedCornerShape(Radius.xl)
+    val reservedPaisa = if (scopeTitle == null) {
+        (totalBalancePaisa - remainingBalancePaisa).coerceAtLeast(0L)
+    } else {
+        0L
+    }
 
     val gradient = Brush.verticalGradient(
         listOf(colors.heroTop, colors.heroBottom)
@@ -61,9 +75,8 @@ fun BalanceHeroCard(
             .clay(shape = shape, elevation = Elev.raised, color = Color.Transparent)
             .clip(shape)
             .background(gradient)
-            .padding(Space.xl)
+            .padding(horizontal = Space.xl, vertical = Space.l)
     ) {
-        // Decorative crescent motif at 6% alpha in the corner
         Canvas(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -108,40 +121,55 @@ fun BalanceHeroCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (scopeTitle != null && onClearScope != null) {
-                        androidx.compose.material3.Surface(
-                            onClick = onClearScope,
-                            shape = RoundedCornerShape(Radius.pill),
-                            color = colors.onHero.copy(alpha = 0.22f),
-                            modifier = Modifier.testTag("hero_clear_wallet_filter")
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = Sizes.minTouch)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .clickable(role = Role.Button, onClick = onClearScope)
+                                .testTag("hero_clear_wallet_filter"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "All ×",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onHero,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .background(colors.onHero.copy(alpha = 0.22f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "All ×",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onHero
+                                )
+                            }
                         }
                     }
                     if (onOpenNetWorth != null) {
-                        androidx.compose.material3.Surface(
-                            onClick = onOpenNetWorth,
-                            shape = RoundedCornerShape(Radius.pill),
-                            color = colors.onHero.copy(alpha = 0.14f)
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = Sizes.minTouch)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .clickable(role = Role.Button, onClick = onOpenNetWorth)
+                                .testTag("hero_net_worth_button"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = "Net Worth →",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.onHero,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .background(colors.onHero.copy(alpha = 0.16f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Net Worth →",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onHero
+                                )
+                            }
                         }
                     }
                 }
             }
-
-            Spacer(Modifier.height(Space.xs))
 
             AnimatedAmountText(
                 paisa = totalBalancePaisa,
@@ -153,28 +181,52 @@ fun BalanceHeroCard(
             Spacer(Modifier.height(Space.xs))
 
             val remainingFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(remainingBalancePaisa)
-            Text(
-                text = if (scopeTitle != null) {
-                    "Scoped to $scopeTitle wallet · tap All × for global totals"
-                } else {
-                    stringResource(R.string.home_available_after_reserved, remainingFormatted)
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onHeroSecondary
-            )
+            val reservedFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(reservedPaisa)
 
-            Spacer(Modifier.height(Space.l))
+            if (scopeTitle != null) {
+                Text(
+                    text = "Scoped to $scopeTitle wallet · tap All × for global totals",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onHeroSecondary
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_available_after_reserved, remainingFormatted),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onHeroSecondary
+                    )
+                    if (reservedPaisa > 0L) {
+                        Text(
+                            text = "· Reserved $reservedFormatted",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onHero,
+                            modifier = Modifier.testTag("hero_reserved_badge")
+                        )
+                    }
+                }
+            }
 
-            // Income / Expense this month chips
+            Spacer(Modifier.height(Space.m))
+
+            val incomeText = if (privacyMode) "₨ ••••" else PkrFormatter.format(incomeMonthPaisa)
+            val spentText = if (privacyMode) "₨ ••••" else PkrFormatter.format(spentMonthPaisa)
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
-                // Income chip
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(Radius.pill))
-                        .background(colors.onHero.copy(alpha = 0.12f))
+                        .background(colors.onHero.copy(alpha = 0.14f))
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Income this month $incomeText"
+                        }
                         .padding(horizontal = Space.m, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -182,22 +234,24 @@ fun BalanceHeroCard(
                     Text(
                         text = "▲",
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.income,
+                        color = Color(0xFF8FF0B8),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (privacyMode) "₨ ••••" else PkrFormatter.format(incomeMonthPaisa),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = incomeText,
+                        style = AmountStyle.compact,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onHero
                     )
                 }
 
-                // Spent chip
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(Radius.pill))
-                        .background(colors.onHero.copy(alpha = 0.12f))
+                        .background(colors.onHero.copy(alpha = 0.14f))
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Spent this month $spentText"
+                        }
                         .padding(horizontal = Space.m, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -205,12 +259,12 @@ fun BalanceHeroCard(
                     Text(
                         text = "▼",
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.expense,
+                        color = Color(0xFFFFB4AB),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (privacyMode) "₨ ••••" else PkrFormatter.format(spentMonthPaisa),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = spentText,
+                        style = AmountStyle.compact,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onHero
                     )

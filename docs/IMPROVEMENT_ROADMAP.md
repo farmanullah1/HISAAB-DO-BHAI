@@ -142,6 +142,14 @@ All commands below were executed directly against the repository workspace using
   5. Decomposed `DebtDetailScreen.kt` (`1,746` → `386` lines), `SettingsScreen.kt` (`1,814` → `617` lines), `ZakatScreen.kt` (`1,242` → `193` lines), and `PrayerScreen.kt` (`1,321` → `360` lines) into focused sub-packages (`ui/screens/debt/`, `ui/screens/settings/`, `ui/screens/zakat/`, `ui/prayer/components/`).
   6. Fixed minor theme/lint quirks (`Theme.HisaabDoBhai`, `MenuAnchorType.PrimaryNotEditable`, `WidgetColors`, `ClayEmptyState`, `ProvideContainerWindowDimensions`), added `.editorconfig`, synchronized docs, and verified `verifyManifestPermissions`, `31` suites / `157` tests (`0` failures), `assembleDebug`, and `lintDebug` (`0` errors, `199` warnings).
 
+### Phase 4 — Visual Design System ("Frosted Emerald / Hisaab Glass") *(Completed)*
+- **Targets:** `ui/theme/HisaabColors.kt`, `HisaabGlass.kt`, `HisaabAppTheme.kt`, `ui/components/*`, `ui/navigation/AdaptiveScaffold.kt`, `NavScreen.kt`, `HisaabNavGraph.kt`, `ui/screens/DesignSystemCatalogueScreen.kt`, `ui/screens/DiagnosticsScreen.kt`, `ui/screens/settings/SettingsAppearanceCard.kt`, `data/repository/AppPreferencesStore.kt`, `docs/DESIGN_SYSTEM.md`, `DesignSystemContrastTest.kt`, `GlassDesignSystemTest.kt`.
+- **Completed Deliverables:**
+  1. Defined Frosted Emerald Glass color & translucent surface tokens (`HisaabGlassTokens`, `GlassAtmosphereBackdrop`, `effectiveSurfaceColor`) with `reduceTransparency` opaque tonal fallback persisted in `AppPreferencesStore` and toggled in *Settings → Appearance*.
+  2. Fixed `harmonizeWithDynamicScheme()` in `HisaabColors.kt` so `inkSecondary` meets `>= 4.5:1` WCAG contrast against `canvas`, `surface`, and `raised`.
+  3. Delivered cohesive `Glass*` component primitives (`GlassSurface`, `GlassCard`, `GlassTopBar`, `GlassBottomSheet`, `GlassDialog`, `GlassButton`, `GlassIconButton`, `GlassInput`, `GlassFilterChip`, `GlassProgress`, `GlassChartContainer`, `GlassEmptyState`, `GlassSnackbar`, `GlassNavigationBar`/`Rail`) with backward-compatible `Clay*`/`Hisaab*` delegation.
+  4. Added `BuildConfig.DEBUG`-gated `DesignSystemCatalogueScreen` (`NavScreen.DesignCatalogue`), `docs/DESIGN_SYSTEM.md`, and `GlassDesignSystemTest`; verified `verifyManifestPermissions`, `32` suites / `162` tests (`0` failures), `assembleDebug`, and `lintDebug` (`0` errors, `200` warnings, `1` hint).
+
 ### Future Phases (Active Continuation)
-- **Phases 4–5 (Visual Design System & Core UI Redesign):** Evolve Clay Noor into **Frosted Emerald Glass with opaque fallback** (deep emerald/forest glass layers with crisp opaque fallback for reduced transparency / AMOLED / high contrast, tabular PKR numerals, clean spacing & M3 components).
+- **Phase 5 (Core UI/UX Redesign):** Apply Frosted Emerald Glass surfaces, transparent top-level backgrounds over `GlassAtmosphereBackdrop`, clean hierarchy, touch-target/readability fixes, and polished flows across Home, Plans Hub, Add Transaction, Ledger, Karz, Settings, and Onboarding.
 - **Phases 6–11:** Feature enhancements, Ramadan/Salah expansions, new offline reports, performance/accessibility sweeps, and final release validation.

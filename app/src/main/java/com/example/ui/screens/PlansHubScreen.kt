@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,20 +12,28 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,21 +48,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.money.PkrFormatter
-import com.example.ui.components.ClayCard
-import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassFilterChip
+import com.example.ui.components.GlassFilterRow
+import com.example.ui.components.GlassInput
+import com.example.ui.components.GlassSnackbar
+import com.example.ui.components.GlassTopBar
 import com.example.ui.components.StatementExportDialog
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabIcons
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
@@ -62,6 +76,58 @@ import com.example.ui.theme.Space
 import com.example.ui.theme.WindowClass
 import com.example.ui.theme.rememberWindowClass
 import com.example.ui.viewmodel.HisaabViewModel
+import kotlinx.coroutines.launch
+
+enum class PlanCategory(val title: String) {
+    FINANCIAL_OVERVIEW("Financial Overview"),
+    PLANNING_BUDGETS("Planning & Budgets"),
+    PAYMENTS_SHARING("Payments & Sharing"),
+    COMMUNITY_ISLAMIC("Community & Islamic Finance"),
+    PRAYER_DAILY("Prayer & Daily")
+}
+
+object PlanRouteKeys {
+    const val NET_WORTH = "net_worth"
+    const val INSIGHTS = "insights"
+    const val EXPORT = "export"
+    const val GOALS = "goals"
+    const val NEEDS = "needs"
+    const val DUES = "dues"
+    const val BILL_SPLITTER = "bill_splitter"
+    const val CALCULATORS = "calculators"
+    const val KAMETI = "kameti"
+    const val ZAKAT = "zakat"
+    const val PRAYER = "prayer"
+
+    fun labelFor(key: String): String = when (key) {
+        NET_WORTH -> "Net Worth"
+        INSIGHTS -> "Spending Insights"
+        EXPORT -> "Export Statements"
+        GOALS -> "Savings Goals"
+        NEEDS -> "Wishlist & Needs"
+        DUES -> "Dues Calendar"
+        BILL_SPLITTER -> "Bill Splitter"
+        CALCULATORS -> "Quick Calculators"
+        KAMETI -> "Committee Pools"
+        ZAKAT -> "Zakat & Nisab"
+        PRAYER -> "Prayer Times"
+        else -> key
+    }
+}
+
+private data class PlanToolItem(
+    val key: String,
+    val category: PlanCategory,
+    val title: String,
+    val subtitle: String,
+    val keywords: String,
+    val icon: ImageVector,
+    val iconBg: Color,
+    val iconTint: Color,
+    val badge: String? = null,
+    val testTag: String? = null,
+    val onOpen: () -> Unit
+)
 
 @Composable
 fun PlansHubScreen(
@@ -78,7 +144,7 @@ fun PlansHubScreen(
     onNavigateToPrayer: () -> Unit = {},
     onNavigateToDues: () -> Unit = {},
     onNavigateToSearch: () -> Unit = {},
-    onNavigateToDiagnostics: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToDiagnostics: () -> Unit = {},
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -95,13 +161,207 @@ fun PlansHubScreen(
     val smartAlerts by viewModel.smartAlerts.collectAsStateWithLifecycle()
     val transactions by viewModel.transactions.collectAsStateWithLifecycle()
     val activeAccounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
+    val pinnedRoutes by viewModel.pinnedPlanRoutes.collectAsStateWithLifecycle()
+    val recentRoutes by viewModel.recentPlanRoutes.collectAsStateWithLifecycle()
 
     var showExportDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var pinnedOnlyFilter by remember { mutableStateOf(false) }
 
     val columns = when (windowClass) {
         WindowClass.Expanded -> 4
         WindowClass.Medium -> 3
         else -> 2
+    }
+
+    fun openTool(key: String, action: () -> Unit) {
+        viewModel.recordPlanVisit(key)
+        action()
+    }
+
+    val allTools = remember(
+        netWorthSnapshot,
+        privacyMode,
+        savingsGoals,
+        totalGoalsSaved,
+        kametis,
+        activeNeeds,
+        colors
+    ) {
+        listOf(
+            PlanToolItem(
+                key = PlanRouteKeys.NET_WORTH,
+                category = PlanCategory.FINANCIAL_OVERVIEW,
+                title = "Net Worth",
+                subtitle = if (privacyMode) "Assets vs liabilities" else PkrFormatter.format(netWorthSnapshot.netWorthPaisa),
+                keywords = "assets liabilities wealth overview balance",
+                icon = Icons.Default.AccountBalance,
+                iconBg = colors.income.copy(alpha = 0.14f),
+                iconTint = colors.income,
+                badge = "Overview",
+                testTag = "plan_tile_net_worth",
+                onOpen = { openTool(PlanRouteKeys.NET_WORTH, onNavigateToNetWorth) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.INSIGHTS,
+                category = PlanCategory.FINANCIAL_OVERVIEW,
+                title = "Spending Insights",
+                subtitle = "Trends, burn rate & tags",
+                keywords = "analytics charts trends spending categories",
+                icon = Icons.Default.Insights,
+                iconBg = colors.expense.copy(alpha = 0.14f),
+                iconTint = colors.expense,
+                badge = "Analytics",
+                testTag = "plan_tile_insights",
+                onOpen = { openTool(PlanRouteKeys.INSIGHTS, onNavigateToInsights) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.EXPORT,
+                category = PlanCategory.FINANCIAL_OVERVIEW,
+                title = "Export Statements",
+                subtitle = "PDF & CSV reports",
+                keywords = "pdf csv statement bank report backup",
+                icon = Icons.Default.PictureAsPdf,
+                iconBg = colors.expense.copy(alpha = 0.12f),
+                iconTint = colors.expense,
+                badge = "PDF / CSV",
+                testTag = "plan_tile_export",
+                onOpen = {
+                    viewModel.recordPlanVisit(PlanRouteKeys.EXPORT)
+                    showExportDialog = true
+                }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.GOALS,
+                category = PlanCategory.PLANNING_BUDGETS,
+                title = "Savings Goals",
+                subtitle = if (savingsGoals.isEmpty()) "Create target jars" else if (privacyMode) "${savingsGoals.size} Active Jars" else "${PkrFormatter.format(totalGoalsSaved)} saved",
+                keywords = "jars savings target fund sinking",
+                icon = HisaabIcons.Kameti,
+                iconBg = colors.primaryContainer,
+                iconTint = colors.primary,
+                badge = if (savingsGoals.isNotEmpty()) "${savingsGoals.size} Jars" else null,
+                testTag = "plan_tile_goals",
+                onOpen = { openTool(PlanRouteKeys.GOALS, onNavigateToGoals) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.NEEDS,
+                category = PlanCategory.PLANNING_BUDGETS,
+                title = "Wishlist & Needs",
+                subtitle = if (activeNeeds.isEmpty()) "Planned purchases" else "${activeNeeds.size} Unbought items",
+                keywords = "shopping wishlist needs buy later",
+                icon = HisaabIcons.Needs,
+                iconBg = colors.primary.copy(alpha = 0.12f),
+                iconTint = colors.primary,
+                badge = if (activeNeeds.isNotEmpty()) "${activeNeeds.size} Items" else null,
+                testTag = "plan_tile_needs",
+                onOpen = { openTool(PlanRouteKeys.NEEDS, onNavigateToNeeds) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.DUES,
+                category = PlanCategory.PAYMENTS_SHARING,
+                title = "Dues Calendar",
+                subtitle = "Debts, bills & reminders",
+                keywords = "calendar recurring schedule bills due",
+                icon = HisaabIcons.Calendar,
+                iconBg = colors.accent.copy(alpha = 0.12f),
+                iconTint = colors.accent,
+                testTag = "plan_tile_dues",
+                onOpen = { openTool(PlanRouteKeys.DUES, onNavigateToDues) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.BILL_SPLITTER,
+                category = PlanCategory.PAYMENTS_SHARING,
+                title = "Bill Splitter",
+                subtitle = "Split & sync debts",
+                keywords = "split friends dinner karz group expense",
+                icon = Icons.Default.CallSplit,
+                iconBg = colors.transfer.copy(alpha = 0.14f),
+                iconTint = colors.transfer,
+                badge = "Split",
+                testTag = "plan_tile_bill_splitter",
+                onOpen = { openTool(PlanRouteKeys.BILL_SPLITTER, onNavigateToBillSplitter) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.CALCULATORS,
+                category = PlanCategory.PAYMENTS_SHARING,
+                title = "Quick Calculators",
+                subtitle = "EMI, goal target & discount",
+                keywords = "emi discount math calculator installment",
+                icon = Icons.Default.Calculate,
+                iconBg = colors.accent.copy(alpha = 0.14f),
+                iconTint = colors.accent,
+                badge = "3 Tools",
+                testTag = "plan_tile_calculators",
+                onOpen = { openTool(PlanRouteKeys.CALCULATORS, onNavigateToCalculators) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.KAMETI,
+                category = PlanCategory.COMMUNITY_ISLAMIC,
+                title = "Committee Pools",
+                subtitle = if (kametis.isEmpty()) "Start committee pool" else "${kametis.size} Active Circles",
+                keywords = "kameti committee pool bc saving circle",
+                icon = HisaabIcons.Kameti,
+                iconBg = colors.committee.copy(alpha = 0.14f),
+                iconTint = colors.committee,
+                badge = if (kametis.isNotEmpty()) "${kametis.size} Active" else null,
+                testTag = "plan_tile_kameti",
+                onOpen = { openTool(PlanRouteKeys.KAMETI, onNavigateToKameti) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.ZAKAT,
+                category = PlanCategory.COMMUNITY_ISLAMIC,
+                title = "Zakat & Nisab",
+                subtitle = "Silver & gold estimator",
+                keywords = "zakat nisab charity sadaqah gold silver",
+                icon = HisaabIcons.Zakat,
+                iconBg = colors.accent.copy(alpha = 0.16f),
+                iconTint = colors.primary,
+                badge = "2.5% Nisab",
+                testTag = "plan_tile_zakat",
+                onOpen = { openTool(PlanRouteKeys.ZAKAT, onNavigateToZakat) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.PRAYER,
+                category = PlanCategory.PRAYER_DAILY,
+                title = "Prayer Times",
+                subtitle = "Daily prayers & jamaat",
+                keywords = "namaz salah prayer fajr dhuhr asr maghrib isha mosque",
+                icon = HisaabIcons.Home,
+                iconBg = colors.prayer.copy(alpha = 0.12f),
+                iconTint = colors.prayer,
+                testTag = "plan_tile_prayer",
+                onOpen = { openTool(PlanRouteKeys.PRAYER, onNavigateToPrayer) }
+            )
+        )
+    }
+
+    val toolByKey = remember(allTools) { allTools.associateBy { it.key } }
+    val pinnedTools = remember(allTools, pinnedRoutes) {
+        allTools.filter { it.key in pinnedRoutes }
+    }
+    val recentTools = remember(toolByKey, recentRoutes) {
+        recentRoutes.mapNotNull { toolByKey[it] }
+    }
+
+    val normalizedQuery = searchQuery.trim().lowercase()
+    val filteredTools = remember(allTools, normalizedQuery, pinnedOnlyFilter, pinnedRoutes) {
+        allTools.filter { tool ->
+            val matchesPin = !pinnedOnlyFilter || (tool.key in pinnedRoutes)
+            val matchesQuery = normalizedQuery.isBlank() ||
+                tool.title.lowercase().contains(normalizedQuery) ||
+                tool.subtitle.lowercase().contains(normalizedQuery) ||
+                tool.keywords.contains(normalizedQuery) ||
+                tool.category.title.lowercase().contains(normalizedQuery)
+            matchesPin && matchesQuery
+        }
+    }
+
+    val groupedTools = remember(filteredTools) {
+        PlanCategory.entries.mapNotNull { category ->
+            val items = filteredTools.filter { it.category == category }
+            if (items.isEmpty()) null else category to items
+        }
     }
 
     if (showExportDialog) {
@@ -119,11 +379,15 @@ fun PlansHubScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = colors.canvas,
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                GlassSnackbar(data)
+            }
+        },
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            HisaabTopBar(
+            GlassTopBar(
                 title = "Plans & Tools",
                 subtitle = "Goals, net worth, splits & schedules",
                 actions = {
@@ -145,7 +409,10 @@ fun PlansHubScreen(
             verticalArrangement = Arrangement.spacedBy(Space.m)
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                ClayCard(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(
+                    variant = GlassVariant.Elevated,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -193,7 +460,7 @@ fun PlansHubScreen(
                         )
                         Spacer(Modifier.height(Space.xs))
                         Text(
-                            text = "Track savings jars, split bills with friends, inspect net worth, calculate Zakat, and export offline PDF/CSV statements.",
+                            text = "Pin frequent tools for quick access, search any workspace, or export offline PDF/CSV statements.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.inkSecondary
                         )
@@ -201,149 +468,205 @@ fun PlansHubScreen(
                 }
             }
 
-            item {
-                PlanTile(
-                    title = "Net Worth",
-                    subtitle = if (privacyMode) "Assets vs liabilities" else PkrFormatter.format(netWorthSnapshot.netWorthPaisa),
-                    icon = Icons.Default.AccountBalance,
-                    iconBg = colors.income.copy(alpha = 0.14f),
-                    iconTint = colors.income,
-                    badge = "Overview",
-                    testTag = "plan_tile_net_worth",
-                    onClick = onNavigateToNetWorth
-                )
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    GlassInput(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = "Filter plans, Zakat, splitter, PDF…",
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = colors.inkSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        trailingIcon = if (searchQuery.isNotBlank()) {
+                            {
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.size(Sizes.minTouch)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Clear search",
+                                        tint = colors.inkSecondary
+                                    )
+                                }
+                            }
+                        } else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("plans_search_input")
+                    )
+
+                    GlassFilterRow {
+                        GlassFilterChip(
+                            label = "All (${allTools.size})",
+                            selected = !pinnedOnlyFilter,
+                            onClick = { pinnedOnlyFilter = false },
+                            modifier = Modifier.testTag("plans_filter_all")
+                        )
+                        GlassFilterChip(
+                            label = "Pinned (${pinnedTools.size})",
+                            selected = pinnedOnlyFilter,
+                            onClick = { pinnedOnlyFilter = true },
+                            modifier = Modifier.testTag("plans_filter_pinned")
+                        )
+                    }
+                }
             }
 
-            item {
-                PlanTile(
-                    title = "Spending Insights",
-                    subtitle = "Trends, burn rate & tags",
-                    icon = Icons.Default.Insights,
-                    iconBg = colors.expense.copy(alpha = 0.14f),
-                    iconTint = colors.expense,
-                    badge = "Analytics",
-                    testTag = "plan_tile_insights",
-                    onClick = onNavigateToInsights
-                )
+            if (normalizedQuery.isBlank() && !pinnedOnlyFilter && (pinnedTools.isNotEmpty() || recentTools.isNotEmpty())) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        if (pinnedTools.isNotEmpty()) {
+                            ShortcutStripRow(
+                                label = "Pinned Favorites",
+                                icon = Icons.Default.PushPin,
+                                tools = pinnedTools
+                            )
+                        }
+                        if (recentTools.isNotEmpty()) {
+                            ShortcutStripRow(
+                                label = "Recently Used",
+                                icon = Icons.Default.History,
+                                tools = recentTools
+                            )
+                        }
+                    }
+                }
             }
 
-            item {
-                PlanTile(
-                    title = "Quick Calculators",
-                    subtitle = "EMI, goal target & discount",
-                    icon = Icons.Default.Calculate,
-                    iconBg = colors.accent.copy(alpha = 0.14f),
-                    iconTint = colors.accent,
-                    badge = "3 Tools",
-                    testTag = "plan_tile_calculators",
-                    onClick = onNavigateToCalculators
-                )
-            }
+            if (groupedTools.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    GlassCard(
+                        variant = GlassVariant.Subtle,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = Space.m),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Space.xs)
+                        ) {
+                            Text(
+                                text = if (pinnedOnlyFilter) "No pinned tools yet" else "No matching tools",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.ink
+                            )
+                            Text(
+                                text = if (pinnedOnlyFilter) {
+                                    "Tap the pin icon on any tool card to keep it handy here and on Home."
+                                } else {
+                                    "Try clearing your filter or search for another keyword."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                    }
+                }
+            } else {
+                groupedTools.forEach { (category, categoryItems) ->
+                    item(
+                        key = "header_${category.name}",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        Text(
+                            text = category.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primary,
+                            modifier = Modifier.padding(top = Space.xs)
+                        )
+                    }
 
-            item {
-                PlanTile(
-                    title = "Bill Splitter",
-                    subtitle = "Split & sync debts",
-                    icon = Icons.Default.CallSplit,
-                    iconBg = colors.transfer.copy(alpha = 0.14f),
-                    iconTint = colors.transfer,
-                    badge = "Split",
-                    testTag = "plan_tile_bill_splitter",
-                    onClick = onNavigateToBillSplitter
-                )
+                    items(
+                        items = categoryItems,
+                        key = { it.key }
+                    ) { tool ->
+                        PlanTile(
+                            title = tool.title,
+                            subtitle = tool.subtitle,
+                            icon = tool.icon,
+                            iconBg = tool.iconBg,
+                            iconTint = tool.iconTint,
+                            badge = tool.badge,
+                            isPinned = tool.key in pinnedRoutes,
+                            onTogglePin = { viewModel.togglePinPlan(tool.key) },
+                            pinTestTag = "pin_plan_${tool.key}",
+                            testTag = tool.testTag,
+                            onClick = tool.onOpen
+                        )
+                    }
+                }
             }
+        }
+    }
+}
 
-            item {
-                PlanTile(
-                    title = "Savings Goals",
-                    subtitle = if (savingsGoals.isEmpty()) "Create target jars" else if (privacyMode) "${savingsGoals.size} Active Jars" else "${PkrFormatter.format(totalGoalsSaved)} saved",
-                    icon = HisaabIcons.Kameti,
-                    iconBg = colors.primaryContainer,
-                    iconTint = colors.primary,
-                    badge = if (savingsGoals.isNotEmpty()) "${savingsGoals.size} Jars" else null,
-                    onClick = onNavigateToGoals
-                )
-            }
-
-            item {
-                PlanTile(
-                    title = "Committee Pools",
-                    subtitle = if (kametis.isEmpty()) "Start committee pool" else "${kametis.size} Active Circles",
-                    icon = HisaabIcons.Kameti,
-                    iconBg = colors.committee.copy(alpha = 0.14f),
-                    iconTint = colors.committee,
-                    badge = if (kametis.isNotEmpty()) "${kametis.size} Active" else null,
-                    onClick = onNavigateToKameti
-                )
-            }
-
-            item {
-                PlanTile(
-                    title = "Zakat & Nisab",
-                    subtitle = "Silver & gold estimator",
-                    icon = HisaabIcons.Zakat,
-                    iconBg = colors.accent.copy(alpha = 0.16f),
-                    iconTint = colors.primary,
-                    badge = "2.5% Nisab",
-                    onClick = onNavigateToZakat
-                )
-            }
-
-            item {
-                PlanTile(
-                    title = "Dues Calendar",
-                    subtitle = "Debts, bills & reminders",
-                    icon = HisaabIcons.Calendar,
-                    iconBg = colors.accent.copy(alpha = 0.12f),
-                    iconTint = colors.accent,
-                    onClick = onNavigateToDues
-                )
-            }
-
-            item {
-                PlanTile(
-                    title = "Wishlist & Needs",
-                    subtitle = if (activeNeeds.isEmpty()) "Planned purchases" else "${activeNeeds.size} Unbought items",
-                    icon = HisaabIcons.Needs,
-                    iconBg = colors.primary.copy(alpha = 0.12f),
-                    iconTint = colors.primary,
-                    badge = if (activeNeeds.isNotEmpty()) "${activeNeeds.size} Items" else null,
-                    onClick = onNavigateToNeeds
-                )
-            }
-
-            item {
-                PlanTile(
-                    title = "Export Statements",
-                    subtitle = "PDF & CSV reports",
-                    icon = Icons.Default.PictureAsPdf,
-                    iconBg = colors.expense.copy(alpha = 0.12f),
-                    iconTint = colors.expense,
-                    badge = "PDF / CSV",
-                    onClick = { showExportDialog = true }
-                )
-            }
-
-            item {
-                PlanTile(
-                    title = "Prayer Times",
-                    subtitle = "Daily prayers & jamaat",
-                    icon = HisaabIcons.Home,
-                    iconBg = colors.prayer.copy(alpha = 0.12f),
-                    iconTint = colors.prayer,
-                    onClick = onNavigateToPrayer
-                )
-            }
-
-            item {
-                PlanTile(
-                    title = "Diagnostics",
-                    subtitle = "Ledger health & checks",
-                    icon = HisaabIcons.Settings,
-                    iconBg = colors.surfaceSunken,
-                    iconTint = colors.inkSecondary,
-                    onClick = onNavigateToDiagnostics
-                )
+@Composable
+private fun ShortcutStripRow(
+    label: String,
+    icon: ImageVector,
+    tools: List<PlanToolItem>
+) {
+    val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.inkSecondary
+            )
+        }
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(Space.s)
+        ) {
+            items(tools, key = { "${label}_${it.key}" }) { tool ->
+                Surface(
+                    shape = RoundedCornerShape(Radius.pill),
+                    color = glass.subtleFill,
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .clickable(role = Role.Button, onClick = tool.onOpen)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                    ) {
+                        Icon(
+                            imageVector = tool.icon,
+                            contentDescription = null,
+                            tint = tool.iconTint,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = tool.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.ink,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }
@@ -357,13 +680,17 @@ private fun PlanTile(
     iconBg: Color,
     iconTint: Color,
     badge: String? = null,
+    isPinned: Boolean = false,
+    onTogglePin: () -> Unit = {},
+    pinTestTag: String? = null,
     testTag: String? = null,
     onClick: () -> Unit
 ) {
     val colors = HisaabTheme.colors
 
-    ClayCard(
+    GlassCard(
         onClick = onClick,
+        variant = GlassVariant.Card,
         modifier = Modifier
             .fillMaxWidth()
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
@@ -381,28 +708,48 @@ private fun PlanTile(
                         .background(iconBg),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
-                if (badge != null) {
-                    Box(
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (badge != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(colors.primaryContainer)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onTogglePin,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Radius.pill))
-                            .background(colors.primaryContainer)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .size(Sizes.minTouch)
+                            .then(if (pinTestTag != null) Modifier.testTag(pinTestTag) else Modifier)
                     ) {
-                        Text(
-                            text = badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onPrimaryContainer,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                        Icon(
+                            imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            contentDescription = if (isPinned) "Unpin $title" else "Pin $title",
+                            tint = if (isPinned) colors.primary else colors.inkSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(Space.m))
+            Spacer(Modifier.height(Space.s))
 
             Text(
                 text = title,

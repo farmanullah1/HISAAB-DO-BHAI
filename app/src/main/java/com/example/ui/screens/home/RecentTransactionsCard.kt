@@ -49,9 +49,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val RECENT_TX_DATE_FMT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-
 @Composable
 fun RecentTransactionsCard(
     transactions: List<TransactionItem>,
@@ -62,6 +59,9 @@ fun RecentTransactionsCard(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    val locale = Locale.getDefault()
+    val dateFormatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
     val recent = transactions.take(5)
 
     ClayCard(modifier = modifier.fillMaxWidth()) {
@@ -162,6 +162,7 @@ fun RecentTransactionsCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
                             .clip(RoundedCornerShape(Radius.m))
                             .clickable { onTransactionClick(tx.id) }
                             .padding(vertical = Space.xs),
@@ -201,11 +202,11 @@ fun RecentTransactionsCard(
                                 )
 
                                 val accountLabel = item.fromAccountName ?: item.toAccountName ?: "Account"
-                                val dateStr = remember(tx.dateEpochMs) {
+                                val dateStr = remember(tx.dateEpochMs, dateFormatter) {
                                     Instant.ofEpochMilli(tx.dateEpochMs)
                                         .atZone(ZoneId.systemDefault())
                                         .toLocalDate()
-                                        .format(RECENT_TX_DATE_FMT)
+                                        .format(dateFormatter)
                                 }
                                 val tagSuffix = parsed.tags.firstOrNull()?.let { " · #$it" }.orEmpty()
 
@@ -227,7 +228,7 @@ fun RecentTransactionsCard(
                     }
 
                     if (index < recent.lastIndex) {
-                        HorizontalDivider(color = colors.outline.copy(alpha = 0.3f))
+                        HorizontalDivider(color = glass.borderEdge.copy(alpha = 0.45f))
                     }
                 }
             }
