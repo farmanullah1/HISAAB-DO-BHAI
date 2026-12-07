@@ -33,7 +33,8 @@ class QuickAddWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Single
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val privacy = WidgetData.privacy(context)
+        val privacy = runCatching { WidgetData.privacy(context) }
+            .getOrElse { WidgetPrivacy(false, false, true) }
         provideContent { QuickAddContent(context, privacy) }
     }
 }

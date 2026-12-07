@@ -79,10 +79,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.export.StatementFormat
 import com.example.core.finance.TransactionTagCodec
 import com.example.core.money.PkrFormatter
+import com.example.core.sms.CustomBankRule
+import com.example.data.database.ImportHistoryRecord
 import com.example.data.model.AccountEntity
+import com.example.data.model.CategoryEntity
+import com.example.data.model.ReceiptAttachmentEntity
 import com.example.data.model.RecurringFrequency
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
@@ -153,6 +158,18 @@ fun LedgerScreen(
     initialCategoryFilter: String? = null,
     initialSearchQuery: String = "",
     onError: (String) -> Unit = {},
+    expenseCategories: List<CategoryEntity> = emptyList(),
+    incomeCategories: List<CategoryEntity> = emptyList(),
+    importHistory: List<ImportHistoryRecord> = emptyList(),
+    customBankRules: List<CustomBankRule> = emptyList(),
+    getDuplicateImportDetail: (suspend (String) -> ImportHistoryRecord?)? = null,
+    onSaveCustomBankRule: ((CustomBankRule) -> Unit)? = null,
+    onDeleteCustomBankRule: ((String) -> Unit)? = null,
+    onImportBankTransactionEnhanced: ((TransactionType, Long, Long, Long?, String, Long, String, Boolean) -> Unit)? = null,
+    observeReceiptsForTransaction: ((Long) -> kotlinx.coroutines.flow.Flow<List<ReceiptAttachmentEntity>>)? = null,
+    onSaveReceiptImage: (suspend (android.net.Uri) -> String?)? = null,
+    onAddReceiptPath: ((Long, String) -> Unit)? = null,
+    onRemoveReceipt: ((Long, Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -201,8 +218,9 @@ fun LedgerScreen(
     var showMoreFiltersSheet by remember { mutableStateOf(false) }
     var initialImportText by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        val shared = com.example.MainActivity.pendingSharedText.value
+    val sharedText by com.example.MainActivity.pendingSharedText.collectAsStateWithLifecycle()
+    LaunchedEffect(sharedText) {
+        val shared = sharedText
         if (!shared.isNullOrBlank()) {
             initialImportText = shared
             showImportDialog = true
@@ -292,10 +310,12 @@ fun LedgerScreen(
                 matchesQuery && matchesType && matchesCategory && matchesAccount && matchesDate && matchesTag
             }
             val grouped = filtered.groupBy { item ->
-                Instant.ofEpochMilli(item.transaction.dateEpochMs)
-                    .atZone(zone)
-                    .toLocalDate()
-                    .format(dateFmt)
+                runCatching {
+                    Instant.ofEpochMilli(item.transaction.dateEpochMs)
+                        .atZone(zone)
+                        .toLocalDate()
+                        .format(dateFmt)
+                }.getOrDefault("Unknown Date")
             }
             LedgerComputedState(filtered = filtered, groupedByDate = grouped)
         }
@@ -325,19 +345,43 @@ fun LedgerScreen(
         transactions.find { it.transaction.id == selectedTxId }
     }
 
-    if (showImportDialog && onImportBankTransaction != null) {
+    if (showImportDialog && (onImportBankTransaction != null || onImportBankTransactionEnhanced != null)) {
         ImportBankMessageDialog(
             accounts = accounts,
             initialText = initialImportText,
             checkDuplicateFingerprint = { checkDuplicateFingerprint?.invoke(it) ?: false },
+            expenseCategories = expenseCategories,
+            incomeCategories = incomeCategories,
+            priorTransactions = transactions,
+            importHistory = importHistory,
+            customRules = customBankRules,
+            getDuplicateDetail = getDuplicateImportDetail,
+            onSaveCustomRule = onSaveCustomBankRule,
+            onDeleteCustomRule = onDeleteCustomBankRule,
+            onOpenTransaction = { txId -> selectedTxId = txId },
             onDismiss = {
                 showImportDialog = false
                 initialImportText = ""
             },
             onConfirm = { type, amountPaisa, accountId, note, dateEpochMs, fingerprint ->
-                onImportBankTransaction(type, amountPaisa, accountId, note, dateEpochMs, fingerprint)
+                onImportBankTransaction?.invoke(type, amountPaisa, accountId, note, dateEpochMs, fingerprint)
                 initialImportText = ""
-            }
+            },
+            onConfirmEnhanced = if (onImportBankTransactionEnhanced != null) {
+                { type, amountPaisa, accountId, categoryId, note, dateEpochMs, fingerprint, allowDuplicate ->
+                    onImportBankTransactionEnhanced(
+                        type,
+                        amountPaisa,
+                        accountId,
+                        categoryId,
+                        note,
+                        dateEpochMs,
+                        fingerprint,
+                        allowDuplicate
+                    )
+                    initialImportText = ""
+                }
+            } else null
         )
     }
 
@@ -543,7 +587,11 @@ fun LedgerScreen(
                 contentWindowInsets = WindowInsets.navigationBars,
                 snackbarHost = {
                     SnackbarHost(snackbarHostState) { data ->
-                        GlassSnackbar(data)
+                        GlassSnackbar(
+                            message = data.visuals.message,
+                            actionLabel = data.visuals.actionLabel,
+                            onAction = { data.performAction() }
+                        )
                     }
                 },
                 topBar = {
@@ -612,7 +660,7 @@ fun LedgerScreen(
                                         )
                                     }
                                 }
-                                if (onImportBankTransaction != null) {
+                                if (onImportBankTransaction != null || onImportBankTransactionEnhanced != null) {
                                     IconButton(onClick = { showImportDialog = true }, modifier = Modifier.size(48.dp)) {
                                         Icon(
                                             imageVector = Icons.Default.AccountBalance,
@@ -707,7 +755,7 @@ fun LedgerScreen(
                             GlassFilterChip(
                                 label = if (advancedFilterCount > 0) "Filters ($advancedFilterCount)" else "More Filters",
                                 selected = advancedFilterCount > 0,
-                                icon = Icons.Default.Tune,
+                                leadingIcon = Icons.Default.Tune,
                                 onClick = { showMoreFiltersSheet = true },
                                 modifier = Modifier.testTag("ledger_more_filters_button")
                             )
@@ -789,7 +837,7 @@ fun LedgerScreen(
                             verticalArrangement = Arrangement.spacedBy(Space.m)
                         ) {
                             groupedByDate.forEach { (dateHeader, dayItems) ->
-                                item {
+                                item(key = "header_$dateHeader") {
                                     Text(
                                         text = dateHeader,
                                         style = MaterialTheme.typography.labelMedium,
@@ -870,6 +918,18 @@ fun LedgerScreen(
             }
         },
         detail = { _ ->
+            val detailReceipts by produceState(
+                initialValue = emptyList(),
+                key1 = selectedTxId,
+                key2 = observeReceiptsForTransaction
+            ) {
+                val id = selectedTxId
+                if (id != null && observeReceiptsForTransaction != null) {
+                    observeReceiptsForTransaction(id).collect { value = it }
+                } else {
+                    value = emptyList()
+                }
+            }
             TransactionDetailScreen(
                 item = selectedItem,
                 onNavigateBack = { selectedTxId = null },
@@ -886,7 +946,11 @@ fun LedgerScreen(
                     selectedTag = tag.lowercase()
                     selectedTxId = null
                 },
-                onError = onError
+                onError = onError,
+                receipts = detailReceipts,
+                onSaveReceiptImage = onSaveReceiptImage,
+                onAddReceiptPath = onAddReceiptPath,
+                onRemoveReceipt = onRemoveReceipt
             )
         },
         emptyDetail = {

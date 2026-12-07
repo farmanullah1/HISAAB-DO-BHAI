@@ -51,6 +51,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +90,7 @@ import com.example.ui.components.hisaabSwitchColors
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+import com.example.ui.util.startActivitySafelyCompat
 import com.example.ui.viewmodel.UiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,7 +124,7 @@ fun PrayerSettingsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = HisaabTheme.colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             HisaabTopBar(
@@ -408,7 +410,11 @@ fun PrayerSettingsScreen(
                                 onCheckedChange = { checked ->
                                     if (checked) {
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            runCatching {
+                                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            }.onFailure {
+                                                onError("Notification permission prompt is unavailable on this device.")
+                                            }
                                         } else {
                                             viewModel.updateSettings(settings.copy(remindersEnabled = true))
                                         }
@@ -627,8 +633,9 @@ fun PrayerSettingsScreen(
                                                 val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                                                     setData(Uri.parse("package:${context.packageName}"))
                                                 }
-                                                runCatching { context.startActivity(intent) }
-                                                    .onFailure { onError("Unable to open Exact Alarm settings.") }
+                                                startActivitySafelyCompat(context, intent) {
+                                                    onError("Unable to open Exact Alarm settings.")
+                                                }
                                             } else {
                                                 viewModel.updateSettings(settings.copy(exactAlarms = checked))
                                             }
@@ -773,8 +780,9 @@ fun PrayerSettingsScreen(
                                             setData(Uri.parse("package:${context.packageName}"))
                                         }
                                     }
-                                    runCatching { context.startActivity(intent) }
-                                        .onFailure { onError("Unable to open Notification settings.") }
+                                    startActivitySafelyCompat(context, intent) {
+                                        onError("Unable to open Notification settings.")
+                                    }
                                 },
                                 variant = ClayButtonVariant.Tonal,
                                 modifier = Modifier.fillMaxWidth()
@@ -785,8 +793,9 @@ fun PrayerSettingsScreen(
                             ClayButton(
                                 onClick = {
                                     val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                    runCatching { context.startActivity(intent) }
-                                        .onFailure { onError("Unable to open Battery Optimization settings.") }
+                                    startActivitySafelyCompat(context, intent) {
+                                        onError("Unable to open Battery Optimization settings.")
+                                    }
                                 },
                                 variant = ClayButtonVariant.Tonal,
                                 modifier = Modifier.fillMaxWidth()
@@ -800,8 +809,9 @@ fun PrayerSettingsScreen(
                                         val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                                             setData(Uri.parse("package:${context.packageName}"))
                                         }
-                                        runCatching { context.startActivity(intent) }
-                                            .onFailure { onError("Unable to open Exact Alarm settings.") }
+                                        startActivitySafelyCompat(context, intent) {
+                                            onError("Unable to open Exact Alarm settings.")
+                                        }
                                     },
                                     variant = ClayButtonVariant.Tonal,
                                     modifier = Modifier.fillMaxWidth()
@@ -815,8 +825,9 @@ fun PrayerSettingsScreen(
                                     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                         setData(Uri.parse("package:${context.packageName}"))
                                     }
-                                    runCatching { context.startActivity(intent) }
-                                        .onFailure { onError("Unable to open App Details settings.") }
+                                    startActivitySafelyCompat(context, intent) {
+                                        onError("Unable to open App Details settings.")
+                                    }
                                 },
                                 variant = ClayButtonVariant.Tonal,
                                 modifier = Modifier.fillMaxWidth()

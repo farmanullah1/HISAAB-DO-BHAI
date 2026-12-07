@@ -3,11 +3,8 @@ package com.example.ui.security
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -21,10 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Sizes
 
 @Composable
 fun RecoverySetNewPinDialog(
@@ -36,95 +37,80 @@ fun RecoverySetNewPinDialog(
     var confirmPin by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = {},
-        modifier = Modifier
-            .widthIn(max = 460.dp)
-            .testTag("recovery_set_pin_dialog"),
-        containerColor = colors.surfaceRaised,
-        title = {
-            Text(
-                text = "Set New Vault PIN",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink
-            )
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        title = "Set New Vault PIN",
+        subtitle = "You unlocked via biometrics recovery. Please set a new 4–6 digit Vault PIN before continuing.",
+        modifier = Modifier.testTag("recovery_set_pin_dialog"),
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        ),
+        actions = {
+            TextButton(
+                onClick = onDisableLock,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text(
-                    text = "You unlocked via biometrics recovery. Please set a new 4–6 digit Vault PIN before continuing.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkSecondary
-                )
-                OutlinedTextField(
-                    value = newPin,
-                    onValueChange = {
-                        if (it.length <= 6 && it.all { c -> c.isDigit() }) {
-                            newPin = it
-                            errorText = null
-                        }
-                    },
-                    label = { Text("New PIN (4–6 digits)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.NumberPassword
-                    ),
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("recovery_new_pin_input")
-                )
-                OutlinedTextField(
-                    value = confirmPin,
-                    onValueChange = {
-                        if (it.length <= 6 && it.all { c -> c.isDigit() }) {
-                            confirmPin = it
-                            errorText = null
-                        }
-                    },
-                    label = { Text("Confirm New PIN") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.NumberPassword
-                    ),
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("recovery_confirm_pin_input")
-                )
-                InlineErrorText(error = errorText)
+                Text("Turn Off Lock", color = colors.inkSecondary)
             }
-        },
-        confirmButton = {
-            Button(
+            GlassButton(
                 onClick = {
                     if (newPin.length !in 4..6 || !newPin.all { it.isDigit() }) {
                         errorText = "PIN must be 4 to 6 digits"
-                        return@Button
+                        return@GlassButton
                     }
                     if (newPin != confirmPin) {
                         errorText = "PINs do not match"
-                        return@Button
+                        return@GlassButton
                     }
                     onSavePin(newPin)
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary
-                ),
-                modifier = Modifier.testTag("recovery_save_pin_button")
+                variant = GlassButtonVariant.Primary,
+                testTag = "recovery_save_pin_button"
             ) {
                 Text("Save PIN")
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDisableLock) {
-                Text("Turn Off Lock", color = colors.inkSecondary)
-            }
         }
-    )
+    ) {
+        OutlinedTextField(
+            value = newPin,
+            onValueChange = {
+                if (it.length <= 6 && it.all { c -> c.isDigit() }) {
+                    newPin = it
+                    errorText = null
+                }
+            },
+            label = { Text("New PIN (4–6 digits)") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.NumberPassword
+            ),
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("recovery_new_pin_input")
+        )
+        OutlinedTextField(
+            value = confirmPin,
+            onValueChange = {
+                if (it.length <= 6 && it.all { c -> c.isDigit() }) {
+                    confirmPin = it
+                    errorText = null
+                }
+            },
+            label = { Text("Confirm New PIN") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.NumberPassword
+            ),
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("recovery_confirm_pin_input")
+        )
+        InlineErrorText(error = errorText)
+    }
 }

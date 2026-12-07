@@ -32,10 +32,17 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val mosqueName = intent.getStringExtra("mosque")
         val leadMinutes = intent.getIntExtra("lead", 0)
 
+        val hasPostPermission = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU ||
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         val nm = NotificationManagerCompat.from(context)
-        if (nm.areNotificationsEnabled()) {
+        if (hasPostPermission && nm.areNotificationsEnabled()) {
             val eventTime = if (eventAtMillis > 0) {
-                LocalDateTime.ofInstant(Instant.ofEpochMilli(eventAtMillis), ZoneId.systemDefault())
+                runCatching {
+                    LocalDateTime.ofInstant(Instant.ofEpochMilli(eventAtMillis), ZoneId.systemDefault())
+                }.getOrElse { LocalDateTime.now() }
             } else {
                 LocalDateTime.now()
             }
@@ -95,12 +102,14 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         }
 
         // Enqueue reschedule worker to keep window full
-        val rescheduleReq = OneTimeWorkRequestBuilder<PrayerRescheduleWorker>().build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            WORK_NAME_RESCHEDULE,
-            ExistingWorkPolicy.REPLACE,
-            rescheduleReq
-        )
+        runCatching {
+            val rescheduleReq = OneTimeWorkRequestBuilder<PrayerRescheduleWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                WORK_NAME_RESCHEDULE,
+                ExistingWorkPolicy.REPLACE,
+                rescheduleReq
+            )
+        }
     }
 
     companion object {

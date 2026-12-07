@@ -7,11 +7,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,10 +40,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.hisaabSwitchColors
 import com.example.ui.theme.AccentPreset
+import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.ThemeMode
 
 @Composable
@@ -60,6 +66,7 @@ fun SettingsAppearanceSectionCard(
     onReduceTransparencyChange: (Boolean) -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     ClaySectionCard(title = "APPEARANCE & THEME") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -69,9 +76,9 @@ fun SettingsAppearanceSectionCard(
             )
 
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(Radius.m),
                 color = colors.canvas,
-                border = BorderStroke(1.dp, colors.outlineStrong),
+                border = BorderStroke(1.dp, glass.borderEdge),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -93,8 +100,12 @@ fun SettingsAppearanceSectionCard(
                                 "LIVE PREVIEW · ${accentPreset.displayName.uppercase()}"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.inkSecondary
+                            color = colors.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(9999.dp),
                             color = colors.primaryContainer
@@ -139,13 +150,13 @@ fun SettingsAppearanceSectionCard(
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = "+Rs. 12,500",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = AmountStyle.small,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.income
                                 )
                                 Text(
                                     text = "−Rs. 1,450",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = AmountStyle.small,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.expense
                                 )
@@ -207,51 +218,71 @@ fun SettingsAppearanceSectionCard(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AccentPreset.entries.forEach { preset ->
-                        val isSelected = accentPreset == preset
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) colors.primaryContainer else colors.surfaceRaised)
-                                .border(
-                                    if (isSelected) 2.dp else 1.dp,
-                                    if (isSelected) colors.primary else colors.outline,
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .clickable { onAccentPresetChange(preset) }
-                                .padding(vertical = 10.dp, horizontal = 6.dp)
-                                .testTag("accent_preset_${preset.name.lowercase()}"),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(preset.swatchHex))
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
-                                contentAlignment = Alignment.Center
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val rows = if (maxWidth < 340.dp) {
+                        AccentPreset.entries.chunked(2)
+                    } else {
+                        listOf(AccentPreset.entries)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows.forEach { rowPresets ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                                rowPresets.forEach { preset ->
+                                    val isSelected = accentPreset == preset
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = Sizes.minTouch)
+                                            .clip(RoundedCornerShape(Radius.m))
+                                            .background(
+                                                if (isSelected) {
+                                                    colors.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.9f else 1f)
+                                                } else {
+                                                    glass.subtleFill
+                                                }
+                                            )
+                                            .border(
+                                                if (isSelected) 2.dp else 1.dp,
+                                                if (isSelected) colors.primary else glass.borderEdge,
+                                                RoundedCornerShape(Radius.m)
+                                            )
+                                            .clickable { onAccentPresetChange(preset) }
+                                            .padding(vertical = 10.dp, horizontal = 6.dp)
+                                            .testTag("accent_preset_${preset.name.lowercase()}"),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(preset.swatchHex))
+                                                .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = preset.displayName.substringBefore(' '),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) colors.onPrimaryContainer else colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = preset.displayName.substringBefore(' '),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) colors.onPrimaryContainer else colors.ink
-                            )
                         }
                     }
                 }
@@ -260,9 +291,10 @@ fun SettingsAppearanceSectionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -303,9 +335,10 @@ fun SettingsAppearanceSectionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -346,9 +379,10 @@ fun SettingsAppearanceSectionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -390,9 +424,10 @@ fun SettingsAppearanceSectionCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfaceRaised)
-                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.m))
+                        .background(glass.subtleFill)
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween

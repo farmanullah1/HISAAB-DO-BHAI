@@ -13,7 +13,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -51,6 +50,7 @@ data class HisaabGlassTokens(
     val subtleFill: Color,
     val chromeFill: Color,
     val sheetFill: Color,
+    val heroFill: Color,
     val inputFill: Color,
     val borderHighlight: Color,
     val borderEdge: Color,
@@ -67,7 +67,7 @@ data class HisaabGlassTokens(
         GlassVariant.Subtle -> subtleFill
         GlassVariant.Chrome -> chromeFill
         GlassVariant.Sheet -> sheetFill
-        GlassVariant.Hero -> Color.Transparent
+        GlassVariant.Hero -> heroFill
     }
 }
 
@@ -121,6 +121,13 @@ fun computeGlassTokens(
         else -> colors.surfaceRaised.copy(alpha = 0.96f)
     }
 
+    val heroFill = when {
+        !translucent -> colors.surfaceRaised
+        !colors.isDark -> colors.primaryContainer.copy(alpha = 0.58f).compositeOver(cardFill)
+        isAmoledCanvas -> colors.primary.copy(alpha = 0.14f).compositeOver(colors.surfaceRaised)
+        else -> colors.primary.copy(alpha = 0.16f).compositeOver(cardFill)
+    }
+
     val inputFill = when {
         !translucent -> colors.surface
         !colors.isDark -> Color.White.copy(alpha = 0.86f)
@@ -153,6 +160,7 @@ fun computeGlassTokens(
         subtleFill = subtleFill,
         chromeFill = chromeFill,
         sheetFill = sheetFill,
+        heroFill = heroFill,
         inputFill = inputFill,
         borderHighlight = borderHighlight,
         borderEdge = borderEdge,
@@ -244,29 +252,53 @@ fun GlassAtmosphereBackdrop(
             .background(colors.canvas)
     ) {
         if (glass.isTranslucent && (glass.ambientGlowPrimary.alpha > 0f || glass.ambientGlowAccent.alpha > 0f)) {
-            val blurModifier = if (glass.isBlurSupported) Modifier.blur(28.dp) else Modifier
             Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(blurModifier)
+                modifier = Modifier.fillMaxSize()
             ) {
+                val topRightCenter = Offset(size.width * 0.86f, size.height * 0.08f)
+                val topRightRadius = size.maxDimension * 0.62f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(glass.ambientGlowPrimary, Color.Transparent),
-                        center = Offset(size.width * 0.85f, size.height * 0.08f),
-                        radius = size.maxDimension * 0.55f
+                        colorStops = arrayOf(
+                            0.0f to glass.ambientGlowPrimary,
+                            0.45f to glass.ambientGlowPrimary.copy(alpha = glass.ambientGlowPrimary.alpha * 0.45f),
+                            1.0f to Color.Transparent
+                        ),
+                        center = topRightCenter,
+                        radius = topRightRadius
                     ),
-                    center = Offset(size.width * 0.85f, size.height * 0.08f),
-                    radius = size.maxDimension * 0.55f
+                    center = topRightCenter,
+                    radius = topRightRadius
                 )
+                val midLeftCenter = Offset(size.width * 0.12f, size.height * 0.44f)
+                val midLeftRadius = size.maxDimension * 0.48f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(glass.ambientGlowAccent, Color.Transparent),
-                        center = Offset(size.width * 0.14f, size.height * 0.42f),
-                        radius = size.maxDimension * 0.42f
+                        colorStops = arrayOf(
+                            0.0f to glass.ambientGlowAccent,
+                            0.5f to glass.ambientGlowAccent.copy(alpha = glass.ambientGlowAccent.alpha * 0.4f),
+                            1.0f to Color.Transparent
+                        ),
+                        center = midLeftCenter,
+                        radius = midLeftRadius
                     ),
-                    center = Offset(size.width * 0.14f, size.height * 0.42f),
-                    radius = size.maxDimension * 0.42f
+                    center = midLeftCenter,
+                    radius = midLeftRadius
+                )
+                val bottomCenter = Offset(size.width * 0.72f, size.height * 0.88f)
+                val bottomRadius = size.maxDimension * 0.44f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.0f to glass.ambientGlowPrimary.copy(alpha = glass.ambientGlowPrimary.alpha * 0.55f),
+                            0.55f to glass.ambientGlowPrimary.copy(alpha = glass.ambientGlowPrimary.alpha * 0.18f),
+                            1.0f to Color.Transparent
+                        ),
+                        center = bottomCenter,
+                        radius = bottomRadius
+                    ),
+                    center = bottomCenter,
+                    radius = bottomRadius
                 )
             }
         }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +48,7 @@ data class BarGroup(
     val expensePaisa: Long
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ClayBarChart(
     barGroups: List<BarGroup>,
@@ -74,10 +77,10 @@ fun ClayBarChart(
             .fillMaxWidth()
             .testTag("clay_bar_chart")
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -92,9 +95,10 @@ fun ClayBarChart(
                 }
             }
 
-            if (selectedGroup != null) {
+            val currentGroup = selectedGroup
+            if (currentGroup != null) {
                 Text(
-                    text = "${selectedGroup?.label}: In ${Money.formatPkr(selectedGroup!!.incomePaisa)} · Ex ${Money.formatPkr(selectedGroup!!.expensePaisa)}",
+                    text = "${currentGroup.label}: In ${Money.formatPkr(currentGroup.incomePaisa)} · Ex ${Money.formatPkr(currentGroup.expensePaisa)}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.primary
@@ -129,6 +133,7 @@ fun ClayBarChart(
                 }
         ) {
             val chartHeight = size.height - 30.dp.toPx()
+            if (chartHeight <= 0f || size.width <= 0f) return@Canvas
             val numGroups = barGroups.size.coerceAtLeast(1)
             val groupWidth = size.width / numGroups
             val barWidth = (groupWidth * 0.28f).coerceIn(12f, 32.dp.toPx())

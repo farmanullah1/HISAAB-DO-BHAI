@@ -23,11 +23,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
@@ -36,7 +34,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,7 +41,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,7 +50,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,10 +58,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.money.PkrFormatter
@@ -77,6 +74,10 @@ import com.example.data.repository.HisaabRepository
 import com.example.domain.Money
 import com.example.ui.components.ClayCard
 import com.example.ui.components.EmptyState
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassProgress
 import com.example.ui.components.HisaabFilterChip
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.components.InlineErrorText
@@ -120,9 +121,17 @@ fun SavingsGoalsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                com.example.ui.components.GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
+            }
+        },
         topBar = {
             HisaabTopBar(
                 title = "Savings Goals & Jars",
@@ -187,18 +196,11 @@ fun SavingsGoalsScreen(
                         if (totalTargetPaisa > 0L) {
                             Spacer(Modifier.height(Space.m))
                             val overallRatio = (totalSavedPaisa.toFloat() / totalTargetPaisa.toFloat()).coerceIn(0f, 1f)
-                            val animRatio by animateFloatAsState(
-                                targetValue = overallRatio,
-                                label = "goals_total_progress"
-                            )
-                            LinearProgressIndicator(
-                                progress = { if (reduceMotion) overallRatio else animRatio },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(Radius.pill)),
-                                color = colors.primary,
-                                trackColor = colors.surfaceSunken
+                            GlassProgress(
+                                progress = overallRatio,
+                                indicatorColor = colors.primary,
+                                trackColor = colors.surfaceSunken,
+                                height = 8.dp
                             )
                             Spacer(Modifier.height(6.dp))
                             val targetStr = if (privacyMode) "Rs. •••••" else PkrFormatter.format(totalTargetPaisa)
@@ -342,12 +344,14 @@ private fun GoalJarCard(
 
     val daysLeftText = remember(item.goal.targetEpochDay) {
         item.goal.targetEpochDay?.let { epochDay ->
-            val diff = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.ofEpochDay(epochDay))
-            when {
-                diff < 0 -> "Target date passed"
-                diff == 0L -> "Target date is today"
-                else -> "$diff days remaining"
-            }
+            runCatching {
+                val diff = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.ofEpochDay(epochDay))
+                when {
+                    diff < 0 -> "Target date passed"
+                    diff == 0L -> "Target date is today"
+                    else -> "$diff days remaining"
+                }
+            }.getOrNull()
         }
     }
 
@@ -382,36 +386,48 @@ private fun GoalJarCard(
                         )
                     }
 
-                    Column {
-                        Text(
-                            text = item.goal.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.ink
-                        )
-                        if (daysLeftText != null) {
-                            Text(
-                                text = daysLeftText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkSecondary
-                            )
-                        }
-                    }
+                    Text(
+                        text = item.goal.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
+                Spacer(Modifier.width(Space.s))
+
+                Surface(
+                    shape = RoundedCornerShape(Radius.pill),
+                    color = if (item.isCompleted) colors.income.copy(alpha = 0.14f) else colors.accentContainer
+                ) {
+                    Text(
+                        text = if (item.isCompleted) "Completed" else "$pct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (item.isCompleted) colors.income else colors.ink,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = daysLeftText ?: "Flexible target",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = RoundedCornerShape(Radius.pill),
-                        color = if (item.isCompleted) colors.income.copy(alpha = 0.14f) else colors.accentContainer
-                    ) {
-                        Text(
-                            text = if (item.isCompleted) "Completed" else "$pct%",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (item.isCompleted) colors.income else colors.ink,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
                     IconButton(
                         onClick = onEdit,
                         modifier = Modifier
@@ -429,23 +445,20 @@ private fun GoalJarCard(
                 }
             }
 
-            Spacer(Modifier.height(Space.m))
+            Spacer(Modifier.height(Space.xs))
 
-            LinearProgressIndicator(
-                progress = { effectiveProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(Radius.pill)),
-                color = if (item.isCompleted) colors.income else colors.primary,
-                trackColor = colors.surfaceSunken
+            GlassProgress(
+                progress = item.progress,
+                indicatorColor = if (item.isCompleted) colors.income else colors.primary,
+                trackColor = colors.surfaceSunken,
+                height = 8.dp
             )
 
             Spacer(Modifier.height(Space.s))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val savedLabel = if (privacyMode) "Rs. ••••" else PkrFormatter.format(item.savedPaisa)
@@ -453,7 +466,8 @@ private fun GoalJarCard(
                 Text(
                     text = "$savedLabel saved of $targetLabel",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.ink
+                    color = colors.ink,
+                    modifier = Modifier.weight(1f)
                 )
 
                 val remLabel = if (privacyMode) "Rs. ••••" else PkrFormatter.format(item.remainingPaisa)
@@ -523,88 +537,76 @@ private fun CreateSavingsGoalDialog(
     val targetError = if (targetText.isNotBlank() && targetPaisa <= 0L) "Target must be greater than Rs. 0." else null
     val isValid = name.isNotBlank() && targetPaisa > 0L
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceRaised,
-        title = {
-            Text("Create Savings Jar", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Space.m)
+        title = "Create Savings Jar",
+        actions = {
+            GlassButton(
+                onClick = onDismiss,
+                variant = GlassButtonVariant.Quiet
             ) {
-                Column {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = {
-                            nameTouched = true
-                            if (it.length <= 40) name = it
-                        },
-                        label = { Text("Goal name (e.g. Emergency Fund)") },
-                        singleLine = true,
-                        isError = nameError != null,
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    InlineErrorText(nameError)
-                }
-                Column {
-                    OutlinedTextField(
-                        value = targetText,
-                        onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Target amount (PKR)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        isError = targetError != null,
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    InlineErrorText(targetError)
-                }
-                OutlinedTextField(
-                    value = initialText,
-                    onValueChange = { initialText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Opening deposit (optional)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = daysText,
-                    onValueChange = { daysText = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Target timeline in days (optional)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Text("Cancel", color = colors.inkSecondary)
             }
-        },
-        confirmButton = {
-            Button(
+            GlassButton(
                 onClick = {
                     val days = daysText.toLongOrNull()?.takeIf { it > 0L }
                     val targetDay = days?.let { LocalDate.now().plusDays(it).toEpochDay() }
                     onCreate(name.trim(), targetPaisa, initialPaisa, targetDay)
                 },
                 enabled = isValid,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
+                variant = GlassButtonVariant.Primary
             ) {
                 Text("Create Jar")
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
-            ) {
-                Text("Cancel", color = colors.inkSecondary)
-            }
         }
-    )
+    ) {
+        Column {
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    nameTouched = true
+                    if (it.length <= 40) name = it
+                },
+                label = { Text("Goal name (e.g. Emergency Fund)") },
+                singleLine = true,
+                isError = nameError != null,
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            InlineErrorText(nameError)
+        }
+        Column {
+            OutlinedTextField(
+                value = targetText,
+                onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                label = { Text("Target amount (PKR)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                isError = targetError != null,
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            InlineErrorText(targetError)
+        }
+        OutlinedTextField(
+            value = initialText,
+            onValueChange = { initialText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+            label = { Text("Opening deposit (optional)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = daysText,
+            onValueChange = { daysText = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Target timeline in days (optional)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @Composable
@@ -621,9 +623,11 @@ private fun EditSavingsGoalDialog(
     }
     val initialDaysText = remember(goal.id, goal.targetEpochDay) {
         goal.targetEpochDay?.let { epoch ->
-            ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.ofEpochDay(epoch))
-                .takeIf { it > 0L }
-                ?.toString()
+            runCatching {
+                ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.ofEpochDay(epoch))
+                    .takeIf { it > 0L }
+                    ?.toString()
+            }.getOrNull()
         } ?: ""
     }
 
@@ -637,79 +641,67 @@ private fun EditSavingsGoalDialog(
     val targetError = if (targetText.isNotBlank() && targetPaisa <= 0L) "Target must be greater than Rs. 0." else null
     val isValid = name.isNotBlank() && targetPaisa > 0L
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceRaised,
-        title = {
-            Text("Edit Savings Jar", style = MaterialTheme.typography.titleLarge, color = colors.ink)
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Space.m)
+        title = "Edit Savings Jar",
+        actions = {
+            GlassButton(
+                onClick = onDismiss,
+                variant = GlassButtonVariant.Quiet
             ) {
-                Column {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = {
-                            nameTouched = true
-                            if (it.length <= 40) name = it
-                        },
-                        label = { Text("Goal name") },
-                        singleLine = true,
-                        isError = nameError != null,
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    InlineErrorText(nameError)
-                }
-                Column {
-                    OutlinedTextField(
-                        value = targetText,
-                        onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Target amount (PKR)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        isError = targetError != null,
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    InlineErrorText(targetError)
-                }
-                OutlinedTextField(
-                    value = daysText,
-                    onValueChange = { daysText = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Days from today (leave blank to clear)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Text("Cancel", color = colors.inkSecondary)
             }
-        },
-        confirmButton = {
-            Button(
+            GlassButton(
                 onClick = {
                     val days = daysText.toLongOrNull()?.takeIf { it > 0L }
                     val targetDay = days?.let { LocalDate.now().plusDays(it).toEpochDay() }
                     onSave(name.trim(), targetPaisa, targetDay)
                 },
                 enabled = isValid,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
+                variant = GlassButtonVariant.Primary
             ) {
                 Text("Save Changes")
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
-            ) {
-                Text("Cancel", color = colors.inkSecondary)
-            }
         }
-    )
+    ) {
+        Column {
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    nameTouched = true
+                    if (it.length <= 40) name = it
+                },
+                label = { Text("Goal name") },
+                singleLine = true,
+                isError = nameError != null,
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            InlineErrorText(nameError)
+        }
+        Column {
+            OutlinedTextField(
+                value = targetText,
+                onValueChange = { targetText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                label = { Text("Target amount (PKR)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                isError = targetError != null,
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            InlineErrorText(targetError)
+        }
+        OutlinedTextField(
+            value = daysText,
+            onValueChange = { daysText = it.filter { ch -> ch.isDigit() } },
+            label = { Text("Days from today (leave blank to clear)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @Composable
@@ -735,129 +727,104 @@ private fun GoalContributionDialog(
     }
     val isValid = amountPaisa > 0L && (isDeposit || amountPaisa <= maxWithdrawPaisa)
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceRaised,
-        title = {
-            Text(
-                text = if (isDeposit) "Deposit to $goalName" else "Withdraw from $goalName",
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.ink
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Space.m)
+        title = if (isDeposit) "Deposit to $goalName" else "Withdraw from $goalName",
+        subtitle = if (!isDeposit) "Available to withdraw: ${PkrFormatter.format(maxWithdrawPaisa)}" else null,
+        actions = {
+            GlassButton(
+                onClick = onDismiss,
+                variant = GlassButtonVariant.Quiet
             ) {
-                if (!isDeposit) {
-                    Text(
-                        text = "Available to withdraw: ${PkrFormatter.format(maxWithdrawPaisa)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary
-                    )
-                }
-                Column {
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Amount (PKR)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        isError = amountError != null,
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    InlineErrorText(amountError)
-                }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Note (optional)") },
-                    singleLine = true,
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (isDeposit && accounts.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(Radius.m),
-                        color = colors.surface,
-                        border = BorderStroke(1.dp, colors.outline),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
-                            verticalArrangement = Arrangement.spacedBy(Space.s)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = Sizes.minTouch)
-                                    .clickable { deductFromWallet = !deductFromWallet },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Deduct from Wallet",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = colors.ink
-                                    )
-                                    Text(
-                                        text = "Also logs a #savings-jar ledger expense",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.inkSecondary
-                                    )
-                                }
-                                Switch(
-                                    checked = deductFromWallet,
-                                    onCheckedChange = { deductFromWallet = it },
-                                    modifier = Modifier.testTag("goal_deduct_wallet_switch")
-                                )
-                            }
-
-                            if (deductFromWallet) {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                                    items(accounts, key = { it.id }) { acc ->
-                                        HisaabFilterChip(
-                                            label = acc.name,
-                                            selected = acc.id == selectedAccountId,
-                                            onClick = { selectedAccountId = acc.id }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                Text("Cancel", color = colors.inkSecondary)
             }
-        },
-        confirmButton = {
-            Button(
+            GlassButton(
                 onClick = {
                     val walletId = if (isDeposit && deductFromWallet) selectedAccountId else null
                     onConfirm(amountPaisa, note, walletId)
                 },
                 enabled = isValid,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDeposit) colors.primary else colors.expense,
-                    contentColor = if (isDeposit) colors.onPrimary else colors.onHero
-                ),
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
+                variant = if (isDeposit) GlassButtonVariant.Primary else GlassButtonVariant.Danger
             ) {
                 Text(if (isDeposit) "Record Deposit" else "Withdraw")
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
+        }
+    ) {
+        Column {
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                label = { Text("Amount (PKR)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                isError = amountError != null,
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            InlineErrorText(amountError)
+        }
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text("Note (optional)") },
+            singleLine = true,
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (isDeposit && accounts.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(Radius.m),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.outline),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Cancel", color = colors.inkSecondary)
+                Column(
+                    modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
+                    verticalArrangement = Arrangement.spacedBy(Space.s)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
+                            .clickable { deductFromWallet = !deductFromWallet },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Deduct from Wallet",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.ink
+                            )
+                            Text(
+                                text = "Also logs a #savings-jar ledger expense",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                        Switch(
+                            checked = deductFromWallet,
+                            onCheckedChange = { deductFromWallet = it },
+                            modifier = Modifier.testTag("goal_deduct_wallet_switch")
+                        )
+                    }
+
+                    if (deductFromWallet) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            items(accounts, key = { it.id }) { acc ->
+                                HisaabFilterChip(
+                                    label = acc.name,
+                                    selected = acc.id == selectedAccountId,
+                                    onClick = { selectedAccountId = acc.id }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -870,61 +837,56 @@ private fun GoalHistoryDialog(
     val colors = HisaabTheme.colors
     val dateFmt = remember { DateTimeFormatter.ofPattern("dd MMM yyyy") }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceRaised,
-        title = {
-            Text("$goalName History", style = MaterialTheme.typography.titleMedium, color = colors.ink)
-        },
-        text = {
-            if (entries.isEmpty()) {
-                Text(
-                    text = "No deposits or withdrawals recorded yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.inkSecondary
-                )
-            } else {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(Space.s)
-                ) {
-                    entries.take(12).forEach { entry ->
-                        val isDeposit = entry.amountPaisa > 0L
-                        val absPaisa = kotlin.math.abs(entry.amountPaisa)
-                        val amtText = if (privacyMode) "Rs. ••••" else PkrFormatter.format(absPaisa)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = entry.note.ifBlank { if (isDeposit) "Deposit" else "Withdrawal" },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.ink
-                                )
-                                Text(
-                                    text = LocalDate.ofEpochDay(entry.epochDay).format(dateFmt),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.inkSecondary
-                                )
-                            }
-                            Text(
-                                text = (if (isDeposit) "+" else "−") + amtText,
-                                style = AmountStyle.small,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDeposit) colors.income else colors.expense
-                            )
-                        }
-                        HorizontalDivider(color = colors.outline.copy(alpha = 0.4f))
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", color = colors.primary)
+        title = "$goalName History",
+        actions = {
+            GlassButton(
+                onClick = onDismiss,
+                variant = GlassButtonVariant.Primary
+            ) {
+                Text("Close")
             }
         }
-    )
+    ) {
+        if (entries.isEmpty()) {
+            Text(
+                text = "No deposits or withdrawals recorded yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.inkSecondary
+            )
+        } else {
+            entries.take(12).forEach { entry ->
+                val isDeposit = entry.amountPaisa > 0L
+                val absPaisa = kotlin.math.abs(entry.amountPaisa)
+                val amtText = if (privacyMode) "Rs. ••••" else PkrFormatter.format(absPaisa)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = entry.note.ifBlank { if (isDeposit) "Deposit" else "Withdrawal" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.ink
+                        )
+                        Text(
+                            text = runCatching { LocalDate.ofEpochDay(entry.epochDay).format(dateFmt) }
+                                .getOrDefault("Unknown date"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                    Text(
+                        text = (if (isDeposit) "+" else "−") + amtText,
+                        style = AmountStyle.small,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isDeposit) colors.income else colors.expense
+                    )
+                }
+                HorizontalDivider(color = colors.outline.copy(alpha = 0.4f))
+            }
+        }
+    }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,7 @@ fun SmartAlertsCard(
 ) {
     if (alerts.isEmpty()) return
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
 
     ClayCard(
         modifier = modifier
@@ -62,6 +64,7 @@ fun SmartAlertsCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
@@ -83,9 +86,12 @@ fun SmartAlertsCard(
                     text = "Smart Alerts",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = colors.ink
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(Modifier.width(Space.s))
 
             Surface(
                 shape = RoundedCornerShape(Radius.pill),
@@ -118,7 +124,7 @@ fun SmartAlertsCard(
 
                 Surface(
                     shape = RoundedCornerShape(Radius.m),
-                    color = colors.surface,
+                    color = glass.subtleFill,
                     border = BorderStroke(1.dp, tone.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()

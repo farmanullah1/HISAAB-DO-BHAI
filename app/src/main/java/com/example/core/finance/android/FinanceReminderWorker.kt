@@ -1,13 +1,17 @@
 package com.example.core.finance.android
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -19,6 +23,7 @@ import com.example.core.money.PkrFormatter
 import com.example.data.database.HisaabDatabase
 import com.example.data.repository.DueRepository
 import com.example.data.repository.RoomSettingsStore
+import kotlinx.coroutines.CancellationException
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -31,23 +36,28 @@ object FinanceReminderScheduler {
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    context.getString(R.string.finance_reminders_channel_name),
-                    NotificationManager.IMPORTANCE_DEFAULT
-                ).apply {
-                    description = context.getString(R.string.finance_reminders_channel_desc)
+            runCatching {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return
+                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                    val channel = NotificationChannel(
+                        CHANNEL_ID,
+                        context.getString(R.string.finance_reminders_channel_name),
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    ).apply {
+                        description = context.getString(R.string.finance_reminders_channel_desc)
+                    }
+                    nm.createNotificationChannel(channel)
                 }
-                nm.createNotificationChannel(channel)
             }
         }
     }
 
     fun scheduleNext(context: Context, hour: Int, minute: Int) {
+        val safeHour = hour.coerceIn(0, 23)
+        val safeMinute = minute.coerceIn(0, 59)
         val now = LocalDateTime.now()
-        var target = now.with(LocalTime.of(hour, minute, 0))
+        var target = now.with(LocalTime.of(safeHour, safeMinute, 0))
         if (!target.isAfter(now)) {
             target = target.plusDays(1)
         }
@@ -57,15 +67,19 @@ object FinanceReminderScheduler {
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .build()
 
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
-            req
-        )
+        runCatching {
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                req
+            )
+        }
     }
 
     fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        runCatching {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        }
     }
 }
 
@@ -76,74 +90,88 @@ class FinanceReminderWorker(
 
     override suspend fun doWork(): Result {
         val context = applicationContext
-        FinanceReminderScheduler.ensureChannel(context)
+        return try {
+            FinanceReminderScheduler.ensureChannel(context)
 
-        val db = HisaabDatabase.getInstance(context)
-        val store = RoomSettingsStore(db.settingDao())
-        val settings = store.getAll("finance.reminder.")
+            val db = HisaabDatabase.getInstance(context)
+            val store = RoomSettingsStore(db.settingDao())
+            val settings = store.getAll("finance.reminder.")
 
-        val enabled = settings["finance.reminder.enabled"] == "true"
-        val timeStr = settings["finance.reminder.time"] ?: "09:00"
-        val showDetails = settings["finance.reminder.showDetails"] == "true"
+            val enabled = settings["finance.reminder.enabled"] == "true"
+            val timeStr = settings["finance.reminder.time"] ?: "09:00"
+            val showDetails = settings["finance.reminder.showDetails"] == "true"
 
-        val parts = timeStr.split(":")
-        val hour = parts.getOrNull(0)?.toIntOrNull() ?: 9
-        val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val parts = timeStr.split(":")
+            val hour = (parts.getOrNull(0)?.toIntOrNull() ?: 9).coerceIn(0, 23)
+            val minute = (parts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, 59)
 
-        if (enabled) {
-            val todayEpochDay = LocalDate.now().toEpochDay()
-            val repo = DueRepository(db.dao())
-            val dues = repo.upcomingOnce(fromDay = todayEpochDay, toDay = todayEpochDay, includeOverdue = true, limit = 50)
+            if (enabled) {
+                val todayEpochDay = LocalDate.now().toEpochDay()
+                val repo = DueRepository(db.dao())
+                val dues = repo.upcomingOnce(fromDay = todayEpochDay, toDay = todayEpochDay, includeOverdue = true, limit = 50)
 
-            if (dues.isNotEmpty()) {
-                val pendingIntent = PendingIntent.getActivity(
-                    context,
-                    101,
-                    Intent(Intent.ACTION_VIEW, Uri.parse("hisaab://dues"))
-                        .setClass(context, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
+                val hasPostPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                val notificationsAllowed = hasPostPermission &&
+                    NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-                val count = dues.size
-                val genericTitle = context.getString(R.string.finance_reminder_title_generic, count)
-                val genericBody = context.getString(R.string.finance_reminder_body_generic)
+                if (dues.isNotEmpty() && notificationsAllowed) {
+                    val pendingIntent = PendingIntent.getActivity(
+                        context,
+                        101,
+                        Intent(Intent.ACTION_VIEW, Uri.parse("hisaab://dues"))
+                            .setClass(context, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
 
-                val publicNotif = NotificationCompat.Builder(context, FinanceReminderScheduler.CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(genericTitle)
-                    .setContentText(genericBody)
-                    .setContentIntent(pendingIntent)
-                    .setAutoCancel(true)
-                    .build()
+                    val count = dues.size
+                    val genericTitle = context.getString(R.string.finance_reminder_title_generic, count)
+                    val genericBody = context.getString(R.string.finance_reminder_body_generic)
 
-                val privateBody = if (showDetails) {
-                    dues.take(3).joinToString("; ") {
-                        val amt = it.amountPaisa?.let { p -> " (${PkrFormatter.format(p)})" } ?: ""
-                        "${it.title}$amt"
+                    val publicNotif = NotificationCompat.Builder(context, FinanceReminderScheduler.CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(genericTitle)
+                        .setContentText(genericBody)
+                        .setContentIntent(pendingIntent)
+                        .setAutoCancel(true)
+                        .build()
+
+                    val privateBody = if (showDetails) {
+                        dues.take(3).joinToString("; ") {
+                            val amt = it.amountPaisa?.let { p -> " (${PkrFormatter.format(p)})" } ?: ""
+                            "${it.title}$amt"
+                        }
+                    } else {
+                        genericBody
                     }
-                } else {
-                    genericBody
+
+                    val notif = NotificationCompat.Builder(context, FinanceReminderScheduler.CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(genericTitle)
+                        .setContentText(privateBody)
+                        .setContentIntent(pendingIntent)
+                        .setAutoCancel(true)
+                        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                        .setPublicVersion(publicNotif)
+                        .build()
+
+                    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    try {
+                        nm?.notify(2001, notif)
+                    } catch (_: SecurityException) {
+                    }
                 }
 
-                val notif = NotificationCompat.Builder(context, FinanceReminderScheduler.CHANNEL_ID)
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(genericTitle)
-                    .setContentText(privateBody)
-                    .setContentIntent(pendingIntent)
-                    .setAutoCancel(true)
-                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setPublicVersion(publicNotif)
-                    .build()
-
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                nm.notify(2001, notif)
+                // Always schedule the next day's occurrence
+                FinanceReminderScheduler.scheduleNext(context, hour, minute)
             }
 
-            // Always schedule the next day's occurrence
-            FinanceReminderScheduler.scheduleNext(context, hour, minute)
+            Result.success()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            Result.retry()
         }
-
-        return Result.success()
     }
 }

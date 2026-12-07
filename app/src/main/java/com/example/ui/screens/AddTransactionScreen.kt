@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.app.DatePickerDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -37,13 +36,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,11 +59,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.core.finance.CategorySuggestionEngine
 import com.example.core.finance.TransactionTagCodec
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassFilterChip
 import com.example.ui.components.GlassSnackbar
 import com.example.ui.components.GlassTopBar
 import com.example.ui.components.HisaabFilterChip
@@ -71,6 +73,7 @@ import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.GlassVariant
+import com.example.ui.util.showDatePickerSafely
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -93,6 +96,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.AccountEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.TransactionEntity
+import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.data.model.TxnTemplateEntity
 import com.example.domain.Money
@@ -139,6 +143,11 @@ fun AddTransactionScreen(
     onTransactionSaved: () -> Unit,
     onNavigateBack: (() -> Unit)? = null,
     onError: (String) -> Unit = {},
+    priorTransactions: List<TransactionItem> = emptyList(),
+    initialReceiptPaths: List<String> = emptyList(),
+    onSaveExpenseWithReceipts: ((amountPaisa: Long, fromAccountId: Long, categoryId: Long, note: String, dateEpochMs: Long, receiptPaths: List<String>, onComplete: () -> Unit, onError: () -> Unit) -> Unit)? = null,
+    onSaveIncomeWithReceipts: ((amountPaisa: Long, toAccountId: Long, categoryId: Long, note: String, dateEpochMs: Long, receiptPaths: List<String>, onComplete: () -> Unit, onError: () -> Unit) -> Unit)? = null,
+    onUpdateTransactionWithReceipts: ((txId: Long, type: TransactionType, amountPaisa: Long, fromAccId: Long?, toAccId: Long?, categoryId: Long?, note: String, dateEpochMs: Long, receiptPaths: List<String>, onComplete: () -> Unit, onError: () -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -201,7 +210,10 @@ fun AddTransactionScreen(
     var selectedDateEpochMs by remember(editingTransaction?.id) {
         mutableLongStateOf(editingTransaction?.dateEpochMs ?: System.currentTimeMillis())
     }
-    var receiptFilePath by remember(editingTransaction?.id) { mutableStateOf(editingTransaction?.receiptPath) }
+    var receiptFilePaths by remember(editingTransaction?.id, initialReceiptPaths) {
+        val seed = initialReceiptPaths.ifEmpty { listOfNotNull(editingTransaction?.receiptPath) }.distinct().take(5)
+        mutableStateOf(seed)
+    }
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var submitAttempted by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
@@ -220,7 +232,7 @@ fun AddTransactionScreen(
                 runCatching { onSaveReceiptImage(uri) }
                     .onSuccess { savedPath ->
                         if (savedPath != null) {
-                            receiptFilePath = savedPath
+                            receiptFilePaths = (receiptFilePaths + savedPath).distinct().take(5)
                         } else {
                             onError("Could not attach receipt image")
                         }
@@ -254,20 +266,21 @@ fun AddTransactionScreen(
 
     fun showDatePicker() {
         val cal = Calendar.getInstance().apply { timeInMillis = selectedDateEpochMs }
-        DatePickerDialog(
-            context,
-            { _, year, month, dayOfMonth ->
+        context.showDatePickerSafely(
+            year = cal.get(Calendar.YEAR),
+            monthZeroIndexed = cal.get(Calendar.MONTH),
+            dayOfMonth = cal.get(Calendar.DAY_OF_MONTH),
+            onDateSet = { year, month, dayOfMonth ->
                 val newCal = Calendar.getInstance().apply {
+                    timeInMillis = selectedDateEpochMs
                     set(Calendar.YEAR, year)
                     set(Calendar.MONTH, month)
                     set(Calendar.DAY_OF_MONTH, dayOfMonth)
                 }
                 selectedDateEpochMs = newCal.timeInMillis
             },
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
+            onFailure = { err -> onError(err.message ?: "Unable to open date picker") }
+        )
     }
 
     val validationError: String? = remember(amountPaisa, selectedType, selectedFromAccountId, selectedToAccountId, selectedCategoryId) {
@@ -287,7 +300,11 @@ fun AddTransactionScreen(
         modifier = modifier.fillMaxSize(),
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
-                GlassSnackbar(data)
+                GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
             }
         },
         contentWindowInsets = WindowInsets.navigationBars,
@@ -461,7 +478,7 @@ fun AddTransactionScreen(
 
                 // Amount Display Card
                 GlassCard(
-                    variant = GlassVariant.Elevated,
+                    variant = GlassVariant.Card,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -679,8 +696,52 @@ fun AddTransactionScreen(
                 if (selectedType != TransactionType.TRANSFER) {
                     Spacer(modifier = Modifier.height(16.dp))
                     val categories = if (selectedType == TransactionType.EXPENSE) expenseCategories else incomeCategories
+                    val suggestions = remember(note, selectedType, categories, priorTransactions) {
+                        CategorySuggestionEngine.suggest(
+                            noteOrMerchant = note,
+                            type = selectedType,
+                            categories = categories,
+                            priorTransactions = priorTransactions,
+                            maxSuggestions = 3
+                        )
+                    }
 
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        if (suggestions.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "Suggested (local rules)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            ) {
+                                suggestions.forEach { suggestion ->
+                                    GlassFilterChip(
+                                        label = "${suggestion.category.name} · ${if (suggestion.isFromHistory) "History" else "Rule"}",
+                                        selected = selectedCategoryId == suggestion.category.id,
+                                        onClick = { selectedCategoryId = suggestion.category.id },
+                                        modifier = Modifier.testTag("suggested_category_chip_${suggestion.category.id}")
+                                    )
+                                }
+                            }
+                        }
+
                         Text(
                             text = "Category",
                             style = MaterialTheme.typography.labelSmall,
@@ -773,52 +834,102 @@ fun AddTransactionScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Optional Receipt Photo Attachment
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = Sizes.minTouch)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(glass.subtleFill)
-                        .border(1.dp, glass.borderEdge, RoundedCornerShape(12.dp))
-                        .clickable {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                // Optional Multi-Receipt Photo Attachments (up to 5)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(Space.xs)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(glass.subtleFill)
+                            .border(1.dp, glass.borderEdge, RoundedCornerShape(12.dp))
+                            .clickable(enabled = receiptFilePaths.size < 5) {
+                                runCatching {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }.onFailure { err ->
+                                    onError(err.message ?: "Photo picker is unavailable on this device")
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("attach_receipt_button"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = "Attach receipt",
+                                tint = colors.inkSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (receiptFilePaths.isEmpty()) {
+                                    "Attach Receipt Photos (Local)"
+                                } else {
+                                    "${receiptFilePaths.size}/5 Receipt${if (receiptFilePaths.size > 1) "s" else ""} Attached"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.ink
                             )
                         }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .testTag("attach_receipt_button"),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.AddPhotoAlternate,
-                            contentDescription = "Attach receipt",
-                            tint = colors.inkSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
+
                         Text(
-                            text = if (receiptFilePath != null) "Receipt Attached" else "Attach Receipt Photo (Local)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.ink
+                            text = if (receiptFilePaths.size < 5) "+ Photo" else "Max 5",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (receiptFilePaths.size < 5) colors.primary else colors.inkSecondary
                         )
                     }
 
-                    if (receiptFilePath != null) {
-                        IconButton(
-                            onClick = { receiptFilePath = null },
-                            modifier = Modifier.size(Sizes.minTouch)
+                    if (receiptFilePaths.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Remove receipt", tint = colors.expense, modifier = Modifier.size(18.dp))
+                            receiptFilePaths.forEachIndexed { idx, path ->
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = Sizes.minTouch)
+                                        .clip(RoundedCornerShape(Radius.pill))
+                                        .background(colors.primaryContainer)
+                                        .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(Radius.pill))
+                                        .padding(start = 12.dp, end = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                        contentDescription = null,
+                                        tint = colors.onPrimaryContainer,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Receipt ${idx + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onPrimaryContainer,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    IconButton(
+                                        onClick = { receiptFilePaths = receiptFilePaths.filterNot { it == path } },
+                                        modifier = Modifier
+                                            .size(Sizes.minTouch)
+                                            .testTag("remove_receipt_$idx")
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Remove receipt ${idx + 1}",
+                                            tint = colors.error,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        Text(
-                            text = "+ Photo",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.primary
-                        )
                     }
                 }
 
@@ -969,51 +1080,116 @@ fun AddTransactionScreen(
                             isSaving = false
                         }
 
-                        if (isEditMode && editingTransaction != null && onUpdateTransaction != null) {
-                            onUpdateTransaction(
-                                editingTransaction.id,
-                                selectedType,
-                                finalAmount,
-                                selectedFromAccountId,
-                                selectedToAccountId,
-                                selectedCategoryId,
-                                encodedNote,
-                                selectedDateEpochMs,
-                                receiptFilePath,
-                                onSuccessCallback,
-                                onFailureCallback
-                            )
+                        val primaryReceipt = receiptFilePaths.firstOrNull()
+                        if (editingTransaction != null && (onUpdateTransactionWithReceipts != null || onUpdateTransaction != null)) {
+                            val updateWithReceipts = onUpdateTransactionWithReceipts
+                            if (updateWithReceipts != null) {
+                                updateWithReceipts(
+                                    editingTransaction.id,
+                                    selectedType,
+                                    finalAmount,
+                                    selectedFromAccountId,
+                                    selectedToAccountId,
+                                    selectedCategoryId,
+                                    encodedNote,
+                                    selectedDateEpochMs,
+                                    receiptFilePaths,
+                                    onSuccessCallback,
+                                    onFailureCallback
+                                )
+                            } else {
+                                onUpdateTransaction?.invoke(
+                                    editingTransaction.id,
+                                    selectedType,
+                                    finalAmount,
+                                    selectedFromAccountId,
+                                    selectedToAccountId,
+                                    selectedCategoryId,
+                                    encodedNote,
+                                    selectedDateEpochMs,
+                                    primaryReceipt,
+                                    onSuccessCallback,
+                                    onFailureCallback
+                                )
+                            }
                         } else {
                             when (selectedType) {
                                 TransactionType.EXPENSE -> {
-                                    onSaveExpense(
-                                        finalAmount,
-                                        selectedFromAccountId!!,
-                                        selectedCategoryId!!,
-                                        encodedNote,
-                                        selectedDateEpochMs,
-                                        receiptFilePath,
-                                        onSuccessCallback,
-                                        onFailureCallback
-                                    )
+                                    val fromAccId = selectedFromAccountId
+                                    val catId = selectedCategoryId
+                                    if (fromAccId == null || catId == null) {
+                                        isSaving = false
+                                        onError?.invoke("Select an account and category first")
+                                        return@Button
+                                    }
+                                    if (onSaveExpenseWithReceipts != null) {
+                                        onSaveExpenseWithReceipts(
+                                            finalAmount,
+                                            fromAccId,
+                                            catId,
+                                            encodedNote,
+                                            selectedDateEpochMs,
+                                            receiptFilePaths,
+                                            onSuccessCallback,
+                                            onFailureCallback
+                                        )
+                                    } else {
+                                        onSaveExpense(
+                                            finalAmount,
+                                            fromAccId,
+                                            catId,
+                                            encodedNote,
+                                            selectedDateEpochMs,
+                                            primaryReceipt,
+                                            onSuccessCallback,
+                                            onFailureCallback
+                                        )
+                                    }
                                 }
                                 TransactionType.INCOME -> {
-                                    onSaveIncome(
-                                        finalAmount,
-                                        selectedToAccountId!!,
-                                        selectedCategoryId!!,
-                                        encodedNote,
-                                        selectedDateEpochMs,
-                                        receiptFilePath,
-                                        onSuccessCallback,
-                                        onFailureCallback
-                                    )
+                                    val toAccId = selectedToAccountId
+                                    val catId = selectedCategoryId
+                                    if (toAccId == null || catId == null) {
+                                        isSaving = false
+                                        onError?.invoke("Select an account and category first")
+                                        return@Button
+                                    }
+                                    if (onSaveIncomeWithReceipts != null) {
+                                        onSaveIncomeWithReceipts(
+                                            finalAmount,
+                                            toAccId,
+                                            catId,
+                                            encodedNote,
+                                            selectedDateEpochMs,
+                                            receiptFilePaths,
+                                            onSuccessCallback,
+                                            onFailureCallback
+                                        )
+                                    } else {
+                                        onSaveIncome(
+                                            finalAmount,
+                                            toAccId,
+                                            catId,
+                                            encodedNote,
+                                            selectedDateEpochMs,
+                                            primaryReceipt,
+                                            onSuccessCallback,
+                                            onFailureCallback
+                                        )
+                                    }
                                 }
                                 TransactionType.TRANSFER -> {
+                                    val fromAccId = selectedFromAccountId
+                                    val toAccId = selectedToAccountId
+                                    if (fromAccId == null || toAccId == null) {
+                                        isSaving = false
+                                        onError?.invoke("Select both source and destination accounts")
+                                        return@Button
+                                    }
                                     onSaveTransfer(
                                         finalAmount,
-                                        selectedFromAccountId!!,
-                                        selectedToAccountId!!,
+                                        fromAccId,
+                                        toAccId,
                                         encodedNote,
                                         selectedDateEpochMs,
                                         onSuccessCallback,

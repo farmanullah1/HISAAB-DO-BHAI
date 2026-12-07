@@ -319,7 +319,7 @@ object StatementExporter {
         outFile
     }
 
-    fun shareFile(context: Context, file: File, format: StatementFormat) {
+    fun shareFile(context: Context, file: File, format: StatementFormat): Boolean = runCatching {
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -331,6 +331,6 @@ object StatementExporter {
             putExtra(Intent.EXTRA_SUBJECT, "Hisaab Do Bhai — ${format.label}")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Share ${format.label}"))
-    }
+        com.example.ui.util.startActivitySafelyCompat(context, intent, "Share ${format.label}")
+    }.getOrDefault(false)
 }

@@ -140,7 +140,7 @@ fun GlassButton(
         Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 64.dp, minHeight = minHeight)
-                .padding(horizontal = Space.xl, vertical = Space.s),
+                .padding(horizontal = Space.l, vertical = Space.s),
             contentAlignment = Alignment.Center
         ) {
             if (loading) {

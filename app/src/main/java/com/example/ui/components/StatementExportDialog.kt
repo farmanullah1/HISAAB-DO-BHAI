@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import android.app.DatePickerDialog
+import com.example.ui.util.showDatePickerSafely
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
@@ -24,12 +23,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TableChart
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -209,202 +204,186 @@ fun StatementExportDialog(
         }
     }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 520.dp),
-        containerColor = colors.surfaceRaised,
-        titleContentColor = colors.ink,
-        textContentColor = colors.ink,
-        shape = RoundedCornerShape(Radius.l),
-        title = {
-            Text(
-                text = "Export Financial Statement",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                Text(
-                    text = "DATE RANGE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkSecondary
-                )
-                HisaabFilterRow(
-                    options = ExportPeriod.entries.map {
-                        FilterPillOption(value = it, label = it.label)
-                    },
-                    selectedValue = selectedPeriod,
-                    onSelect = {
-                        selectedPeriod = it
-                        exportError = null
-                    },
-                    contentPadding = PaddingValues(0.dp)
-                )
-
-                if (selectedPeriod == ExportPeriod.CUSTOM) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Space.s)
-                    ) {
-                        DateRangeButton(
-                            label = "From",
-                            value = customStartDate.format(STATEMENT_DATE_FMT),
-                            onClick = {
-                                openStatementDatePicker(context, customStartDate) { picked ->
-                                    customStartDate = picked
-                                    exportError = null
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("statement_custom_start_button")
-                        )
-                        DateRangeButton(
-                            label = "To",
-                            value = customEndDate.format(STATEMENT_DATE_FMT),
-                            onClick = {
-                                openStatementDatePicker(context, customEndDate) { picked ->
-                                    customEndDate = picked
-                                    exportError = null
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("statement_custom_end_button")
-                        )
-                    }
-                    if (isInvalidCustomRange) {
-                        InlineErrorText("Start date must be on or before end date.")
-                    }
-                }
-
-                if (accounts.isNotEmpty()) {
-                    Text(
-                        text = "WALLET SCOPE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.inkSecondary
-                    )
-                    HisaabFilterRow(
-                        options = walletOptions,
-                        selectedValue = selectedAccountId,
-                        onSelect = {
-                            selectedAccountId = it
-                            exportError = null
-                        },
-                        contentPadding = PaddingValues(0.dp)
-                    )
-                }
-
-                Text(
-                    text = "EXPORT FORMAT",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkSecondary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s)
-                ) {
-                    StatementFormat.entries.forEach { fmt ->
-                        HisaabFilterChip(
-                            label = fmt.label,
-                            selected = selectedFormat == fmt,
-                            leadingIcon = if (fmt == StatementFormat.PDF) Icons.Default.PictureAsPdf else Icons.Default.TableChart,
-                            onClick = {
-                                selectedFormat = fmt
-                                exportError = null
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(Radius.m),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.outline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(Space.m),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "${filtered.size} transactions in scope",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.ink
-                        )
-                        Text(
-                            text = "Income: ${PkrFormatter.format(totalIncome)}  ·  Expense: ${PkrFormatter.format(totalExpense)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary
-                        )
-                    }
-                }
-
-                InlineErrorText(error = exportError)
-            }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                OutlinedButton(
-                    enabled = !isExporting && !isInvalidCustomRange && filtered.isNotEmpty(),
-                    onClick = {
-                        exportError = null
-                        val safeBase = effectivePeriodLabel.lowercase(Locale.US)
-                            .replace(Regex("[^a-z0-9]+"), "_")
-                            .trim('_')
-                            .ifBlank { "statement" }
-                        createDocumentLauncher.launch("hisaab_${safeBase}.${selectedFormat.extension}")
-                    },
-                    border = BorderStroke(1.dp, colors.outline),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.ink)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Save", color = colors.ink)
-                }
-
-                Button(
-                    enabled = !isExporting && !isInvalidCustomRange && filtered.isNotEmpty(),
-                    onClick = {
-                        scope.launch {
-                            isExporting = true
-                            exportError = null
-                            runCatching {
-                                val file = onGenerateFile(effectivePeriodLabel, filtered, selectedFormat, selectedAccountId)
-                                StatementExporter.shareFile(context, file, selectedFormat)
-                            }.onSuccess {
-                                onDismiss()
-                            }.onFailure { err ->
-                                val msg = "Could not share file: ${err.message ?: "Unknown error"}"
-                                exportError = msg
-                                onError(msg)
-                            }
-                            isExporting = false
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary
-                    ),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (isExporting) "Working..." else "Share")
-                }
-            }
-        },
-        dismissButton = {
+        title = "Export Financial Statement",
+        actions = {
             TextButton(
                 onClick = onDismiss,
                 modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
                 Text("Cancel", color = colors.inkSecondary)
             }
+            Spacer(Modifier.weight(1f))
+            GlassButton(
+                enabled = !isExporting && !isInvalidCustomRange && filtered.isNotEmpty(),
+                onClick = {
+                    exportError = null
+                    val safeBase = effectivePeriodLabel.lowercase(Locale.US)
+                        .replace(Regex("[^a-z0-9]+"), "_")
+                        .trim('_')
+                        .ifBlank { "statement" }
+                    runCatching {
+                        createDocumentLauncher.launch("hisaab_${safeBase}.${selectedFormat.extension}")
+                    }.onFailure {
+                        exportError = "Document saver is unavailable on this device."
+                    }
+                },
+                variant = GlassButtonVariant.Tonal,
+                leadingIcon = {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            ) {
+                Text("Save")
+            }
+            GlassButton(
+                enabled = !isExporting && !isInvalidCustomRange && filtered.isNotEmpty(),
+                loading = isExporting,
+                onClick = {
+                    scope.launch {
+                        isExporting = true
+                        exportError = null
+                        runCatching {
+                            val file = onGenerateFile(effectivePeriodLabel, filtered, selectedFormat, selectedAccountId)
+                            StatementExporter.shareFile(context, file, selectedFormat)
+                        }.onSuccess {
+                            onDismiss()
+                        }.onFailure { err ->
+                            val msg = "Could not share file: ${err.message ?: "Unknown error"}"
+                            exportError = msg
+                            onError(msg)
+                        }
+                        isExporting = false
+                    }
+                },
+                variant = GlassButtonVariant.Primary,
+                leadingIcon = {
+                    Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            ) {
+                Text("Share")
+            }
         }
-    )
+    ) {
+        Text(
+            text = "DATE RANGE",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.inkSecondary
+        )
+        HisaabFilterRow(
+            options = ExportPeriod.entries.map {
+                FilterPillOption(value = it, label = it.label)
+            },
+            selectedValue = selectedPeriod,
+            onSelect = {
+                selectedPeriod = it
+                exportError = null
+            },
+            contentPadding = PaddingValues(0.dp)
+        )
+
+        if (selectedPeriod == ExportPeriod.CUSTOM) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                DateRangeButton(
+                    label = "From",
+                    value = customStartDate.format(STATEMENT_DATE_FMT),
+                    onClick = {
+                        openStatementDatePicker(context, customStartDate) { picked ->
+                            customStartDate = picked
+                            exportError = null
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("statement_custom_start_button")
+                )
+                DateRangeButton(
+                    label = "To",
+                    value = customEndDate.format(STATEMENT_DATE_FMT),
+                    onClick = {
+                        openStatementDatePicker(context, customEndDate) { picked ->
+                            customEndDate = picked
+                            exportError = null
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("statement_custom_end_button")
+                )
+            }
+            if (isInvalidCustomRange) {
+                InlineErrorText("Start date must be on or before end date.")
+            }
+        }
+
+        if (accounts.isNotEmpty()) {
+            Text(
+                text = "WALLET SCOPE",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkSecondary
+            )
+            HisaabFilterRow(
+                options = walletOptions,
+                selectedValue = selectedAccountId,
+                onSelect = {
+                    selectedAccountId = it
+                    exportError = null
+                },
+                contentPadding = PaddingValues(0.dp)
+            )
+        }
+
+        Text(
+            text = "EXPORT FORMAT",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.inkSecondary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.s)
+        ) {
+            StatementFormat.entries.forEach { fmt ->
+                HisaabFilterChip(
+                    label = fmt.label,
+                    selected = selectedFormat == fmt,
+                    leadingIcon = if (fmt == StatementFormat.PDF) Icons.Default.PictureAsPdf else Icons.Default.TableChart,
+                    onClick = {
+                        selectedFormat = fmt
+                        exportError = null
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(Radius.m),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outline),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(Space.m),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "${filtered.size} transactions in scope",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.ink
+                )
+                Text(
+                    text = "Income: ${PkrFormatter.format(totalIncome)}  ·  Expense: ${PkrFormatter.format(totalExpense)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary
+                )
+            }
+        }
+
+        InlineErrorText(error = exportError)
+    }
 }
 
 @Composable
@@ -457,13 +436,13 @@ private fun openStatementDatePicker(
     initialDate: LocalDate,
     onPicked: (LocalDate) -> Unit
 ) {
-    DatePickerDialog(
-        context,
-        { _, year, month, dayOfMonth ->
-            onPicked(LocalDate.of(year, month + 1, dayOfMonth))
-        },
-        initialDate.year,
-        initialDate.monthValue - 1,
-        initialDate.dayOfMonth
-    ).show()
+    context.showDatePickerSafely(
+        year = initialDate.year,
+        monthZeroIndexed = initialDate.monthValue - 1,
+        dayOfMonth = initialDate.dayOfMonth,
+        onDateSet = { year, month, dayOfMonth ->
+            runCatching { LocalDate.of(year, month + 1, dayOfMonth) }
+                .onSuccess(onPicked)
+        }
+    )
 }

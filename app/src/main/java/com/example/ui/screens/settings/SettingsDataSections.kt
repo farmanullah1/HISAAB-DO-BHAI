@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
@@ -57,11 +59,17 @@ import com.example.data.model.CategoryEntity
 import com.example.data.model.RecurringRuleEntity
 import com.example.domain.Money
 import com.example.ui.components.CategoryIconHelper
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.hisaabSwitchColors
 import com.example.ui.security.BiometricStatus
 import com.example.ui.security.SecurityManager
+import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
+import com.example.ui.theme.Space
+import com.example.ui.util.findActivity
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -69,16 +77,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 
-private val SETTINGS_RECURRING_DATE_FMT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
-
 @Composable
 fun SettingsAccountsSectionCard(
     accounts: List<AccountWithBalance>,
     onAddAccount: () -> Unit,
-    onEditAccount: (AccountEntity) -> Unit
+    onEditAccount: (AccountEntity) -> Unit,
+    pinnedWalletIds: Set<Long> = emptySet()
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     ClaySectionCard(
         title = "ACCOUNTS & WALLETS",
         actionTitle = "+ Add Account",
@@ -89,19 +96,24 @@ fun SettingsAccountsSectionCard(
                 val color = runCatching {
                     Color(android.graphics.Color.parseColor(item.account.colorHex))
                 }.getOrDefault(colors.primary)
+                val isPinned = item.account.id in pinnedWalletIds
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfaceRaised)
-                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.m))
+                        .background(glass.subtleFill)
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                         .clickable { onEditAccount(item.account) }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
@@ -111,28 +123,28 @@ fun SettingsAccountsSectionCard(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = item.account.name,
+                                text = if (isPinned) "★ ${item.account.name}" else item.account.name,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.ink
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            val typeLabel = when (item.account.type) {
-                                AccountType.CASH_WALLET -> "Cash Wallet"
-                                AccountType.BANK -> "Bank Account"
-                                AccountType.SAVINGS -> "Savings"
-                                AccountType.OTHER -> "Other"
-                            }
                             Text(
-                                text = typeLabel,
+                                text = com.example.core.finance.WalletActivityCalculator.accountTypeLabel(item.account.type),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkSecondary
+                                color = colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
+                    Spacer(modifier = Modifier.width(Space.s))
+
                     Text(
                         text = Money.formatPkr(item.balancePaisa),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = AmountStyle.row,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.ink
                     )
@@ -149,6 +161,7 @@ fun SettingsCategoriesSectionCard(
     onEditCategory: (CategoryEntity) -> Unit
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     ClaySectionCard(
         title = "CATEGORIES & BUDGET LIMITS",
         actionTitle = "+ Add Category",
@@ -159,15 +172,19 @@ fun SettingsCategoriesSectionCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfaceRaised)
-                        .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.m))
+                        .background(glass.subtleFill)
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                         .clickable { onEditCategory(cat) }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
@@ -188,20 +205,25 @@ fun SettingsCategoriesSectionCard(
                                 text = cat.name,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.ink
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = cat.type.name,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkSecondary
+                                color = colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
                     cat.monthlyLimitPaisa?.let { limit ->
+                        Spacer(modifier = Modifier.width(Space.s))
                         Text(
                             text = "Limit: ${Money.formatPkr(limit)}",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = AmountStyle.small,
                             color = colors.inkSecondary
                         )
                     }
@@ -220,6 +242,9 @@ fun SettingsRecurringSectionCard(
     onDeleteRule: (RecurringRuleEntity) -> Unit
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    val locale = Locale.getDefault()
+    val dateFormatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
     ClaySectionCard(
         title = "RECURRING RULES & BILLS",
         actionTitle = "+ New Rule",
@@ -237,19 +262,20 @@ fun SettingsRecurringSectionCard(
                     recurringRules.sortedByDescending { it.isActive }
                 }
                 sortedRules.forEach { rule ->
-                    val nextDueLabel = remember(rule.nextDueEpochMs) {
+                    val nextDueLabel = remember(rule.nextDueEpochMs, dateFormatter) {
                         Instant.ofEpochMilli(rule.nextDueEpochMs)
                             .atZone(ZoneId.systemDefault())
                             .toLocalDate()
-                            .format(SETTINGS_RECURRING_DATE_FMT)
+                            .format(dateFormatter)
                     }
                     val freqLabel = rule.frequency.name.lowercase().replaceFirstChar { it.uppercase() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (rule.isActive) colors.surfaceRaised else colors.surface)
-                            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                            .heightIn(min = Sizes.minTouch)
+                            .clip(RoundedCornerShape(Radius.m))
+                            .background(if (rule.isActive) glass.subtleFill else colors.surfaceSunken)
+                            .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                             .clickable { onEditRule(rule) }
                             .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
                             .testTag("edit_recurring_rule_${rule.id}"),
@@ -352,14 +378,16 @@ fun SettingsSecurityVaultCard(
     onOpenSetPinDialog: () -> Unit
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     ClaySectionCard(title = "BIOMETRIC LOCK & FINANCIAL VAULT") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -408,9 +436,10 @@ fun SettingsSecurityVaultCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -451,9 +480,10 @@ fun SettingsSecurityVaultCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                     .clickable { onOpenSetPinDialog() }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -507,9 +537,10 @@ fun SettingsSecurityVaultCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceRaised)
-                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -541,7 +572,7 @@ fun SettingsSecurityVaultCard(
                 Switch(
                     checked = isFlagSecureEnabled,
                     onCheckedChange = { enabled ->
-                        val activity = context as? Activity
+                        val activity = context.findActivity()
                         securityManager.setFlagSecureEnabled(activity, enabled)
                     },
                     colors = hisaabSwitchColors(),
@@ -601,42 +632,94 @@ fun SettingsBackupRestoreCard(
                 color = colors.inkSecondary
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = onCreateEncryptedBackup,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("create_hisaab_backup_button")
-                ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isExportingEncrypted) "Encrypting..." else "Encrypted Backup (.hisaab)")
-                }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackBackupButtons = maxWidth < 360.dp
+                if (stackBackupButtons) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onCreateEncryptedBackup,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("create_hisaab_backup_button")
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isExportingEncrypted) "Encrypting..." else "Encrypted Backup (.hisaab)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-                Button(
-                    onClick = onRestoreEncryptedBackup,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.accentContainer,
-                        contentColor = colors.ink
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("restore_hisaab_backup_button")
-                ) {
-                    Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Restore .hisaab")
+                        Button(
+                            onClick = onRestoreEncryptedBackup,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accentContainer,
+                                contentColor = colors.ink
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("restore_hisaab_backup_button")
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Restore .hisaab", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onCreateEncryptedBackup,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("create_hisaab_backup_button")
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isExportingEncrypted) "Encrypting..." else "Encrypted Backup (.hisaab)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Button(
+                            onClick = onRestoreEncryptedBackup,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accentContainer,
+                                contentColor = colors.ink
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("restore_hisaab_backup_button")
+                        ) {
+                            Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Restore .hisaab", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
 
@@ -656,55 +739,100 @@ fun SettingsBackupRestoreCard(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onExportPlainJson,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.outline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = Sizes.minTouch)
-                        .testTag("export_json_button")
-                ) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isExporting) "Exporting..." else "Plain JSON (Unencrypted)")
-                }
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackJsonButtons = maxWidth < 360.dp
+                if (stackJsonButtons) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExportPlainJson,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("export_json_button")
+                        ) {
+                            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isExporting) "Exporting..." else "Plain JSON (Unencrypted)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-                OutlinedButton(
-                    onClick = onRestorePlainJson,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.outline),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = Sizes.minTouch)
-                        .testTag("restore_json_button")
-                ) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Restore Plain JSON")
+                        OutlinedButton(
+                            onClick = onRestorePlainJson,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("restore_json_button")
+                        ) {
+                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Restore Plain JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onExportPlainJson,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("export_json_button")
+                        ) {
+                            Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isExporting) "Exporting..." else "Plain JSON (Unencrypted)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onRestorePlainJson,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("restore_json_button")
+                        ) {
+                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Restore Plain JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }
 
             if (hasStatementGenerator) {
                 HorizontalDivider(color = colors.outline, thickness = 1.dp)
-                OutlinedButton(
+                GlassButton(
                     onClick = onExportStatement,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, colors.primary),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("settings_export_statement_button")
+                    variant = GlassButtonVariant.Tonal,
+                    testTag = "settings_export_statement_button",
+                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
                 ) {
-                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text("Export Monthly Statement (PDF & CSV)")
                 }
             }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.zakat.ZakatProgressCalculator
 import com.example.data.model.AccountEntity
@@ -91,7 +92,7 @@ fun ZakatScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             HisaabTopBar(

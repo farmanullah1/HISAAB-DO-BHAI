@@ -1,5 +1,8 @@
 package com.example.data.model
 
+import com.example.core.finance.KarzCalculator
+import com.example.core.finance.KarzQuantityBreakdown
+
 data class DebtWithDetails(
     val debt: DebtEntity,
     val events: List<DebtEventEntity> = emptyList(),
@@ -24,6 +27,18 @@ data class DebtWithDetails(
             val raw = totalPrincipalPaisa - totalRepaidPaisa + totalAdjustmentsPaisa
             return raw.coerceAtLeast(0L)
         }
+
+    val quantityBreakdown: KarzQuantityBreakdown?
+        get() = KarzCalculator.computeQuantityBreakdown(debt, events)
+
+    val remainingItemQuantity: Double?
+        get() = quantityBreakdown?.remainingQuantity
+
+    val totalItemQuantity: Double?
+        get() = quantityBreakdown?.totalQuantity
+
+    val returnedItemQuantity: Double?
+        get() = quantityBreakdown?.returnedQuantity
 
     val isOverdue: Boolean
         get() {

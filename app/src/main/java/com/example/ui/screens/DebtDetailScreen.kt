@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,14 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Handshake
@@ -27,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,9 +35,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +50,10 @@ import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
 import com.example.data.model.KarzInstallmentEntity
 import com.example.ui.components.EmptyState
-import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassTopBar
+import com.example.ui.components.ReceiptViewerDialog
 import com.example.ui.karz.KarzSlipPreviewDialog
 import com.example.ui.screens.debt.DebtAdvanceDialog
 import com.example.ui.screens.debt.DebtDeleteConfirmationDialog
@@ -66,6 +71,7 @@ import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -85,9 +91,18 @@ fun DebtDetailScreen(
     onSplitInstallments: ((debtId: Long, count: Int, isWeekly: Boolean, firstDueDateEpochDay: Long) -> Unit)? = null,
     onPayInstallment: ((installment: KarzInstallmentEntity, amountPaisa: Long, accountId: Long?, trackCash: Boolean, note: String) -> Unit)? = null,
     onError: (String) -> Unit = {},
+    onRecordRepaymentWithMeta: ((debtId: Long, amountPaisa: Long, dateEpochMs: Long, accountId: Long?, recordCashMovement: Boolean, note: String, returnedItemQuantity: Double?, receiptPath: String?) -> Unit)? = null,
+    onRecordAdvanceWithMeta: ((debtId: Long, amountPaisa: Long, dateEpochMs: Long, accountId: Long?, recordCashMovement: Boolean, note: String, additionalItemQuantity: Double?, receiptPath: String?) -> Unit)? = null,
+    onPayInstallmentWithReceipt: ((installment: KarzInstallmentEntity, amountPaisa: Long, accountId: Long?, trackCash: Boolean, note: String, receiptPath: String?) -> Unit)? = null,
+    onRescheduleInstallment: ((installment: KarzInstallmentEntity, newDueDateEpochDay: Long) -> Unit)? = null,
+    onSaveReceiptImage: (suspend (Uri) -> String?)? = null,
+    onAttachEventReceipt: ((eventId: Long, receiptPath: String?) -> Unit)? = null,
+    onScheduleReminder: ((debtId: Long, title: String, dateEpochDay: Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val dateFormatter = remember { SimpleDateFormat("MMM dd, yyyy", Locale.US) }
+    val locale = Locale.getDefault()
+    val dateFormatter = remember(locale) { SimpleDateFormat("MMM dd, yyyy", locale) }
+    val scope = rememberCoroutineScope()
 
     var showRepaymentDialog by remember { mutableStateOf(false) }
     var isFullSettlementRequested by remember { mutableStateOf(false) }
@@ -97,6 +112,23 @@ fun DebtDetailScreen(
     var showSlipPreviewDialog by remember { mutableStateOf(false) }
     var showSplitInstallmentDialog by remember { mutableStateOf(false) }
     var payingInstallment by remember { mutableStateOf<KarzInstallmentEntity?>(null) }
+    var viewingReceiptPath by remember { mutableStateOf<String?>(null) }
+    var pendingAttachEventId by remember { mutableStateOf<Long?>(null) }
+
+    val attachReceiptPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val targetId = pendingAttachEventId
+        pendingAttachEventId = null
+        if (uri != null && targetId != null && onSaveReceiptImage != null && onAttachEventReceipt != null) {
+            scope.launch {
+                val savedPath = onSaveReceiptImage(uri)
+                if (savedPath != null) {
+                    onAttachEventReceipt(targetId, savedPath)
+                }
+            }
+        }
+    }
 
     val colors = HisaabTheme.colors
 
@@ -108,10 +140,10 @@ fun DebtDetailScreen(
         }
         Scaffold(
             modifier = modifier.fillMaxSize(),
-            containerColor = colors.canvas,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.navigationBars,
             topBar = {
-                HisaabTopBar(
+                GlassTopBar(
                     title = "Debt Details",
                     onBack = onNavigateBack,
                     backTestTag = "debt_detail_back_button"
@@ -150,14 +182,19 @@ fun DebtDetailScreen(
     val isSettled = debt.status == DebtStatus.SETTLED || debtDetails.outstandingPaisa == 0L
     val isWrittenOff = debt.status == DebtStatus.WRITTEN_OFF
 
+    val subtitleText = buildString {
+        append(if (isGave) "Receivable" else "Payable")
+        append(if (debt.kind == DebtKind.ITEM_SERVICE) " · Item / Service" else " · Cash Loan")
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
-            HisaabTopBar(
+            GlassTopBar(
                 title = debt.personName,
-                subtitle = if (isGave) "Receivable loan ledger" else "Payable loan ledger",
+                subtitle = subtitleText,
                 onBack = onNavigateBack,
                 backTestTag = "debt_detail_back_button",
                 actions = {
@@ -232,7 +269,8 @@ fun DebtDetailScreen(
                         outstandingPaisa = debtDetails.outstandingPaisa,
                         privacyMode = privacyMode,
                         onSplitPlan = { showSplitInstallmentDialog = true },
-                        onPayInstallment = { payingInstallment = it }
+                        onPayInstallment = { payingInstallment = it },
+                        onRescheduleInstallment = onRescheduleInstallment
                     )
                 }
             }
@@ -246,23 +284,21 @@ fun DebtDetailScreen(
                     debtDetails = debtDetails,
                     dateFormatter = dateFormatter,
                     onChangeDueDate = { newDue -> onChangeDueDate(debt.id, newDue) },
-                    onError = onError
+                    onError = onError,
+                    onScheduleReminder = onScheduleReminder
                 )
             }
 
             if (!isSettled && !isWrittenOff) {
                 item {
-                    OutlinedButton(
+                    GlassButton(
                         onClick = { showSettleDialog = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = Sizes.minTouch),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.outline)
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = GlassButtonVariant.Quiet,
+                        testTag = "settle_write_off_button"
                     ) {
                         Text(
                             text = "Settle / Write Off with Adjustment Reason",
-                            style = MaterialTheme.typography.labelMedium,
                             color = colors.inkSecondary
                         )
                     }
@@ -300,7 +336,21 @@ fun DebtDetailScreen(
                 DebtEventRow(
                     event = event,
                     isGave = isGave,
-                    privacyMode = privacyMode
+                    privacyMode = privacyMode,
+                    onViewReceipt = { path -> viewingReceiptPath = path },
+                    onAttachReceipt = if (onSaveReceiptImage != null && onAttachEventReceipt != null) {
+                        { targetEvent ->
+                            pendingAttachEventId = targetEvent.id
+                            runCatching {
+                                attachReceiptPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }.onFailure {
+                                pendingAttachEventId = null
+                                onError("Photo picker is unavailable on this device.")
+                            }
+                        }
+                    } else null
                 )
             }
         }
@@ -311,12 +361,29 @@ fun DebtDetailScreen(
             debt = debt,
             maxAmountPaisa = debtDetails.outstandingPaisa,
             initialFullAmount = isFullSettlementRequested,
+            remainingItemQuantity = debtDetails.remainingItemQuantity,
+            onSaveReceiptImage = onSaveReceiptImage,
             accounts = accounts,
             onDismiss = { showRepaymentDialog = false },
             onConfirm = { amountPaisa, dateEpoch, accountId, trackCash, note ->
                 showRepaymentDialog = false
                 onRecordRepayment(debt.id, amountPaisa, dateEpoch, accountId, trackCash, note)
-            }
+            },
+            onConfirmWithMeta = if (onRecordRepaymentWithMeta != null) {
+                { amountPaisa, dateEpoch, accountId, trackCash, note, returnedQty, receiptPath ->
+                    showRepaymentDialog = false
+                    onRecordRepaymentWithMeta(
+                        debt.id,
+                        amountPaisa,
+                        dateEpoch,
+                        accountId,
+                        trackCash,
+                        note,
+                        returnedQty,
+                        receiptPath
+                    )
+                }
+            } else null
         )
     }
 
@@ -328,7 +395,23 @@ fun DebtDetailScreen(
             onConfirm = { amountPaisa, dateEpoch, accountId, trackCash, note ->
                 showAdvanceDialog = false
                 onRecordAdvance(debt.id, amountPaisa, dateEpoch, accountId, trackCash, note)
-            }
+            },
+            onSaveReceiptImage = onSaveReceiptImage,
+            onConfirmWithMeta = if (onRecordAdvanceWithMeta != null) {
+                { amountPaisa, dateEpoch, accountId, trackCash, note, addedQty, receiptPath ->
+                    showAdvanceDialog = false
+                    onRecordAdvanceWithMeta(
+                        debt.id,
+                        amountPaisa,
+                        dateEpoch,
+                        accountId,
+                        trackCash,
+                        note,
+                        addedQty,
+                        receiptPath
+                    )
+                }
+            } else null
         )
     }
 
@@ -372,7 +455,14 @@ fun DebtDetailScreen(
             onConfirm = { amountPaisa, accountId, trackCash, note ->
                 onPayInstallment?.invoke(inst, amountPaisa, accountId, trackCash, note)
                 payingInstallment = null
-            }
+            },
+            onSaveReceiptImage = onSaveReceiptImage,
+            onConfirmWithReceipt = if (onPayInstallmentWithReceipt != null) {
+                { amountPaisa, accountId, trackCash, note, receiptPath ->
+                    onPayInstallmentWithReceipt(inst, amountPaisa, accountId, trackCash, note, receiptPath)
+                    payingInstallment = null
+                }
+            } else null
         )
     }
 
@@ -381,6 +471,13 @@ fun DebtDetailScreen(
             debtDetails = debtDetails,
             onDismiss = { showSlipPreviewDialog = false },
             onError = onError
+        )
+    }
+
+    viewingReceiptPath?.let { path ->
+        ReceiptViewerDialog(
+            filePath = path,
+            onDismiss = { viewingReceiptPath = null }
         )
     }
 }

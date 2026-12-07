@@ -108,10 +108,10 @@ fun ClayDonutChart(
                             val dx = tapOffset.x - center.x
                             val dy = tapOffset.y - center.y
                             val dist = sqrt((dx * dx + dy * dy).toDouble())
-                            val outerRadius = size.width / 2f
-                            val innerRadius = outerRadius - 36.dp.toPx()
+                            val outerRadius = minOf(size.width, size.height) / 2f
+                            val innerRadius = (outerRadius - 36.dp.toPx()).coerceAtLeast(0f)
 
-                            if (dist in innerRadius..outerRadius) {
+                            if (outerRadius > 0f && dist in innerRadius..outerRadius) {
                                 var angle = (atan2(dy.toDouble(), dx.toDouble()) * (180.0 / PI)).toFloat() + 90f
                                 if (angle < 0f) angle += 360f
                                 if (angle >= 360f) angle -= 360f
@@ -132,7 +132,8 @@ fun ClayDonutChart(
                     }
             ) {
                 val strokeWidth = 32.dp.toPx()
-                val radius = (size.width - strokeWidth) / 2f
+                val radius = (size.minDimension - strokeWidth) / 2f
+                if (radius <= 0f) return@Canvas
                 val topLeft = Offset((size.width - radius * 2f) / 2f, (size.height - radius * 2f) / 2f)
                 val arcSize = Size(radius * 2f, radius * 2f)
 
@@ -228,7 +229,7 @@ fun ClayDonutChart(
                     modifier = Modifier
                         .heightIn(min = Sizes.minTouch)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (isSelected) colors.primaryContainer else colors.surface)
+                        .background(if (isSelected) colors.primaryContainer else HisaabTheme.glass.subtleFill)
                         .border(
                             1.dp,
                             if (isSelected) colors.primary else colors.outline,

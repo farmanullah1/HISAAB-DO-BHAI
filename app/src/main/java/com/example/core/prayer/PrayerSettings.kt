@@ -22,7 +22,11 @@ data class PrayerSettings(
     val exactAlarms: Boolean = false
 ) {
     val isConfigured: Boolean get() = latitude != null && longitude != null
-    fun toConfig(): PrayerConfig? = if (isConfigured) PrayerConfig(latitude!!, longitude!!, method, madhab, adjustments) else null
+    fun toConfig(): PrayerConfig? {
+        val lat = latitude
+        val lng = longitude
+        return if (lat != null && lng != null) PrayerConfig(lat, lng, method, madhab, adjustments) else null
+    }
 
     fun toMap(): Map<String, String> = buildMap {
         cityKey?.let { put("prayer.cityKey", it) }

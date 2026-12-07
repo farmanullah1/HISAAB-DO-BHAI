@@ -38,7 +38,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -71,8 +71,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.theme.GlassAtmosphereBackdrop
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 import kotlinx.coroutines.delay
@@ -87,7 +91,7 @@ fun BiometricLockScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
+    val activity = remember(context) { com.example.ui.util.findActivity(context) }
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -128,6 +132,7 @@ fun BiometricLockScreen(
     var recoveryError by remember { mutableStateOf<String?>(null) }
     var eraseConfirmInput by remember { mutableStateOf("") }
     var isResettingVault by remember { mutableStateOf(false) }
+    var isVerifyingPin by remember { mutableStateOf(false) }
 
     // Live countdown ticker whenever persistent lockout is active
     LaunchedEffect(lockoutUntilEpochMs) {
@@ -207,37 +212,43 @@ fun BiometricLockScreen(
     }
 
     fun handleDigit(d: Char) {
-        if (remainingLockoutMs > 0L || isResettingVault) return
+        if (remainingLockoutMs > 0L || isResettingVault || isVerifyingPin) return
         if (enteredPin.length < targetPinLength) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             val newPin = enteredPin + d
             enteredPin = newPin
             if (newPin.length == targetPinLength) {
-                when (val result = securityManager.attemptPinVerification(newPin)) {
-                    PinVerificationResult.Success -> {
-                        securityManager.unlock()
-                        onUnlocked()
-                    }
-                    is PinVerificationResult.Invalid -> {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        isError = true
-                        statusMessage =
-                            "Incorrect PIN. ${result.remainingBeforeLockout} attempt(s) before temporary lockout."
-                        triggerShakeAndClear()
-                    }
-                    is PinVerificationResult.LockedOut -> {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        isError = true
-                        val sec = ceil(result.remainingMs / 1000.0).toLong().coerceAtLeast(1L)
-                        remainingLockoutMs = result.remainingMs
-                        statusMessage = "Too many attempts. Try again in ${sec}s."
-                        triggerShakeAndClear()
-                    }
-                    PinVerificationResult.NotConfigured -> {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        isError = true
-                        statusMessage = "Vault PIN not set. Use Forgot PIN below to unlock or reset."
-                        triggerShakeAndClear()
+                isVerifyingPin = true
+                statusMessage = "Verifying PIN..."
+                coroutineScope.launch {
+                    val result = securityManager.attemptPinVerificationAsync(newPin)
+                    isVerifyingPin = false
+                    when (result) {
+                        PinVerificationResult.Success -> {
+                            securityManager.unlock()
+                            onUnlocked()
+                        }
+                        is PinVerificationResult.Invalid -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isError = true
+                            statusMessage =
+                                "Incorrect PIN. ${result.remainingBeforeLockout} attempt(s) before temporary lockout."
+                            triggerShakeAndClear()
+                        }
+                        is PinVerificationResult.LockedOut -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isError = true
+                            val sec = ceil(result.remainingMs / 1000.0).toLong().coerceAtLeast(1L)
+                            remainingLockoutMs = result.remainingMs
+                            statusMessage = "Too many attempts. Try again in ${sec}s."
+                            triggerShakeAndClear()
+                        }
+                        PinVerificationResult.NotConfigured -> {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isError = true
+                            statusMessage = "Vault PIN not set. Use Forgot PIN below to unlock or reset."
+                            triggerShakeAndClear()
+                        }
                     }
                 }
             }
@@ -245,7 +256,7 @@ fun BiometricLockScreen(
     }
 
     fun handleBackspace() {
-        if (remainingLockoutMs > 0L || isResettingVault) return
+        if (remainingLockoutMs > 0L || isResettingVault || isVerifyingPin) return
         if (enteredPin.isNotEmpty()) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             enteredPin = enteredPin.dropLast(1)
@@ -254,45 +265,51 @@ fun BiometricLockScreen(
     }
 
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val isLockedOut = remainingLockoutMs > 0L
 
-    Surface(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("biometric_lock_screen"),
-        color = colors.canvas,
-        contentColor = colors.ink
+            .testTag("biometric_lock_screen")
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.TopCenter
+        GlassAtmosphereBackdrop()
+
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.Transparent,
+            contentColor = colors.ink
         ) {
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 440.dp)
-                    .heightIn(min = maxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                contentAlignment = Alignment.TopCenter
             ) {
-                // Header Section
                 Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 440.dp)
+                        .heightIn(min = maxHeight)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(top = 20.dp)
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(76.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(colors.surfaceRaised)
-                            .border(1.5.dp, colors.outline, RoundedCornerShape(24.dp)),
-                        contentAlignment = Alignment.Center
+                    // Header Section
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(top = 20.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(glass.cardFill)
+                                .border(1.5.dp, glass.borderEdge, RoundedCornerShape(24.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = "Vault Locked",
@@ -379,8 +396,8 @@ fun BiometricLockScreen(
                             modifier = Modifier
                                 .scale(pulseScale)
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(colors.surfaceRaised)
-                                .border(1.5.dp, colors.outline, RoundedCornerShape(20.dp))
+                                .background(glass.cardFill)
+                                .border(1.5.dp, glass.borderEdge, RoundedCornerShape(20.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(),
@@ -438,11 +455,11 @@ fun BiometricLockScreen(
                                                 .height(58.dp)
                                                 .clip(RoundedCornerShape(16.dp))
                                                 .background(
-                                                    if (isLockedOut) colors.surface else colors.surfaceRaised
+                                                    if (isLockedOut) glass.subtleFill else glass.cardFill
                                                 )
-                                                .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
+                                                .border(1.dp, glass.borderEdge, RoundedCornerShape(16.dp))
                                                 .clickable(
-                                                    enabled = !isLockedOut && !isResettingVault,
+                                                    enabled = !isLockedOut && !isResettingVault && !isVerifyingPin,
                                                     interactionSource = remember { MutableInteractionSource() },
                                                     indication = ripple(),
                                                     onClick = {
@@ -495,76 +512,14 @@ fun BiometricLockScreen(
             }
         }
     }
+    }
 
     if (showRecoveryDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showRecoveryDialog = false },
-            modifier = Modifier.widthIn(max = 460.dp),
-            shape = RoundedCornerShape(20.dp),
-            containerColor = colors.surfaceRaised,
-            title = {
-                Text(
-                    text = "Recover or Reset Vault",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.ink
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Hisaab Do Bhai works 100% offline with no server password recovery.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary
-                    )
-                    if (canUseBiometric) {
-                        Button(
-                            onClick = {
-                                recoveryError = null
-                                triggerBiometricPrompt(isRecovery = true)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.primary,
-                                contentColor = colors.onPrimary
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = Sizes.minTouch)
-                                .testTag("recovery_biometric_button")
-                        ) {
-                            Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Unlock with Biometrics & Reset PIN")
-                        }
-                    } else {
-                        Text(
-                            text = "Biometric recovery unavailable (${biometricStatus.description}).",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.inkSecondary
-                        )
-                    }
-
-                    InlineErrorText(error = recoveryError)
-
-                    OutlinedButton(
-                        onClick = {
-                            showRecoveryDialog = false
-                            eraseConfirmInput = ""
-                            showEraseConfirmationDialog = true
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = Sizes.minTouch)
-                            .testTag("recovery_open_erase_button")
-                    ) {
-                        Text("Erase & Reset Vault")
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
+            title = "Recover or Reset Vault",
+            subtitle = "Hisaab Do Bhai works 100% offline with no server password recovery.",
+            actions = {
                 TextButton(
                     onClick = { showRecoveryDialog = false },
                     modifier = Modifier.heightIn(min = Sizes.minTouch)
@@ -572,45 +527,70 @@ fun BiometricLockScreen(
                     Text("Close", color = colors.inkSecondary)
                 }
             }
-        )
+        ) {
+            if (canUseBiometric) {
+                Button(
+                    onClick = {
+                        recoveryError = null
+                        triggerBiometricPrompt(isRecovery = true)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("recovery_biometric_button")
+                ) {
+                    Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Unlock with Biometrics & Reset PIN")
+                }
+            } else {
+                Text(
+                    text = "Biometric recovery unavailable (${biometricStatus.description}).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary
+                )
+            }
+
+            InlineErrorText(error = recoveryError)
+
+            OutlinedButton(
+                onClick = {
+                    showRecoveryDialog = false
+                    eraseConfirmInput = ""
+                    showEraseConfirmationDialog = true
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Sizes.minTouch)
+                    .testTag("recovery_open_erase_button")
+            ) {
+                Text("Erase & Reset Vault")
+            }
+        }
     }
 
     if (showEraseConfirmationDialog) {
         val canErase = eraseConfirmInput.trim().equals("RESET", ignoreCase = false) && !isResettingVault
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { if (!isResettingVault) showEraseConfirmationDialog = false },
-            modifier = Modifier.widthIn(max = 460.dp),
-            shape = RoundedCornerShape(20.dp),
-            containerColor = colors.surfaceRaised,
-            title = {
-                Text(
-                    text = "Erase Local Vault?",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.error
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "This permanently deletes all accounts, transactions, Karz & Kameti records, receipts, reminders, and Vault PIN on this device. Only proceed if you exported an encrypted .hisaab backup or accept losing local data.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary
-                    )
-                    OutlinedTextField(
-                        value = eraseConfirmInput,
-                        onValueChange = { eraseConfirmInput = it },
-                        label = { Text("Type RESET to confirm") },
-                        singleLine = true,
-                        colors = hisaabOutlinedTextFieldColors(),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("confirm_vault_reset_input")
-                    )
+            title = "Erase Local Vault?",
+            subtitle = "This action is permanent and cannot be undone.",
+            actions = {
+                TextButton(
+                    onClick = { showEraseConfirmationDialog = false },
+                    enabled = !isResettingVault,
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
                 }
-            },
-            confirmButton = {
-                Button(
+                GlassButton(
                     onClick = {
                         isResettingVault = true
                         coroutineScope.launch {
@@ -627,27 +607,30 @@ fun BiometricLockScreen(
                         }
                     },
                     enabled = canErase,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .heightIn(min = Sizes.minTouch)
-                        .testTag("confirm_vault_reset_button")
+                    loading = isResettingVault,
+                    variant = GlassButtonVariant.Danger,
+                    testTag = "confirm_vault_reset_button"
                 ) {
                     Text(if (isResettingVault) "Erasing..." else "Erase Everything")
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showEraseConfirmationDialog = false },
-                    enabled = !isResettingVault,
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Text("Cancel", color = colors.inkSecondary)
-                }
             }
-        )
+        ) {
+            Text(
+                text = "This permanently deletes all accounts, transactions, Karz & Kameti records, receipts, reminders, and Vault PIN on this device. Only proceed if you exported an encrypted .hisaab backup or accept losing local data.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary
+            )
+            OutlinedTextField(
+                value = eraseConfirmInput,
+                onValueChange = { eraseConfirmInput = it },
+                label = { Text("Type RESET to confirm") },
+                singleLine = true,
+                colors = hisaabOutlinedTextFieldColors(),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("confirm_vault_reset_input")
+            )
+        }
     }
 }

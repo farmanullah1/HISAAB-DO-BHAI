@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Duration
@@ -158,48 +159,53 @@ class PrayerViewModel(
             )
         }
         result
-    }.catch { e ->
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).catch { e ->
+        if (e is kotlinx.coroutines.CancellationException) throw e
         emit(UiState.Error(e.message ?: "Failed to load prayer data"))
-    }
-.stateIn(
+    }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         UiState.Loading
     )
 
+    private val writeErrorHandler = kotlinx.coroutines.CoroutineExceptionHandler { _, throwable ->
+        if (throwable is kotlinx.coroutines.CancellationException) return@CoroutineExceptionHandler
+        android.util.Log.e("PrayerViewModel", "Prayer action failed", throwable)
+    }
+
     fun updateSettings(settings: PrayerSettings) {
-        viewModelScope.launch {
+        viewModelScope.launch(writeErrorHandler) {
             repository.saveSettings(settings)
-            com.example.widget.HisaabWidgets.refreshSoon(getApplication())
+            runCatching { com.example.widget.HisaabWidgets.refreshSoon(getApplication()) }
         }
     }
 
     fun saveMosque(mosque: MosqueEntity, rules: List<MosqueJamaatEntity>) {
-        viewModelScope.launch {
+        viewModelScope.launch(writeErrorHandler) {
             repository.saveMosqueWithRules(mosque, rules)
         }
     }
 
     fun setPrimaryMosque(id: Long) {
-        viewModelScope.launch {
+        viewModelScope.launch(writeErrorHandler) {
             repository.setPrimaryMosque(id)
         }
     }
 
     fun archiveMosque(id: Long, newPrimaryId: Long? = null) {
-        viewModelScope.launch {
+        viewModelScope.launch(writeErrorHandler) {
             repository.archiveMosque(id, newPrimaryId)
         }
     }
 
     fun deleteMosque(id: Long, newPrimaryId: Long? = null) {
-        viewModelScope.launch {
+        viewModelScope.launch(writeErrorHandler) {
             repository.deleteMosque(id, newPrimaryId)
         }
     }
 
     fun toggleSalah(prayer: Prayer) {
-        viewModelScope.launch {
+        viewModelScope.launch(writeErrorHandler) {
             repository.toggleSalah(prayer)
         }
     }

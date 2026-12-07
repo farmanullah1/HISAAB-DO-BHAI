@@ -118,10 +118,20 @@ fun RedesignedHomeScreen(
     onTransactionClick: (Long) -> Unit,
     pinnedPlanRoutes: Set<String> = emptySet(),
     onOpenPinnedPlan: (String) -> Unit = {},
+    pinnedWalletIds: Set<Long> = emptySet(),
+    onTogglePinWallet: (Long) -> Unit = {},
+    virtualSavingsPaisa: Long = 0L,
+    netWorthPaisa: Long? = null,
+    accountAuditLogs: List<com.example.data.model.AuditLogEntity> = emptyList(),
+    onUpdateAccount: ((com.example.data.model.AccountEntity) -> Unit)? = null,
+    onReconcileAccount: ((accountId: Long, diffPaisa: Long, note: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val windowClass = rememberWindowClass()
     var showCustomizeSheet by remember { mutableStateOf(false) }
+    var inspectingWalletId by remember { mutableStateOf<Long?>(null) }
+    var editingWallet by remember { mutableStateOf<com.example.data.model.AccountEntity?>(null) }
+    var showReconcileWalletDialog by remember { mutableStateOf(false) }
 
     val visibleSections = remember(homeSections) {
         homeSections.filter { it.visible }
@@ -231,7 +241,9 @@ fun RedesignedHomeScreen(
                 accounts = accounts,
                 selectedAccountId = selectedAccountId,
                 onAccountSelected = onAccountSelected,
-                privacyMode = privacyMode
+                privacyMode = privacyMode,
+                pinnedWalletIds = pinnedWalletIds,
+                onInspectWallet = { inspectingWalletId = it }
             )
             HomeSectionKey.MONTH_SUMMARY -> MonthSummaryCard(
                 summary = scopedSummary,
@@ -298,7 +310,7 @@ fun RedesignedHomeScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = Space.xl),
-                    contentPadding = PaddingValues(top = Space.s, bottom = 96.dp),
+                    contentPadding = PaddingValues(top = Space.s, bottom = Space.xxl),
                     horizontalArrangement = Arrangement.spacedBy(Space.l),
                     verticalArrangement = Arrangement.spacedBy(Space.l)
                 ) {
@@ -311,8 +323,19 @@ fun RedesignedHomeScreen(
                             privacyMode = privacyMode,
                             scopeTitle = scopeName,
                             onClearScope = { onAccountSelected(null) },
-                            onOpenNetWorth = onNavigateToNetWorth
+                            onOpenNetWorth = onNavigateToNetWorth,
+                            virtualSavingsPaisa = if (selectedAccount == null) virtualSavingsPaisa else 0L,
+                            netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null
                         )
+                    }
+
+                    if (pinnedPlanRoutes.isNotEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            HomePinnedPlansStrip(
+                                pinnedPlanRoutes = pinnedPlanRoutes,
+                                onOpenPinnedPlan = onOpenPinnedPlan
+                            )
+                        }
                     }
 
                     val midpoint = (visibleSections.size + 1) / 2
@@ -337,7 +360,7 @@ fun RedesignedHomeScreen(
                         .fillMaxSize()
                         .widthIn(max = 600.dp)
                         .padding(horizontal = Space.l),
-                    contentPadding = PaddingValues(top = Space.xs, bottom = 96.dp),
+                    contentPadding = PaddingValues(top = Space.xs, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(Space.m)
                 ) {
                     item(key = "home_hero_card") {
@@ -349,7 +372,9 @@ fun RedesignedHomeScreen(
                             privacyMode = privacyMode,
                             scopeTitle = scopeName,
                             onClearScope = { onAccountSelected(null) },
-                            onOpenNetWorth = onNavigateToNetWorth
+                            onOpenNetWorth = onNavigateToNetWorth,
+                            virtualSavingsPaisa = if (selectedAccount == null) virtualSavingsPaisa else 0L,
+                            netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null
                         )
                     }
 
@@ -378,6 +403,49 @@ fun RedesignedHomeScreen(
             onUpdateSections = onUpdateHomeSections,
             onResetDefault = onResetHomeSections,
             onDismiss = { showCustomizeSheet = false }
+        )
+    }
+
+    inspectingWalletId?.let { walletId ->
+        WalletDetailSheet(
+            accounts = accounts,
+            initialAccountId = walletId,
+            pinnedWalletIds = pinnedWalletIds,
+            transactions = transactions,
+            auditLogs = accountAuditLogs,
+            privacyMode = privacyMode,
+            onSelectWallet = { inspectingWalletId = it },
+            onTogglePinWallet = onTogglePinWallet,
+            onEditAccount = onUpdateAccount?.let { _ -> { acc -> editingWallet = acc } },
+            onReconcileAccount = onReconcileAccount?.let { _ -> { showReconcileWalletDialog = true } },
+            onTransactionClick = onTransactionClick,
+            onDismiss = { inspectingWalletId = null }
+        )
+    }
+
+    editingWallet?.let { acc ->
+        com.example.ui.components.AddAccountDialog(
+            initialAccount = acc,
+            onDismiss = { editingWallet = null },
+            onSave = { name, type, opening, colorHex ->
+                onUpdateAccount?.invoke(
+                    acc.copy(
+                        name = name,
+                        type = type,
+                        openingBalancePaisa = opening,
+                        colorHex = colorHex
+                    )
+                )
+                editingWallet = null
+            }
+        )
+    }
+
+    if (showReconcileWalletDialog) {
+        com.example.ui.components.ReconciliationDialog(
+            accounts = accounts,
+            onDismiss = { showReconcileWalletDialog = false },
+            onRecordAdjustment = onReconcileAccount
         )
     }
 }

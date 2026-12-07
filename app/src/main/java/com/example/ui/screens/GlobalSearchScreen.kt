@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -258,7 +259,7 @@ fun GlobalSearchScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             HisaabTopBar(
@@ -428,10 +429,12 @@ fun GlobalSearchScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         val parsed = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
                                         val dateStr = remember(tx.dateEpochMs) {
-                                            Instant.ofEpochMilli(tx.dateEpochMs)
-                                                .atZone(ZoneId.systemDefault())
-                                                .toLocalDate()
-                                                .format(SEARCH_DATE_FMT)
+                                            runCatching {
+                                                Instant.ofEpochMilli(tx.dateEpochMs)
+                                                    .atZone(ZoneId.systemDefault())
+                                                    .toLocalDate()
+                                                    .format(SEARCH_DATE_FMT)
+                                            }.getOrDefault("--")
                                         }
                                         Text(
                                             text = parsed.cleanNote.ifBlank { item.categoryName ?: tx.type.name.replace('_', ' ') },

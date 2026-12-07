@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
-import android.app.DatePickerDialog
 import android.content.Intent
+import com.example.ui.components.GlassSnackbar
+import com.example.ui.util.showDatePickerSafely
+import com.example.ui.util.startActivitySafelyCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -10,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,9 +41,6 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -51,7 +52,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +82,9 @@ import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
 import com.example.ui.components.EmptyState
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
@@ -122,7 +125,7 @@ fun DuesCalendarScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
-    val today = remember { LocalDate.now() }
+    val today = LocalDate.now()
     var selectedDate by remember { mutableStateOf(today) }
     var showAddReminderDialog by remember { mutableStateOf(false) }
 
@@ -141,9 +144,10 @@ fun DuesCalendarScreen(
 
     val jumpToEarliestOverdue: () -> Unit = {
         overdueItems.firstOrNull()?.let { earliest ->
-            val overdueDate = LocalDate.ofEpochDay(earliest.dateEpochDay)
-            currentMonth = YearMonth.from(overdueDate)
-            selectedDate = overdueDate
+            runCatching { LocalDate.ofEpochDay(earliest.dateEpochDay) }.onSuccess { overdueDate ->
+                currentMonth = YearMonth.from(overdueDate)
+                selectedDate = overdueDate
+            }
         }
     }
 
@@ -158,16 +162,25 @@ fun DuesCalendarScreen(
             putExtra(Intent.EXTRA_TEXT, text)
             type = "text/plain"
         }
-        runCatching {
-            context.startActivity(Intent.createChooser(sendIntent, "Share Reminder"))
-        }.onFailure {
-            onError("No sharing app found on this device.")
-        }
+        startActivitySafelyCompat(
+            context = context,
+            intent = sendIntent,
+            chooserTitle = "Share Reminder",
+            onFailure = { onError("No sharing app found on this device.") }
+        )
     }
 
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
+            }
+        },
         topBar = {
             HisaabTopBar(
                 title = "Dues Calendar",
@@ -187,7 +200,7 @@ fun DuesCalendarScreen(
                 }
             }
         },
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
         if (windowClass == WindowClass.Expanded) {
@@ -500,6 +513,7 @@ private fun DuesShapesCanvas(
     val colors = HisaabTheme.colors
 
     Canvas(modifier = modifier) {
+        if (kinds.isEmpty() || size.width <= 0f || size.height <= 0f) return@Canvas
         val count = kinds.size
         val cellWidth = size.width / count
         val shapeSize = 4.dp.toPx()
@@ -623,6 +637,7 @@ private fun AgendaSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DueAgendaCard(
     item: DueItem,
@@ -637,7 +652,7 @@ private fun DueAgendaCard(
     ClayCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -664,7 +679,8 @@ private fun DueAgendaCard(
                         text = item.title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.ink
+                        color = colors.ink,
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
@@ -695,10 +711,10 @@ private fun DueAgendaCard(
 
         Spacer(Modifier.height(Space.s))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(Space.xs)
         ) {
             if (item.kind == DueKind.KARZ_OWES_YOU) {
                 IconButton(onClick = onShare, modifier = Modifier.size(Sizes.minTouch)) {
@@ -773,77 +789,65 @@ private fun AddUserReminderDialog(
     val titleError = if (titleTouched && title.isBlank()) "Enter a reminder note." else null
     val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.US) }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceRaised,
-        title = { Text("Add Custom Reminder", color = colors.ink) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Space.m)
-            ) {
-                Column {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = {
-                            titleTouched = true
-                            if (it.length <= 80) title = it
-                        },
-                        label = { Text("Reminder (e.g. Renew bike insurance)") },
-                        singleLine = true,
-                        isError = titleError != null,
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("dues_reminder_title_input")
-                    )
-                    InlineErrorText(titleError)
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        DatePickerDialog(
-                            context,
-                            { _, y, m, d -> reminderDate = LocalDate.of(y, m + 1, d) },
-                            reminderDate.year,
-                            reminderDate.monthValue - 1,
-                            reminderDate.dayOfMonth
-                        ).show()
-                    },
-                    shape = RoundedCornerShape(Radius.m),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = Sizes.minTouch)
-                        .testTag("dues_reminder_date_button")
-                ) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Date: ${reminderDate.format(dateFmt)}")
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(title.trim(), reminderDate) },
-                enabled = title.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary
-                ),
-                modifier = Modifier
-                    .heightIn(min = Sizes.minTouch)
-                    .testTag("dues_save_reminder_button")
-            ) {
-                Text("Save Reminder")
-            }
-        },
-        dismissButton = {
-            TextButton(
+        title = "Add Custom Reminder",
+        actions = {
+            GlassButton(
                 onClick = onDismiss,
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
+                variant = GlassButtonVariant.Quiet
             ) {
                 Text("Cancel", color = colors.inkSecondary)
             }
+            GlassButton(
+                onClick = { onConfirm(title.trim(), reminderDate) },
+                enabled = title.isNotBlank(),
+                variant = GlassButtonVariant.Primary,
+                testTag = "dues_save_reminder_button"
+            ) {
+                Text("Save Reminder")
+            }
         }
-    )
+    ) {
+        Column {
+            OutlinedTextField(
+                value = title,
+                onValueChange = {
+                    titleTouched = true
+                    if (it.length <= 80) title = it
+                },
+                label = { Text("Reminder (e.g. Renew bike insurance)") },
+                singleLine = true,
+                isError = titleError != null,
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("dues_reminder_title_input")
+            )
+            InlineErrorText(titleError)
+        }
+
+        OutlinedButton(
+            onClick = {
+                context.showDatePickerSafely(
+                    year = reminderDate.year,
+                    monthZeroIndexed = reminderDate.monthValue - 1,
+                    dayOfMonth = reminderDate.dayOfMonth,
+                    onDateSet = { y, m, d ->
+                        runCatching { LocalDate.of(y, m + 1, d) }
+                            .onSuccess { reminderDate = it }
+                    }
+                )
+            },
+            shape = RoundedCornerShape(Radius.m),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Sizes.minTouch)
+                .testTag("dues_reminder_date_button")
+        ) {
+            Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Date: ${reminderDate.format(dateFmt)}")
+        }
+    }
 }

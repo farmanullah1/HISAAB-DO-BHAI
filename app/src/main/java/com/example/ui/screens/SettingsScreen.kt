@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -57,7 +59,8 @@ import com.example.ui.components.AddCategoryDialog
 import com.example.ui.components.AddRecurringRuleDialog
 import com.example.ui.components.BackupRestoreSummaryDialog
 import com.example.ui.components.CreateEncryptedBackupDialog
-import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.GlassSnackbar
+import com.example.ui.components.GlassTopBar
 import com.example.ui.components.ReconciliationDialog
 import com.example.ui.components.RestoreDataDialog
 import com.example.ui.components.RestoreEncryptedBackupDialog
@@ -75,6 +78,8 @@ import com.example.ui.screens.settings.shareExportedBackupFile
 import com.example.ui.security.SecurityManager
 import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
@@ -125,11 +130,13 @@ fun SettingsScreen(
     onNavigateToWidgets: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
     onReconcileAccount: ((accountId: Long, diffPaisa: Long, note: String) -> Unit)? = null,
+    pinnedWalletIds: Set<Long> = emptySet(),
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -163,11 +170,19 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = colors.canvas,
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
+            }
+        },
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            HisaabTopBar(
+            GlassTopBar(
                 title = "Settings",
                 subtitle = "Accounts, categories, backup & theme"
             )
@@ -184,8 +199,10 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .testTag("settings_screen"),
                 contentPadding = PaddingValues(
-                    horizontal = if (isWideScreen) 24.dp else Space.l,
-                    vertical = Space.m
+                    start = if (isWideScreen) 24.dp else Space.l,
+                    end = if (isWideScreen) 24.dp else Space.l,
+                    top = Space.m,
+                    bottom = Space.xxl
                 ),
                 verticalArrangement = Arrangement.spacedBy(Space.l)
             ) {
@@ -210,7 +227,8 @@ fun SettingsScreen(
                     SettingsAccountsSectionCard(
                         accounts = accounts,
                         onAddAccount = { showAddAccountDialog = true },
-                        onEditAccount = { editingAccount = it }
+                        onEditAccount = { editingAccount = it },
+                        pinnedWalletIds = pinnedWalletIds
                     )
                 }
 
@@ -238,9 +256,10 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.surfaceRaised)
-                                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                                    .heightIn(min = Sizes.minTouch)
+                                    .clip(RoundedCornerShape(Radius.m))
+                                    .background(glass.subtleFill)
+                                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                                     .clickable { showReconciliationDialog = true }
                                     .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically

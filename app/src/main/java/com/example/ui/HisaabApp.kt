@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +53,7 @@ import com.example.ui.theme.ProvideContainerWindowDimensions
 import com.example.ui.viewmodel.HisaabViewModel
 import com.example.ui.viewmodel.UiState
 import com.example.widget.HisaabWidgets
+import kotlinx.coroutines.launch
 
 @Composable
 fun HisaabApp(
@@ -67,6 +70,7 @@ fun HisaabApp(
     val pendingDeepLink by MainActivity.pendingDeepLink.collectAsStateWithLifecycle()
 
     val prayerViewModel: PrayerViewModel = viewModel()
+    val appScope = rememberCoroutineScope()
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE) }
     var isOnboardingDone by remember { mutableStateOf(prefs.getBoolean("onboarding_completed", false)) }
@@ -85,11 +89,14 @@ fun HisaabApp(
         runCatching { FinanceReminderScheduler.ensureChannel(context) }
     }
 
-    LaunchedEffect(isLocked, isOnboardingDone, mustResetPinAfterRecovery, pendingDeepLink) {
+    LaunchedEffect(isLocked, isOnboardingDone, mustResetPinAfterRecovery, pendingDeepLink, navBackStackEntry) {
         if (!isLocked && isOnboardingDone && !mustResetPinAfterRecovery) {
             val link = pendingDeepLink ?: return@LaunchedEffect
+            val graphReady = navBackStackEntry != null || runCatching { navController.graph }.isSuccess
+            if (!graphReady) return@LaunchedEffect
             MainActivity.pendingDeepLink.value = null
-            dispatchDeepLink(navController, link)
+            runCatching { dispatchDeepLink(navController, link) }
+                .onFailure { viewModel.reportError("Unable to open requested screen") }
         }
     }
 
@@ -113,55 +120,46 @@ fun HisaabApp(
     ProvideContainerWindowDimensions {
         CompositionLocalProvider(LocalHisaabBanner provides bannerHost) {
             Box(modifier = Modifier.fillMaxSize()) {
-                when {
-                    !isOnboardingDone -> {
-                        val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-                        val amoledMode by viewModel.amoledMode.collectAsStateWithLifecycle()
-                        val prayerState by prayerViewModel.state.collectAsStateWithLifecycle()
-                        val prayerContent = (prayerState as? UiState.Content)?.data
+                if (!isOnboardingDone) {
+                    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+                    val amoledMode by viewModel.amoledMode.collectAsStateWithLifecycle()
+                    val prayerState by prayerViewModel.state.collectAsStateWithLifecycle()
+                    val prayerContent = (prayerState as? UiState.Content)?.data
 
-                        OnboardingScreen(
-                            onFinished = { isOnboardingDone = true },
-                            onCreateAccount = { name, type, opening ->
-                                viewModel.addAccount(name, type, opening, "#7C9A6B")
-                            },
-                            selectedThemeMode = themeMode,
-                            amoledMode = amoledMode,
-                            onSelectAppearance = { mode, amoled ->
-                                viewModel.setThemeMode(mode)
-                                viewModel.setAmoledMode(amoled)
-                            },
-                            selectedCityKey = prayerContent?.settings?.cityKey,
-                            onSelectCity = { city ->
-                                val current = prayerContent?.settings ?: PrayerSettings()
-                                prayerViewModel.updateSettings(
-                                    current.copy(
-                                        cityKey = city.key,
-                                        cityName = city.en,
-                                        latitude = city.lat,
-                                        longitude = city.lng
-                                    )
+                    OnboardingScreen(
+                        onFinished = { isOnboardingDone = true },
+                        onCreateAccount = { name, type, opening ->
+                            viewModel.upsertOnboardingAccount(name, type, opening, "#7C9A6B")
+                        },
+                        selectedThemeMode = themeMode,
+                        amoledMode = amoledMode,
+                        onSelectAppearance = { mode, amoled ->
+                            viewModel.setThemeMode(mode)
+                            viewModel.setAmoledMode(amoled)
+                        },
+                        selectedCityKey = prayerContent?.settings?.cityKey,
+                        onSelectCity = { city ->
+                            val current = prayerContent?.settings ?: PrayerSettings()
+                            prayerViewModel.updateSettings(
+                                current.copy(
+                                    cityKey = city.key,
+                                    cityName = city.en,
+                                    latitude = city.lat,
+                                    longitude = city.lng
                                 )
-                            }
-                        )
-                    }
-
-                    isLocked -> {
-                        BiometricLockScreen(
-                            securityManager = viewModel.securityManager,
-                            onUnlocked = { viewModel.securityManager.unlock() }
-                        )
-                    }
-
-                    else -> {
-                        val showNavigationChrome = NavScreen.isTopLevelRoute(currentRoute)
-                        val appColors = HisaabTheme.colors
-                        AdaptiveScaffold(
-                            items = navItems,
-                            currentRoute = currentRoute,
-                            showNavigationChrome = showNavigationChrome,
-                            onNavigate = { route ->
-                                if (currentRoute != route) {
+                            )
+                        }
+                    )
+                } else {
+                    val showNavigationChrome = !isLocked && NavScreen.isTopLevelRoute(currentRoute)
+                    val appColors = HisaabTheme.colors
+                    AdaptiveScaffold(
+                        items = navItems,
+                        currentRoute = currentRoute,
+                        showNavigationChrome = showNavigationChrome,
+                        onNavigate = { route ->
+                            if (currentRoute != route) {
+                                runCatching {
                                     navController.navigate(route) {
                                         popUpTo(navController.graph.findStartDestination().id) {
                                             saveState = true
@@ -170,50 +168,60 @@ fun HisaabApp(
                                         restoreState = true
                                     }
                                 }
-                            },
-                            fab = {
-                                if (currentRoute == NavScreen.Home.route) {
-                                    FloatingActionButton(
-                                        onClick = {
+                            }
+                        },
+                        fab = {
+                            if (!isLocked && currentRoute == NavScreen.Home.route) {
+                                FloatingActionButton(
+                                    onClick = {
+                                        runCatching {
                                             navController.navigate(
                                                 NavScreen.Add.createRoute(accountId = homeSelectedAccountId)
                                             )
-                                        },
-                                        containerColor = appColors.primary,
-                                        contentColor = appColors.onPrimary,
-                                        modifier = Modifier.testTag("home_fab")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Add,
-                                            contentDescription = "Add transaction"
-                                        )
-                                    }
-                                }
-                            }
-                        ) { innerPadding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(innerPadding),
-                                contentAlignment = Alignment.TopCenter
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .widthIn(max = 1040.dp)
-                                        .fillMaxWidth()
+                                        }
+                                    },
+                                    containerColor = appColors.primary,
+                                    contentColor = appColors.onPrimary,
+                                    modifier = Modifier.testTag("home_fab")
                                 ) {
-                                    HisaabNavGraph(
-                                        navController = navController,
-                                        viewModel = viewModel,
-                                        prayerViewModel = prayerViewModel,
-                                        homeSelectedAccountId = homeSelectedAccountId,
-                                        onHomeAccountSelected = { homeSelectedAccountId = it },
-                                        modifier = Modifier.fillMaxSize()
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Add transaction"
                                     )
                                 }
                             }
                         }
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .consumeWindowInsets(innerPadding),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .widthIn(max = 1040.dp)
+                                    .fillMaxWidth()
+                            ) {
+                                HisaabNavGraph(
+                                    navController = navController,
+                                    viewModel = viewModel,
+                                    prayerViewModel = prayerViewModel,
+                                    homeSelectedAccountId = homeSelectedAccountId,
+                                    onHomeAccountSelected = { homeSelectedAccountId = it },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+
+                    if (isLocked) {
+                        BiometricLockScreen(
+                            securityManager = viewModel.securityManager,
+                            onUnlocked = { viewModel.securityManager.unlock() }
+                        )
                     }
                 }
 
@@ -229,9 +237,11 @@ fun HisaabApp(
                 if (!isLocked && isOnboardingDone && mustResetPinAfterRecovery) {
                     RecoverySetNewPinDialog(
                         onSavePin = { newPin ->
-                            viewModel.securityManager.setVaultPin(newPin)
-                            viewModel.securityManager.setLockConfigured(true)
-                            viewModel.reportSuccess("New Vault PIN saved")
+                            appScope.launch {
+                                viewModel.securityManager.setVaultPinAsync(newPin)
+                                viewModel.securityManager.setLockConfigured(true)
+                                viewModel.reportSuccess("New Vault PIN saved")
+                            }
                         },
                         onDisableLock = {
                             viewModel.securityManager.setLockConfigured(false)

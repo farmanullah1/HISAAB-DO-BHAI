@@ -113,22 +113,38 @@ class FinancePolishEnginesTest {
             status = KametiStatus.ACTIVE
         )
 
-        val snapshot = NetWorthCalculator.calculate(
+        // 1. Virtual goal allocation (no #savings-jar deduction transaction): must NOT be double-counted on top of wallet cash
+        val virtualSnapshot = NetWorthCalculator.calculate(
             accounts = accounts,
             savingsGoals = goals,
             debts = listOf(receivableDebt, payableDebt, settledDebt),
             activeKametis = listOf(activeKameti)
         )
 
-        assertEquals(740_000L, snapshot.liquidAssetsPaisa) // 250k + 500k - 10k
-        assertEquals(100_000L, snapshot.savingsGoalsPaisa)
-        assertEquals(100_000L, snapshot.receivablesPaisa) // 150k - 50k repaid
-        assertEquals(80_000L, snapshot.payablesPaisa)
-        assertEquals(50_000L, snapshot.activeCommitteesCommittedPaisa)
-        assertEquals(950_000L, snapshot.totalAssetsPaisa) // 750k positive cash + 100k goals + 100k receivables
-        assertEquals(90_000L, snapshot.totalLiabilitiesPaisa) // 80k payable + 10k overdraft
-        assertEquals(860_000L, snapshot.netWorthPaisa)
-        assertEquals(listOf(2L, 1L, 3L), snapshot.accountShares.map { it.accountId })
+        assertEquals(740_000L, virtualSnapshot.liquidAssetsPaisa) // 250k + 500k - 10k
+        assertEquals(100_000L, virtualSnapshot.savingsGoalsPaisa)
+        assertEquals(100_000L, virtualSnapshot.virtualSavingsGoalsPaisa)
+        assertEquals(0L, virtualSnapshot.deductedSavingsGoalsPaisa)
+        assertEquals(100_000L, virtualSnapshot.receivablesPaisa) // 150k - 50k repaid
+        assertEquals(80_000L, virtualSnapshot.payablesPaisa)
+        assertEquals(50_000L, virtualSnapshot.activeCommitteesCommittedPaisa)
+        assertEquals(850_000L, virtualSnapshot.totalAssetsPaisa) // 750k positive cash + 100k receivables (virtual goal inside cash)
+        assertEquals(90_000L, virtualSnapshot.totalLiabilitiesPaisa) // 80k payable + 10k overdraft
+        assertEquals(760_000L, virtualSnapshot.netWorthPaisa)
+        assertEquals(listOf(2L, 1L, 3L), virtualSnapshot.accountShares.map { it.accountId })
+
+        // 2. Wallet-deducted goal (#savings-jar): already subtracted from wallets, so included once in totalAssetsPaisa
+        val deductedSnapshot = NetWorthCalculator.calculate(
+            accounts = accounts,
+            savingsGoals = goals,
+            debts = listOf(receivableDebt, payableDebt, settledDebt),
+            activeKametis = listOf(activeKameti),
+            deductedGoalsPaisa = 100_000L
+        )
+        assertEquals(0L, deductedSnapshot.virtualSavingsGoalsPaisa)
+        assertEquals(100_000L, deductedSnapshot.deductedSavingsGoalsPaisa)
+        assertEquals(950_000L, deductedSnapshot.totalAssetsPaisa)
+        assertEquals(860_000L, deductedSnapshot.netWorthPaisa)
     }
 
     @Test

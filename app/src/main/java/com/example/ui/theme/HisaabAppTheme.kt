@@ -52,7 +52,7 @@ fun HisaabAppTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val activity = view.context as? android.app.Activity
+            val activity = com.example.ui.util.findActivity(view.context)
             activity?.window?.let { window ->
                 WindowCompat.getInsetsController(window, view).apply {
                     isAppearanceLightStatusBars = !dark

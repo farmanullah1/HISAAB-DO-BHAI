@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -32,6 +34,7 @@ import com.example.ui.components.ClayCard
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 
 @Composable
@@ -42,6 +45,7 @@ fun NeedsPreviewCard(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val activeNeeds = needs.filter { !it.isDone }
     if (activeNeeds.isEmpty()) return
 
@@ -52,6 +56,7 @@ fun NeedsPreviewCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
@@ -65,11 +70,16 @@ fun NeedsPreviewCard(
                     text = stringResource(R.string.home_needs_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.ink
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            TextButton(onClick = onViewAll) {
+            TextButton(
+                onClick = onViewAll,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
                 Text(
                     text = stringResource(R.string.home_view_all),
                     style = MaterialTheme.typography.labelMedium,
@@ -89,7 +99,7 @@ fun NeedsPreviewCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Radius.m))
-                        .background(colors.surface)
+                        .background(glass.subtleFill)
                         .padding(horizontal = Space.m, vertical = Space.s),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -106,12 +116,15 @@ fun NeedsPreviewCard(
                             Text(
                                 text = need.whereToGet,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = colors.inkSecondary
+                                color = colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
                     if (need.expectedPricePaisa != null && need.expectedPricePaisa > 0) {
+                        Spacer(Modifier.width(Space.s))
                         Text(
                             text = if (privacyMode) "₨ ••••" else PkrFormatter.format(need.expectedPricePaisa),
                             style = AmountStyle.row,

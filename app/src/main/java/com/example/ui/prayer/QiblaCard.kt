@@ -81,6 +81,7 @@ fun QiblaCard(
             ) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val radius = (size.minDimension / 2f) - 6.dp.toPx()
+                if (radius <= 0f) return@Canvas
 
                 // Outer circle
                 drawCircle(

@@ -8,14 +8,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -67,6 +71,7 @@ import com.example.ui.prayer.formatMinute
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 import java.time.LocalDate
 
@@ -300,9 +305,11 @@ private fun PrayerRowItem(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
+                                    .heightIn(min = Sizes.minTouch)
+                                    .widthIn(min = Sizes.minTouch)
                                     .clip(RoundedCornerShape(Radius.s))
                                     .clickable { expandedMosques = !expandedMosques }
-                                    .padding(2.dp)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = "+${moreJamaats.size} more",
@@ -311,9 +318,9 @@ private fun PrayerRowItem(
                                 )
                                 Icon(
                                     imageVector = if (expandedMosques) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = null,
+                                    contentDescription = if (expandedMosques) "Collapse extra mosques" else "Expand extra mosques",
                                     tint = colors.inkSecondary,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -342,13 +349,13 @@ private fun PrayerRowItem(
                     ) {
                         TextButton(
                             onClick = onAddMosqueTime,
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.height(28.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = Sizes.minTouch)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Add,
                                 contentDescription = null,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(14.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
@@ -377,7 +384,7 @@ fun MosquesSection(
 ) {
     val colors = HisaabTheme.colors
     val context = LocalContext.current
-    val todayEpochDay = remember { LocalDate.now().toEpochDay() }
+    val todayEpochDay = LocalDate.now().toEpochDay()
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -391,9 +398,16 @@ fun MosquesSection(
             Text(
                 text = stringResource(R.string.mosque_section_title),
                 style = MaterialTheme.typography.titleMedium,
-                color = colors.ink
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onAddMosque) {
+            Spacer(Modifier.width(Space.s))
+            TextButton(
+                onClick = onAddMosque,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(stringResource(R.string.mosque_add))
@@ -476,7 +490,10 @@ fun MosquesSection(
 
                             Row {
                                 if (!mosque.isPrimary) {
-                                    IconButton(onClick = { onMakePrimary(mosque.id) }) {
+                                    IconButton(
+                                        onClick = { onMakePrimary(mosque.id) },
+                                        modifier = Modifier.size(Sizes.minTouch)
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Default.Star,
                                             contentDescription = "Make primary",
@@ -484,7 +501,10 @@ fun MosquesSection(
                                         )
                                     }
                                 }
-                                IconButton(onClick = { onEditMosque(mosque) }) {
+                                IconButton(
+                                    onClick = { onEditMosque(mosque) },
+                                    modifier = Modifier.size(Sizes.minTouch)
+                                ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
                                         contentDescription = "Edit",
@@ -499,47 +519,10 @@ fun MosquesSection(
                         }
                         if (mosqueRules.isNotEmpty()) {
                             Spacer(Modifier.height(Space.s))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(Radius.m))
-                                    .background(colors.surface)
-                                    .padding(Space.s),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                listOf(
-                                    Prayer.FAJR,
-                                    Prayer.DHUHR,
-                                    Prayer.ASR,
-                                    Prayer.MAGHRIB,
-                                    Prayer.ISHA
-                                ).forEach { p ->
-                                    val r = mosqueRules
-                                        .filter { it.prayer == p.key }
-                                        .maxByOrNull { it.effectiveFromEpochDay }
-                                    val text = if (r != null) {
-                                        if (r.mode == "FIXED" && r.fixedMinute != null) {
-                                            formatMinute(r.fixedMinute, timeFormatMode, context)
-                                        } else if (r.offsetMinutes != null) {
-                                            "+${r.offsetMinutes}m"
-                                        } else "—"
-                                    } else "—"
-
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = stringResource(p.enRes()).take(3),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.inkSecondary
-                                        )
-                                        Text(
-                                            text = text,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = colors.ink
-                                        )
-                                    }
-                                }
-                            }
+                            MosqueJamaatMiniRow(
+                                mosqueRules = mosqueRules,
+                                timeFormatMode = timeFormatMode
+                            )
                         }
                     }
                 }
@@ -576,14 +559,16 @@ fun FooterSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = Sizes.minTouch)
                 .clip(RoundedCornerShape(Radius.m))
                 .clickable(onClick = onOpenSettings)
-                .background(colors.surface)
+                .background(HisaabTheme.glass.subtleFill)
                 .padding(Space.m),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
@@ -598,12 +583,68 @@ fun FooterSection(
                     color = colors.ink
                 )
             }
+            Spacer(Modifier.width(Space.s))
             Icon(
                 imageVector = Icons.Default.Settings,
                 contentDescription = null,
                 tint = colors.inkSecondary,
                 modifier = Modifier.size(18.dp)
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MosqueJamaatMiniRow(
+    mosqueRules: List<MosqueJamaatEntity>,
+    timeFormatMode: TimeFormatMode
+) {
+    val colors = HisaabTheme.colors
+    val context = LocalContext.current
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.m))
+            .background(HisaabTheme.glass.subtleFill)
+            .padding(Space.s),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.spacedBy(Space.xs)
+    ) {
+        listOf(
+            Prayer.FAJR,
+            Prayer.DHUHR,
+            Prayer.ASR,
+            Prayer.MAGHRIB,
+            Prayer.ISHA
+        ).forEach { p ->
+            val r = mosqueRules
+                .filter { it.prayer == p.key }
+                .maxByOrNull { it.effectiveFromEpochDay }
+            val text = if (r != null) {
+                if (r.mode == "FIXED" && r.fixedMinute != null) {
+                    formatMinute(r.fixedMinute, timeFormatMode, context)
+                } else if (r.offsetMinutes != null) {
+                    "+${r.offsetMinutes}m"
+                } else "—"
+            } else "—"
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            ) {
+                Text(
+                    text = stringResource(p.enRes()).take(3),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary
+                )
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.ink
+                )
+            }
         }
     }
 }

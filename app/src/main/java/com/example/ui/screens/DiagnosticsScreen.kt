@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,8 +27,6 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -56,6 +57,9 @@ import com.example.core.diagnostics.IntegrityFinding
 import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
@@ -81,63 +85,72 @@ fun DiagnosticsScreen(
     var pendingRepairFinding by remember { mutableStateOf<IntegrityFinding?>(null) }
 
     pendingRepairFinding?.let { finding ->
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { pendingRepairFinding = null },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.WarningAmber,
-                    contentDescription = null,
-                    tint = colors.primary
-                )
-            },
-            title = { Text("Confirm Database Repair") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    Text(finding.title, fontWeight = FontWeight.SemiBold, color = colors.ink)
-                    Text(finding.description, style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
-                    finding.repairPreview?.let { preview ->
-                        Surface(
-                            shape = RoundedCornerShape(Radius.s),
-                            color = colors.primaryContainer
-                        ) {
-                            Text(
-                                text = "Action: $preview",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onPrimaryContainer,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(Space.m)
-                            )
-                        }
-                    }
+            title = "Confirm Database Repair",
+            actions = {
+                GlassButton(
+                    onClick = { pendingRepairFinding = null },
+                    variant = GlassButtonVariant.Quiet,
+                    testTag = "cancel_repair_button"
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
                 }
-            },
-            confirmButton = {
-                Button(
+                GlassButton(
                     onClick = {
                         val target = finding
                         pendingRepairFinding = null
                         viewModel.repairFinding(target.id, onError)
                     },
-                    modifier = Modifier.testTag("confirm_repair_button")
+                    variant = GlassButtonVariant.Primary,
+                    testTag = "confirm_repair_button"
                 ) {
                     Text("Apply Repair")
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { pendingRepairFinding = null },
-                    modifier = Modifier.testTag("cancel_repair_button")
+            }
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.WarningAmber,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(finding.title, fontWeight = FontWeight.SemiBold, color = colors.ink)
+            }
+            Text(finding.description, style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+            finding.repairPreview?.let { preview ->
+                Surface(
+                    shape = RoundedCornerShape(Radius.s),
+                    color = colors.primaryContainer
                 ) {
-                    Text("Cancel")
+                    Text(
+                        text = "Action: $preview",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onPrimaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(Space.m)
+                    )
                 }
             }
-        )
+        }
     }
 
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                com.example.ui.components.GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
+            }
+        },
         topBar = {
             HisaabTopBar(
                 title = "Diagnostics & Health",
@@ -145,7 +158,7 @@ fun DiagnosticsScreen(
                 onBack = onNavigateBack
             )
         },
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         modifier = modifier.fillMaxSize()
     ) { innerPadding ->
         LazyColumn(
@@ -257,44 +270,90 @@ fun DiagnosticsScreen(
 
                     Spacer(Modifier.height(Space.l))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Space.m)
-                    ) {
-                        ClayButton(
-                            onClick = {
-                                val report = viewModel.buildDiagnosticsReport()
-                                runCatching {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    val clip = ClipData.newPlainText("Hisaab Diagnostics", report)
-                                    clipboard.setPrimaryClip(clip)
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("Diagnostics report copied to clipboard")
-                                    }
-                                }.onFailure { err ->
-                                    onError(err.message ?: "Failed to copy diagnostics report.")
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val stackButtons = maxWidth < 360.dp
+                        if (stackButtons) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(Space.s)
+                            ) {
+                                ClayButton(
+                                    onClick = {
+                                        val report = viewModel.buildDiagnosticsReport()
+                                        runCatching {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val clip = ClipData.newPlainText("Hisaab Diagnostics", report)
+                                            clipboard.setPrimaryClip(clip)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Diagnostics report copied to clipboard")
+                                            }
+                                        }.onFailure { err ->
+                                            onError(err.message ?: "Failed to copy diagnostics report.")
+                                        }
+                                    },
+                                    style = ClayButtonStyle.Tonal,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("copy_diagnostics_button")
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null)
+                                    Spacer(Modifier.width(Space.xs))
+                                    Text("Copy report")
                                 }
-                            },
-                            style = ClayButtonStyle.Tonal,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("copy_diagnostics_button")
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null)
-                            Spacer(Modifier.width(Space.xs))
-                            Text("Copy report")
-                        }
 
-                        ClayButton(
-                            onClick = { viewModel.runSelfCheck(onError) },
-                            style = ClayButtonStyle.Filled,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("run_self_check_button")
-                        ) {
-                            Icon(Icons.Default.HealthAndSafety, contentDescription = null)
-                            Spacer(Modifier.width(Space.xs))
-                            Text(if (state.isScanning) "Scanning…" else "Run self-check")
+                                ClayButton(
+                                    onClick = { viewModel.runSelfCheck(onError) },
+                                    style = ClayButtonStyle.Filled,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("run_self_check_button")
+                                ) {
+                                    Icon(Icons.Default.HealthAndSafety, contentDescription = null)
+                                    Spacer(Modifier.width(Space.xs))
+                                    Text(if (state.isScanning) "Scanning…" else "Run self-check")
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Space.m)
+                            ) {
+                                ClayButton(
+                                    onClick = {
+                                        val report = viewModel.buildDiagnosticsReport()
+                                        runCatching {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            val clip = ClipData.newPlainText("Hisaab Diagnostics", report)
+                                            clipboard.setPrimaryClip(clip)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("Diagnostics report copied to clipboard")
+                                            }
+                                        }.onFailure { err ->
+                                            onError(err.message ?: "Failed to copy diagnostics report.")
+                                        }
+                                    },
+                                    style = ClayButtonStyle.Tonal,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("copy_diagnostics_button")
+                                ) {
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null)
+                                    Spacer(Modifier.width(Space.xs))
+                                    Text("Copy report")
+                                }
+
+                                ClayButton(
+                                    onClick = { viewModel.runSelfCheck(onError) },
+                                    style = ClayButtonStyle.Filled,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("run_self_check_button")
+                                ) {
+                                    Icon(Icons.Default.HealthAndSafety, contentDescription = null)
+                                    Spacer(Modifier.width(Space.xs))
+                                    Text(if (state.isScanning) "Scanning…" else "Run self-check")
+                                }
+                            }
                         }
                     }
                 }
@@ -379,13 +438,14 @@ private fun DiagnosticRow(label: String, value: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = Space.xs),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(Space.m),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = HisaabTheme.colors.inkSecondary
+            color = HisaabTheme.colors.inkSecondary,
+            modifier = Modifier.weight(1f)
         )
         Text(
             text = value,

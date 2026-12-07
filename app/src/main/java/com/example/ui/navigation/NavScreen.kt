@@ -2,10 +2,10 @@ package com.example.ui.navigation
 
 import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Home
@@ -51,7 +51,7 @@ sealed class NavScreen(
     object Kameti : NavScreen("kameti", "Committees", Icons.Default.Savings)
     object Goals : NavScreen("goals", "Savings Goals", Icons.Default.Savings)
     object NetWorth : NavScreen("net_worth", "Net Worth", Icons.Default.AccountBalance)
-    object BillSplitter : NavScreen("bill_splitter", "Split Bill", Icons.Default.CallSplit) {
+    object BillSplitter : NavScreen("bill_splitter", "Split Bill", Icons.AutoMirrored.Filled.CallSplit) {
         const val routePattern = "bill_splitter?totalPaisa={totalPaisa}&peopleCount={peopleCount}"
         fun createRoute(totalPaisa: Long? = null, peopleCount: Int? = null): String {
             val totalArg = totalPaisa ?: -1L

@@ -11,16 +11,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.money.PkrFormatter
 import com.example.core.zakat.ZakatProgressCalculator
@@ -49,9 +46,13 @@ import com.example.data.model.CharityRecordEntity
 import com.example.domain.Money
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FilterPillOption
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.HisaabFilterRow
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.components.hisaabSwitchColors
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -142,10 +143,10 @@ fun CharityLogContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(Space.l),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(Space.s),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("Total Recorded Charity", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                                 Text(
                                     text = if (privacyMode) "Rs. ••••••" else PkrFormatter.format(totalCharity),
@@ -181,20 +182,24 @@ fun CharityLogContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(Space.s),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = record.recipientName.ifEmpty { record.category.name },
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = colors.ink
+                                    color = colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "${record.category.name}" + if (record.note.isNotBlank()) " · ${record.note}" else "",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = colors.inkSecondary
+                                    color = colors.inkSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Text(
@@ -244,128 +249,17 @@ fun AddCharityPaymentDialog(
         CharityCategory.entries.take(4).map { FilterPillOption(it, it.name.lowercase().replaceFirstChar { c -> c.uppercase() }) }
     }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 500.dp),
-        shape = RoundedCornerShape(Radius.l),
-        containerColor = colors.surfaceRaised,
-        title = {
-            Text(
-                "Record Charity Disbursement",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.ink
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        title = "Record Charity Disbursement",
+        actions = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                HisaabFilterRow(
-                    options = categoryOptions,
-                    selectedValue = category,
-                    onSelect = { category = it },
-                    contentPadding = PaddingValues(0.dp)
-                )
-
-                Column {
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Amount (PKR) *") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        isError = amountError != null,
-                        shape = RoundedCornerShape(Radius.m),
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    InlineErrorText(amountError)
-                }
-
-                OutlinedTextField(
-                    value = recipient,
-                    onValueChange = { recipient = it },
-                    label = { Text("Recipient or Organization (Optional)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(Radius.m),
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (accounts.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = Sizes.minTouch)
-                            .clickable { recordCashMovement = !recordCashMovement },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Deduct from Wallet", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = colors.ink)
-                            Text("Also log an expense in your ledger", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
-                        }
-                        Switch(
-                            checked = recordCashMovement,
-                            onCheckedChange = { recordCashMovement = it }
-                        )
-                    }
-
-                    if (recordCashMovement) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            accounts.forEach { acc ->
-                                val isSelected = acc.id == selectedAccountId
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(min = Sizes.minTouch)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .border(
-                                            1.dp,
-                                            if (isSelected) colors.primary else colors.outline,
-                                            RoundedCornerShape(10.dp)
-                                        )
-                                        .clickable { selectedAccountId = acc.id },
-                                    color = if (isSelected) colors.primaryContainer else colors.surface
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isSelected) "●" else "○",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary,
-                                            modifier = Modifier.padding(end = 8.dp)
-                                        )
-                                        Text(
-                                            text = acc.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = if (isSelected) colors.onPrimaryContainer else colors.ink,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Notes (Optional)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(Radius.m),
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Text("Cancel", color = colors.inkSecondary)
             }
-        },
-        confirmButton = {
-            Button(
+            GlassButton(
                 onClick = {
                     val amount = parsedAmount ?: 0L
                     if (amount > 0L) {
@@ -381,24 +275,112 @@ fun AddCharityPaymentDialog(
                     }
                 },
                 enabled = parsedAmount != null && parsedAmount > 0L,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary
-                ),
-                shape = RoundedCornerShape(Radius.m),
-                modifier = Modifier.heightIn(min = 48.dp)
+                variant = GlassButtonVariant.Primary
             ) {
                 Text("Confirm & Record")
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
+        }
+    ) {
+        HisaabFilterRow(
+            options = categoryOptions,
+            selectedValue = category,
+            onSelect = { category = it },
+            contentPadding = PaddingValues(0.dp)
+        )
+
+        Column {
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                label = { Text("Amount (PKR) *") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                isError = amountError != null,
                 shape = RoundedCornerShape(Radius.m),
-                modifier = Modifier.heightIn(min = 48.dp)
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            InlineErrorText(amountError)
+        }
+
+        OutlinedTextField(
+            value = recipient,
+            onValueChange = { recipient = it },
+            label = { Text("Recipient or Organization (Optional)") },
+            singleLine = true,
+            shape = RoundedCornerShape(Radius.m),
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (accounts.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Sizes.minTouch)
+                    .clickable { recordCashMovement = !recordCashMovement },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Cancel", color = colors.inkSecondary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Deduct from Wallet", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = colors.ink)
+                    Text("Also log an expense in your ledger", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                }
+                Switch(
+                    checked = recordCashMovement,
+                    onCheckedChange = { recordCashMovement = it },
+                    colors = hisaabSwitchColors()
+                )
+            }
+
+            if (recordCashMovement) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    accounts.forEach { acc ->
+                        val isSelected = acc.id == selectedAccountId
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = Sizes.minTouch)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(
+                                    1.dp,
+                                    if (isSelected) colors.primary else colors.outline,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { selectedAccountId = acc.id },
+                            color = if (isSelected) colors.primaryContainer else colors.surface
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                            ) {
+                                Text(
+                                    text = if (isSelected) "●" else "○",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary,
+                                    modifier = Modifier.padding(end = 8.dp)
+                                )
+                                Text(
+                                    text = acc.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.ink,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-    )
+
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text("Notes (Optional)") },
+            singleLine = true,
+            shape = RoundedCornerShape(Radius.m),
+            colors = hisaabOutlinedTextFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }

@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.view.WindowManager
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.WorkManager
 import com.example.core.finance.android.FinanceReminderScheduler
 import com.example.data.database.HisaabDatabase
@@ -27,7 +28,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.Executors
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
@@ -138,6 +138,7 @@ class SecurityManager internal constructor(
     private val lockTimeoutMs: Long = 15_000L
     private var startedActivityCount: Int = 0
     private var activeCancellationSignal: CancellationSignal? = null
+    private val pinLock = Any()
 
     init {
         migrateLegacyPlaintextPinIfPresent()
@@ -163,27 +164,29 @@ class SecurityManager internal constructor(
      * raw preference immediately so plaintext PINs never remain persisted on disk.
      */
     private fun migrateLegacyPlaintextPinIfPresent() {
-        val legacyPin = prefs.getString(KEY_LEGACY_PLAINTEXT_PIN, null) ?: return
-        val editor = prefs.edit().remove(KEY_LEGACY_PLAINTEXT_PIN)
-        if (VaultPinCodec.isValidPinFormat(legacyPin) && prefs.getString(KEY_PIN_HASH, null).isNullOrBlank()) {
-            editor.putString(KEY_PIN_HASH, VaultPinCodec.hashPin(legacyPin, pinIterations))
-            editor.putInt(KEY_PIN_LENGTH, legacyPin.length)
+        synchronized(pinLock) {
+            val legacyPin = prefs.getString(KEY_LEGACY_PLAINTEXT_PIN, null) ?: return
+            val editor = prefs.edit().remove(KEY_LEGACY_PLAINTEXT_PIN)
+            if (VaultPinCodec.isValidPinFormat(legacyPin) && prefs.getString(KEY_PIN_HASH, null).isNullOrBlank()) {
+                editor.putString(KEY_PIN_HASH, VaultPinCodec.hashPin(legacyPin, pinIterations))
+                editor.putInt(KEY_PIN_LENGTH, legacyPin.length)
+            }
+            editor.apply()
         }
-        editor.commit()
     }
 
     private fun sanitizeLockoutTimestamp(rawUntilMs: Long): Long {
         if (rawUntilMs <= 0L) return 0L
         val now = wallClockMs()
         if (now >= rawUntilMs) {
-            prefs.edit().putLong(KEY_LOCKOUT_UNTIL_MS, 0L).commit()
+            prefs.edit().putLong(KEY_LOCKOUT_UNTIL_MS, 0L).apply()
             return 0L
         }
         val diff = rawUntilMs - now
         if (diff > MAX_LOCKOUT_MS) {
             // Protect against manual/system wall clock jumping backward
             val clamped = now + MAX_LOCKOUT_MS
-            prefs.edit().putLong(KEY_LOCKOUT_UNTIL_MS, clamped).commit()
+            prefs.edit().putLong(KEY_LOCKOUT_UNTIL_MS, clamped).apply()
             return clamped
         }
         return rawUntilMs
@@ -277,11 +280,14 @@ class SecurityManager internal constructor(
     fun verifyPin(pin: String): Boolean =
         attemptPinVerification(pin) is PinVerificationResult.Success
 
-    fun attemptPinVerification(pin: String): PinVerificationResult {
+    suspend fun attemptPinVerificationAsync(pin: String): PinVerificationResult =
+        withContext(Dispatchers.Default) { attemptPinVerification(pin) }
+
+    fun attemptPinVerification(pin: String): PinVerificationResult = synchronized(pinLock) {
         migrateLegacyPlaintextPinIfPresent()
         val remainingLockout = getRemainingLockoutMs()
         if (remainingLockout > 0L) {
-            return PinVerificationResult.LockedOut(
+            return@synchronized PinVerificationResult.LockedOut(
                 remainingMs = remainingLockout,
                 failedAttempts = _failedAttempts.value
             )
@@ -290,10 +296,10 @@ class SecurityManager internal constructor(
         val storedHash = prefs.getString(KEY_PIN_HASH, null)
         if (storedHash.isNullOrBlank()) {
             // Never accept any hardcoded default PIN such as "1234"
-            return PinVerificationResult.NotConfigured
+            return@synchronized PinVerificationResult.NotConfigured
         }
 
-        return if (VaultPinCodec.verify(pin, storedHash)) {
+        if (VaultPinCodec.verify(pin, storedHash)) {
             clearFailedAttemptState()
             PinVerificationResult.Success
         } else {
@@ -303,7 +309,7 @@ class SecurityManager internal constructor(
             prefs.edit()
                 .putInt(KEY_FAILED_ATTEMPTS, nextFailures)
                 .putLong(KEY_LOCKOUT_UNTIL_MS, untilMs)
-                .commit()
+                .apply()
             _failedAttempts.value = nextFailures
             _lockoutUntilEpochMs.value = untilMs
             if (cooldownMs > 0L) {
@@ -324,12 +330,16 @@ class SecurityManager internal constructor(
         prefs.edit()
             .putInt(KEY_FAILED_ATTEMPTS, 0)
             .putLong(KEY_LOCKOUT_UNTIL_MS, 0L)
-            .commit()
+            .apply()
         _failedAttempts.value = 0
         _lockoutUntilEpochMs.value = 0L
     }
 
-    fun setVaultPin(newPin: String) {
+    suspend fun setVaultPinAsync(newPin: String) = withContext(Dispatchers.Default) {
+        setVaultPin(newPin)
+    }
+
+    fun setVaultPin(newPin: String) = synchronized(pinLock) {
         require(VaultPinCodec.isValidPinFormat(newPin)) { "Vault PIN must be 4 to 6 numeric digits" }
         val hash = VaultPinCodec.hashPin(newPin, pinIterations)
         prefs.edit()
@@ -338,7 +348,7 @@ class SecurityManager internal constructor(
             .putInt(KEY_PIN_LENGTH, newPin.length)
             .putInt(KEY_FAILED_ATTEMPTS, 0)
             .putLong(KEY_LOCKOUT_UNTIL_MS, 0L)
-            .commit()
+            .apply()
         _pinLength.value = newPin.length
         _failedAttempts.value = 0
         _lockoutUntilEpochMs.value = 0L
@@ -353,7 +363,7 @@ class SecurityManager internal constructor(
         if (enabled && !hasVaultPin()) {
             return false
         }
-        prefs.edit().putBoolean(KEY_LOCK_ENABLED, enabled).commit()
+        prefs.edit().putBoolean(KEY_LOCK_ENABLED, enabled).apply()
         _isLockConfigured.value = enabled
         if (!enabled) {
             _isLocked.value = false
@@ -363,12 +373,12 @@ class SecurityManager internal constructor(
     }
 
     fun setBiometricEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).commit()
+        prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply()
         _isBiometricEnabled.value = enabled
     }
 
     fun setFlagSecureEnabled(activity: Activity?, enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_FLAG_SECURE_ENABLED, enabled).commit()
+        prefs.edit().putBoolean(KEY_FLAG_SECURE_ENABLED, enabled).apply()
         _isFlagSecureEnabled.value = enabled
         activity?.let { applyFlagSecure(it, enabled) }
     }
@@ -408,6 +418,9 @@ class SecurityManager internal constructor(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
+        if (activity.isFinishing || activity.isDestroyed) {
+            return
+        }
         val status = getBiometricStatus()
         if (status != BiometricStatus.AVAILABLE) {
             onError(status.description)
@@ -416,74 +429,79 @@ class SecurityManager internal constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             cancelBiometricPrompt()
 
-            val executor = Executors.newSingleThreadExecutor()
+            val executor = ContextCompat.getMainExecutor(activity)
             val signal = CancellationSignal()
             activeCancellationSignal = signal
 
-            val builder = BiometricPrompt.Builder(activity)
-                .setTitle("Hisaab Do Bhai Vault")
-                .setSubtitle(
-                    if (isRecovery) "Verify identity to reset your Vault PIN"
-                    else "Authenticate with biometrics to unlock"
-                )
-                .setDescription("Verify your identity to unlock your local ledger")
-                .setNegativeButton("Use Vault PIN", executor) { _, _ ->
-                    activity.runOnUiThread {
-                        onError("Enter your Vault PIN below")
+            runCatching {
+                val builder = BiometricPrompt.Builder(activity)
+                    .setTitle("Hisaab Do Bhai Vault")
+                    .setSubtitle(
+                        if (isRecovery) "Verify identity to reset your Vault PIN"
+                        else "Authenticate with biometrics to unlock"
+                    )
+                    .setDescription("Verify your identity to unlock your local ledger")
+                    .setNegativeButton("Use Vault PIN", executor) { _, _ ->
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            onError("Enter your Vault PIN below")
+                        }
                     }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                val prompt = builder.build()
+
+                prompt.authenticate(signal, executor, object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                        super.onAuthenticationSucceeded(result)
+                        activeCancellationSignal = null
+                        clearFailedAttemptState()
+                        if (isRecovery) {
+                            _mustResetPinAfterRecovery.value = true
+                        }
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            unlock()
+                            onSuccess()
+                        }
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                        super.onAuthenticationError(errorCode, errString)
+                        activeCancellationSignal = null
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            val friendly = when (errorCode) {
+                                BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
+                                BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> null
+                                BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT ->
+                                    "Too many biometric attempts. Try again later or use your Vault PIN."
+                                BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ->
+                                    "Biometrics locked by system. Unlock device security or use your Vault PIN."
+                                BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ->
+                                    "No biometrics enrolled on this device."
+                                BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+                                BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT ->
+                                    "Biometric sensor unavailable."
+                                else -> errString?.toString() ?: "Biometric authentication unavailable"
+                            }
+                            if (friendly != null) {
+                                onError(friendly)
+                            }
+                        }
+                    }
+
+                    override fun onAuthenticationFailed() {
+                        super.onAuthenticationFailed()
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            onError("Biometric not recognized. Try again or enter your Vault PIN.")
+                        }
+                    }
+                })
+            }.onFailure {
+                activeCancellationSignal = null
+                onError("Biometric prompt unavailable. Enter your Vault PIN.")
             }
-
-            val prompt = builder.build()
-
-            prompt.authenticate(signal, executor, object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-                    super.onAuthenticationSucceeded(result)
-                    activeCancellationSignal = null
-                    clearFailedAttemptState()
-                    if (isRecovery) {
-                        _mustResetPinAfterRecovery.value = true
-                    }
-                    activity.runOnUiThread {
-                        unlock()
-                        onSuccess()
-                    }
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                    super.onAuthenticationError(errorCode, errString)
-                    activeCancellationSignal = null
-                    activity.runOnUiThread {
-                        val friendly = when (errorCode) {
-                            BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
-                            BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> null
-                            BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT ->
-                                "Too many biometric attempts. Try again later or use your Vault PIN."
-                            BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT ->
-                                "Biometrics locked by system. Unlock device security or use your Vault PIN."
-                            BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ->
-                                "No biometrics enrolled on this device."
-                            BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE,
-                            BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT ->
-                                "Biometric sensor unavailable."
-                            else -> errString?.toString() ?: "Biometric authentication unavailable"
-                        }
-                        if (friendly != null) {
-                            onError(friendly)
-                        }
-                    }
-                }
-
-                override fun onAuthenticationFailed() {
-                    super.onAuthenticationFailed()
-                    activity.runOnUiThread {
-                        onError("Biometric not recognized. Try again or enter your Vault PIN.")
-                    }
-                }
-            })
         } else {
             onError("Biometrics not supported on this Android version")
         }

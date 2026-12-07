@@ -264,21 +264,159 @@ class DatabaseMigration5To6Test {
             WHERE (fromAccountId = $accountId OR toAccountId = $accountId) AND voidedAtEpochMs IS NULL
         """.trimIndent())
         var total = opening
-        while (txCursor.moveToNext()) {
-            val type = txCursor.getString(0)
-            val amount = txCursor.getLong(1)
-            val from = if (txCursor.isNull(2)) null else txCursor.getLong(2)
-            val to = if (txCursor.isNull(3)) null else txCursor.getLong(3)
-            when (type) {
-                "INCOME" -> total += amount
-                "EXPENSE" -> total -= amount
-                "TRANSFER" -> {
-                    if (from == accountId) total -= amount
-                    if (to == accountId) total += amount
+            while (txCursor.moveToNext()) {
+                val type = txCursor.getString(0)
+                val amount = txCursor.getLong(1)
+                val from = if (txCursor.isNull(2)) null else txCursor.getLong(2)
+                val to = if (txCursor.isNull(3)) null else txCursor.getLong(3)
+                when (type) {
+                    "INCOME" -> total += amount
+                    "EXPENSE" -> total -= amount
+                    "TRANSFER" -> {
+                        if (from == accountId) total -= amount
+                        if (to == accountId) total += amount
+                    }
                 }
             }
+            txCursor.close()
+            return total
         }
-        txCursor.close()
-        return total
+
+    @Test
+    fun migration_5_to_6_matchesExportedRoomSchemasAndAllDaosSmokeTest() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_full_schema_v5_to_v6.db"
+        context.deleteDatabase(dbName)
+
+        fun resolveSchemaFile(version: Int): java.io.File {
+            val rel = "schemas/com.example.data.database.HisaabDatabase/$version.json"
+            val candidates = listOf(java.io.File(rel), java.io.File("app/$rel"))
+            return candidates.firstOrNull { it.exists() }
+                ?: error("Could not locate Room schema $rel from ${java.io.File(".").absolutePath}")
+        }
+
+        val v5Json = org.json.JSONObject(resolveSchemaFile(5).readText()).getJSONObject("database")
+        val v6Json = org.json.JSONObject(resolveSchemaFile(6).readText()).getJSONObject("database")
+
+        // 1. Create exact v5 schema from exported 5.json
+        val v5Config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(dbName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(5) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    val entities = v5Json.getJSONArray("entities")
+                    for (i in 0 until entities.length()) {
+                        val entity = entities.getJSONObject(i)
+                        val tableName = entity.getString("tableName")
+                        val createSql = entity.getString("createSql").replace("\${TABLE_NAME}", tableName)
+                        db.execSQL(createSql)
+                        val indices = entity.optJSONArray("indices")
+                        if (indices != null) {
+                            for (j in 0 until indices.length()) {
+                                val idx = indices.getJSONObject(j)
+                                val idxSql = idx.getString("createSql").replace("\${TABLE_NAME}", tableName)
+                                db.execSQL(idxSql)
+                            }
+                        }
+                    }
+                    val setupQueries = v5Json.optJSONArray("setupQueries")
+                    if (setupQueries != null) {
+                        for (i in 0 until setupQueries.length()) {
+                            db.execSQL(setupQueries.getString(i))
+                        }
+                    }
+                    // Insert representative v5 records
+                    db.execSQL("INSERT INTO accounts (id, name, type, openingBalancePaisa, colorHex, isArchived, createdAtEpochMs) VALUES (1, 'Cash', 'CASH_WALLET', 100000, '#7C9A6B', 0, 1000)")
+                    db.execSQL("INSERT INTO kameti (id, name, memberCount, contributionPaisa, cadence, startDateEpochDay, totalInstallments, myPayoutInstallment, expectedPayoutPaisa, status, note, archived, createdAtEpochMs, updatedAtEpochMs) VALUES (1, 'Family BC', 4, 500000, 'MONTHLY', 20000, 4, 2, 2000000, 'ACTIVE', '', 0, 1000, 1000)")
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+            })
+            .build()
+
+        FrameworkSQLiteOpenHelperFactory().create(v5Config).use { rawHelper ->
+            rawHelper.writableDatabase.close()
+        }
+
+        // 2. Open with Room so MIGRATION_5_6 + RoomOpenHelper.onValidateSchema runs against all 26 entities
+        val roomDb = androidx.room.Room.databaseBuilder(
+            context,
+            com.example.data.database.HisaabDatabase::class.java,
+            dbName
+        )
+            .addMigrations(com.example.data.database.MIGRATION_4_5, MIGRATION_5_6)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val writableDb = roomDb.openHelper.writableDatabase
+            val expectedEntities = v6Json.getJSONArray("entities")
+            assertEquals(26, expectedEntities.length())
+
+            for (i in 0 until expectedEntities.length()) {
+                val entity = expectedEntities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                writableDb.query("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use { c ->
+                    assertTrue("Missing migrated table: $table", c.moveToFirst())
+                }
+                val expectedCols = mutableSetOf<String>()
+                val fields = entity.getJSONArray("fields")
+                for (f in 0 until fields.length()) {
+                    expectedCols.add(fields.getJSONObject(f).getString("columnName"))
+                }
+                val actualCols = mutableSetOf<String>()
+                writableDb.query("PRAGMA table_info(`$table`)").use { c ->
+                    val nameIdx = c.getColumnIndex("name")
+                    while (c.moveToNext()) {
+                        actualCols.add(c.getString(nameIdx))
+                    }
+                }
+                assertEquals("Column mismatch on $table", expectedCols, actualCols)
+            }
+
+            writableDb.query("PRAGMA foreign_key_check").use { fk ->
+                assertFalse("Foreign key violations after full v5->v6 migration", fk.moveToFirst())
+            }
+
+            // 3. DAO smoke tests on v6 tables & preserved v5 rows
+            kotlinx.coroutines.runBlocking {
+                val dao = roomDb.dao()
+                assertEquals(1, dao.getAllAccountsList().size)
+                assertEquals(1, dao.getKametiById(1L)?.let { 1 } ?: 0)
+
+                val mosqueId = roomDb.prayerDao().insertMosque(
+                    com.example.data.model.MosqueEntity(name = "Masjid Noor", area = "DHA", isPrimary = true)
+                )
+                assertTrue(mosqueId > 0L)
+                roomDb.prayerDao().upsertRule(
+                    com.example.data.model.MosqueJamaatEntity(
+                        mosqueId = mosqueId,
+                        prayer = "FAJR",
+                        mode = "FIXED",
+                        fixedMinute = 330,
+                        effectiveFromEpochDay = 20000L
+                    )
+                )
+                roomDb.settingDao().putAll(
+                    listOf(com.example.data.model.AppSettingEntity("prayer.cityName", "Karachi"))
+                )
+                assertEquals("Karachi", roomDb.settingDao().getAll("prayer.").firstOrNull()?.value)
+
+                val goalId = roomDb.goalDao().insertGoal(
+                    com.example.data.model.SavingsGoalEntity(
+                        name = "Hajj Fund",
+                        targetPaisa = 5_000_000L,
+                        createdAtEpochMs = System.currentTimeMillis()
+                    )
+                )
+                assertTrue(goalId > 0L)
+                roomDb.templateDao().insert(
+                    com.example.data.model.TxnTemplateEntity(label = "Chai", type = "EXPENSE", amountPaisa = 15_000L)
+                )
+                assertEquals(1, roomDb.templateDao().allOnce().size)
+            }
+        } finally {
+            roomDb.close()
+            context.deleteDatabase(dbName)
+        }
     }
 }

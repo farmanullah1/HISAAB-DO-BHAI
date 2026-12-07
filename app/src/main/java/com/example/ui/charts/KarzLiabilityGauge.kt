@@ -8,6 +8,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,48 +41,56 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.KarzSummary
 import com.example.domain.Money
+import com.example.ui.components.GlassCard
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
+import com.example.ui.theme.Radius
+import com.example.ui.theme.Space
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KarzLiabilityGauge(
     karzSummary: KarzSummary?,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
-    val animationProgress = remember { Animatable(0f) }
+    val glass = HisaabTheme.glass
+    val reduceMotion = LocalReduceMotion.current
+    val animationProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
 
-    LaunchedEffect(karzSummary) {
-        animationProgress.snapTo(0f)
-        animationProgress.animateTo(1f, tween(800))
+    LaunchedEffect(karzSummary, reduceMotion) {
+        if (reduceMotion) {
+            animationProgress.snapTo(1f)
+        } else {
+            animationProgress.snapTo(0f)
+            animationProgress.animateTo(1f, tween(Motion.SLOW))
+        }
     }
 
     val receivables = karzSummary?.totalGavePaisa ?: 0L
     val payables = karzSummary?.totalTookPaisa ?: 0L
     val netBalance = karzSummary?.netKarzPaisa ?: 0L
+    val hasActiveDebt = (receivables + payables) > 0L
     val totalVolume = (receivables + payables).coerceAtLeast(1L)
+    val receivableRatio = if (hasActiveDebt) (receivables.toFloat() / totalVolume.toFloat()).coerceIn(0f, 1f) else 0f
 
-    val receivableRatio = (receivables.toFloat() / totalVolume.toFloat()).coerceIn(0f, 1f)
-
-    Surface(
+    GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
             .testTag("karz_liability_gauge"),
-        color = colors.surfaceRaised,
-        contentColor = colors.ink,
-        shape = RoundedCornerShape(20.dp)
+        contentPadding = PaddingValues(Space.l)
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(Space.xs)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.padding(end = Space.s)) {
                     Text(
                         text = "DEBT RATIO & LIQUIDITY GAUGE",
                         style = MaterialTheme.typography.labelSmall,
@@ -95,6 +105,7 @@ fun KarzLiabilityGauge(
                 }
 
                 val (badgeText, badgeBg, badgeColor) = when {
+                    !hasActiveDebt -> Triple("No Active Debt", glass.subtleFill, colors.inkSecondary)
                     receivables > payables * 1.5 -> Triple("Strong Asset", colors.income.copy(alpha = 0.15f), colors.income)
                     receivables >= payables -> Triple("Balanced Position", colors.primaryContainer, colors.onPrimaryContainer)
                     else -> Triple("Heavy Payable", colors.expense.copy(alpha = 0.15f), colors.expense)
@@ -102,7 +113,7 @@ fun KarzLiabilityGauge(
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(Radius.s))
                         .background(badgeBg)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
@@ -128,7 +139,9 @@ fun KarzLiabilityGauge(
                     modifier = Modifier.size(width = 220.dp, height = 120.dp)
                 ) {
                     val strokeWidth = 24.dp.toPx()
-                    val arcSize = Size(size.width - strokeWidth, (size.width - strokeWidth))
+                    val arcDim = size.width - strokeWidth
+                    if (arcDim <= 0f || size.height <= 0f) return@Canvas
+                    val arcSize = Size(arcDim, arcDim)
                     val topLeft = Offset(strokeWidth / 2f, 0f)
 
                     drawArc(
@@ -141,30 +154,32 @@ fun KarzLiabilityGauge(
                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                     )
 
-                    val recSweep = 180f * receivableRatio * animationProgress.value
-                    if (recSweep > 0) {
-                        drawArc(
-                            color = incomeColor,
-                            startAngle = 180f,
-                            sweepAngle = recSweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                        )
-                    }
+                    if (hasActiveDebt) {
+                        val recSweep = 180f * receivableRatio * animationProgress.value
+                        if (recSweep > 0f) {
+                            drawArc(
+                                color = incomeColor,
+                                startAngle = 180f,
+                                sweepAngle = recSweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
 
-                    val paySweep = 180f * (1f - receivableRatio) * animationProgress.value
-                    if (paySweep > 0) {
-                        drawArc(
-                            color = expenseColor,
-                            startAngle = 0f,
-                            sweepAngle = -paySweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                        )
+                        val paySweep = 180f * (1f - receivableRatio) * animationProgress.value
+                        if (paySweep > 0f) {
+                            drawArc(
+                                color = expenseColor,
+                                startAngle = 0f,
+                                sweepAngle = -paySweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                            )
+                        }
                     }
                 }
 
@@ -173,7 +188,11 @@ fun KarzLiabilityGauge(
                     modifier = Modifier.padding(bottom = 6.dp)
                 ) {
                     Text(
-                        text = if (netBalance >= 0) "Net Receivable" else "Net Payable",
+                        text = when {
+                            !hasActiveDebt -> "Net Balance"
+                            netBalance >= 0 -> "Net Receivable"
+                            else -> "Net Payable"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.inkSecondary
                     )
@@ -181,7 +200,11 @@ fun KarzLiabilityGauge(
                         text = Money.formatPkr(kotlin.math.abs(netBalance)),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (netBalance >= 0) colors.income else colors.expense
+                        color = when {
+                            !hasActiveDebt -> colors.ink
+                            netBalance >= 0 -> colors.income
+                            else -> colors.expense
+                        }
                     )
                 }
             }
@@ -191,14 +214,17 @@ fun KarzLiabilityGauge(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, colors.outline, RoundedCornerShape(Radius.m))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.CallReceived,
                         contentDescription = null,
@@ -214,7 +240,10 @@ fun KarzLiabilityGauge(
 
                 Box(modifier = Modifier.width(1.dp).height(24.dp).background(colors.outline))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.CallMade,
                         contentDescription = null,

@@ -9,13 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,12 +25,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.money.PkrFormatter
 import com.example.data.repository.HisaabRepository
 import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassProgress
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 
 @Composable
@@ -48,10 +52,11 @@ fun SavingsGoalsPreviewCard(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
@@ -69,22 +74,29 @@ fun SavingsGoalsPreviewCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Savings Goals & Jars",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.ink
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = if (goals.isEmpty()) "Set aside money for upcoming targets" else "${goals.size} active savings jars",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary
+                        color = colors.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            TextButton(onClick = onManageGoals) {
+            TextButton(
+                onClick = onManageGoals,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
                 Text(if (goals.isEmpty()) "Create" else "Manage", color = colors.primary)
             }
         }
@@ -102,8 +114,12 @@ fun SavingsGoalsPreviewCard(
                             Text(
                                 text = item.goal.name,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = colors.ink
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
+                            Spacer(Modifier.width(Space.s))
                             val savedText = if (privacyMode) "Rs. ••••" else PkrFormatter.format(item.savedPaisa)
                             val targetText = if (privacyMode) "Rs. ••••" else PkrFormatter.format(item.goal.targetPaisa)
                             Text(
@@ -114,14 +130,10 @@ fun SavingsGoalsPreviewCard(
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { item.progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(Radius.pill)),
-                            color = if (item.isCompleted) colors.income else colors.primary,
-                            trackColor = colors.surfaceSunken
+                        GlassProgress(
+                            progress = item.progress,
+                            indicatorColor = if (item.isCompleted) colors.income else colors.primary,
+                            height = 6.dp
                         )
                     }
                 }

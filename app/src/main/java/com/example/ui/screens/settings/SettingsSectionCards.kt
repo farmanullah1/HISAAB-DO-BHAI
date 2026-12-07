@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,8 +30,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.example.ui.components.GlassCard
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
+import com.example.ui.theme.Space
 import java.io.File
 
 @Composable
@@ -42,62 +46,55 @@ fun ClaySectionCard(
     content: @Composable () -> Unit
 ) {
     val colors = HisaabTheme.colors
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(1.dp, colors.outline, RoundedCornerShape(18.dp)),
-        color = colors.surface,
-        shape = RoundedCornerShape(18.dp)
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        variant = GlassVariant.Card,
+        shape = RoundedCornerShape(Radius.xl),
+        contentPadding = PaddingValues(18.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkSecondary,
-                    letterSpacing = 0.8.sp
-                )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkSecondary,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.weight(1f, fill = false)
+            )
 
-                if (actionTitle != null && onAction != null) {
+            if (actionTitle != null && onAction != null) {
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .clickable { onAction() }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Box(
                         modifier = Modifier
-                            .heightIn(min = Sizes.minTouch)
-                            .clip(RoundedCornerShape(9999.dp))
-                            .clickable { onAction() }
-                            .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.Center
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(colors.accentContainer)
+                            .border(1.dp, colors.accent.copy(alpha = 0.6f), RoundedCornerShape(Radius.pill))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(9999.dp))
-                                .background(colors.accentContainer)
-                                .border(1.dp, colors.accent.copy(alpha = 0.6f), RoundedCornerShape(9999.dp))
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = actionTitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.ink
-                            )
-                        }
+                        Text(
+                            text = actionTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink
+                        )
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            content()
         }
+
+        Spacer(modifier = Modifier.height(Space.m))
+
+        content()
     }
 }
 
@@ -111,16 +108,22 @@ fun ThemeChoiceTile(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
-    val bgColor = if (isSelected) colors.primaryContainer else colors.surfaceRaised
-    val borderColor = if (isSelected) colors.primary else colors.outline
+    val glass = HisaabTheme.glass
+    val bgColor = if (isSelected) {
+        colors.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.9f else 1f)
+    } else {
+        glass.subtleFill
+    }
+    val borderColor = if (isSelected) colors.primary else glass.borderEdge
     val iconColor = if (isSelected) colors.primary else colors.inkSecondary
     val titleColor = if (isSelected) colors.ink else colors.inkSecondary
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .heightIn(min = Sizes.minTouch)
+            .clip(RoundedCornerShape(Radius.m))
             .background(bgColor)
-            .border(if (isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(if (isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(Radius.m))
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -171,9 +174,10 @@ fun shareExportedBackupFile(
         clipData = ClipData.newRawUri(file.name, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching {
-        context.startActivity(Intent.createChooser(shareIntent, chooserTitle))
-    }.onFailure {
-        onError("No sharing app available on this device")
-    }
+    com.example.ui.util.startActivitySafelyCompat(
+        context = context,
+        intent = shareIntent,
+        chooserTitle = chooserTitle,
+        onFailure = { onError("No sharing app available on this device") }
+    )
 }

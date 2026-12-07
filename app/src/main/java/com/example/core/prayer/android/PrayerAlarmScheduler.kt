@@ -21,38 +21,49 @@ class PrayerAlarmScheduler(private val context: Context) {
         )
         val codes = HashSet<String>()
         for (a in plan) {
-            val pi = pendingIntent(a.requestCode, a)
+            val pi = pendingIntent(a.requestCode, a, zone)
             val at = a.triggerAt.atZone(zone).toInstant().toEpochMilli()
-            try {
+            val scheduled = runCatching {
                 if (canExact) {
                     am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
                 } else {
                     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
                 }
-            } catch (se: SecurityException) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                true
+            }.getOrElse { cause ->
+                if (cause is SecurityException) {
+                    runCatching {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                        true
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
             }
-            codes += a.requestCode.toString()
+            if (scheduled) {
+                codes += a.requestCode.toString()
+            }
         }
         prefs.edit().putStringSet("codes", codes).apply()
     }
 
     fun cancelAll() {
         if (am == null) return
+        val defaultZone = ZoneId.systemDefault()
         prefs.getStringSet("codes", emptySet())?.forEach { c ->
             c.toIntOrNull()?.let { code ->
-                am.cancel(pendingIntent(code, null))
+                runCatching { am.cancel(pendingIntent(code, null, defaultZone)) }
             }
         }
         prefs.edit().remove("codes").apply()
     }
 
-    private fun pendingIntent(code: Int, a: PlannedAlarm?): PendingIntent {
+    private fun pendingIntent(code: Int, a: PlannedAlarm?, zone: ZoneId): PendingIntent {
         val i = Intent(context, PrayerAlarmReceiver::class.java).setAction(PrayerAlarmReceiver.ACTION)
         a?.let {
             i.putExtra("prayer", it.displayPrayer.key)
             i.putExtra("kind", it.kind.name)
-            i.putExtra("eventAtMillis", it.eventAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+            i.putExtra("eventAtMillis", it.eventAt.atZone(zone).toInstant().toEpochMilli())
             i.putExtra("mosque", it.mosqueName)
             i.putExtra("lead", it.leadMinutes)
         }

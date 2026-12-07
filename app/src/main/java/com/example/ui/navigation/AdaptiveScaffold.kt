@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -73,7 +75,7 @@ import com.example.ui.theme.rememberWindowClass
 
 data class NavItem(
     val route: String,
-    @StringRes val label: Int,
+    @param:StringRes val label: Int,
     val icon: ImageVector,
     val selectedIcon: ImageVector
 )
@@ -142,12 +144,13 @@ fun AdaptiveScaffold(
                             expanded = cls == WindowClass.Expanded
                         )
                     }
+                    val railBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                     ) {
-                        content(PaddingValues(0.dp))
+                        content(PaddingValues(bottom = railBottomInset))
                     }
                 }
             }
@@ -179,7 +182,7 @@ fun GlassNavigationBar(
             .padding(horizontal = Space.l, vertical = Space.s)
             .fillMaxWidth()
             .widthIn(max = 520.dp)
-            .height(64.dp),
+            .defaultMinSize(minHeight = 64.dp),
         shape = RoundedCornerShape(Radius.pill),
         color = glass.chromeFill,
         border = BorderStroke(1.dp, rimBrush),
@@ -193,7 +196,7 @@ fun GlassNavigationBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { item ->
-                val selected = current?.startsWith(item.route) == true
+                val selected = isRouteSelected(current, item.route)
                 val bg by animateColorAsState(
                     targetValue = if (selected) {
                         c.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.88f else 1f)
@@ -216,6 +219,7 @@ fun GlassNavigationBar(
                             onNavigate(item.route)
                         }
                         .semantics { this.selected = selected }
+                        .testTag("nav_item_${item.route}")
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -273,10 +277,11 @@ fun GlassNavigationRail(
         ) {
             Spacer(Modifier.height(Space.m))
             items.forEach { item ->
-                val selected = currentRoute?.startsWith(item.route) == true
+                val selected = isRouteSelected(currentRoute, item.route)
                 NavigationRailItem(
                     selected = selected,
                     onClick = { onNavigate(item.route) },
+                    modifier = Modifier.testTag("nav_item_${item.route}"),
                     icon = {
                         Icon(
                             imageVector = if (selected) item.selectedIcon else item.icon,
@@ -306,4 +311,11 @@ fun GlassNavigationRail(
             color = glass.borderEdge.copy(alpha = 0.7f)
         )
     }
+}
+
+private fun isRouteSelected(currentRoute: String?, itemRoute: String): Boolean {
+    if (currentRoute == null) return false
+    return currentRoute == itemRoute ||
+        currentRoute.startsWith("$itemRoute/") ||
+        currentRoute.startsWith("$itemRoute?")
 }

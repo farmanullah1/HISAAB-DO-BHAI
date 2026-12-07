@@ -16,12 +16,14 @@ class PrayerTopUpWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
-        val req = OneTimeWorkRequestBuilder<PrayerRescheduleWorker>().build()
-        WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-            PrayerAlarmReceiver.WORK_NAME_RESCHEDULE,
-            ExistingWorkPolicy.REPLACE,
-            req
-        )
+        runCatching {
+            val req = OneTimeWorkRequestBuilder<PrayerRescheduleWorker>().build()
+            WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+                PrayerAlarmReceiver.WORK_NAME_RESCHEDULE,
+                ExistingWorkPolicy.REPLACE,
+                req
+            )
+        }
         return Result.success()
     }
 
@@ -29,12 +31,14 @@ class PrayerTopUpWorker(
         const val WORK_NAME_TOPUP = "prayer-topup"
 
         fun enqueue(context: Context) {
-            val req = PeriodicWorkRequestBuilder<PrayerTopUpWorker>(12, TimeUnit.HOURS).build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                WORK_NAME_TOPUP,
-                ExistingPeriodicWorkPolicy.KEEP,
-                req
-            )
+            runCatching {
+                val req = PeriodicWorkRequestBuilder<PrayerTopUpWorker>(12, TimeUnit.HOURS).build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    WORK_NAME_TOPUP,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    req
+                )
+            }
         }
     }
 }

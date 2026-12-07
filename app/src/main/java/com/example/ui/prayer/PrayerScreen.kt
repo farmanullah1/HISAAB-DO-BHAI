@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -78,9 +79,17 @@ fun PrayerScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = HisaabTheme.colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                com.example.ui.components.GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
+            }
+        },
         topBar = {
             HisaabTopBar(
                 title = stringResource(R.string.prayer_screen_title),
@@ -242,11 +251,13 @@ fun PrayerScreen(
                             )
                         }
 
-                        if (data.settings.isConfigured) {
+                        val qiblaLat = data.settings.latitude
+                        val qiblaLng = data.settings.longitude
+                        if (qiblaLat != null && qiblaLng != null) {
                             item {
                                 QiblaCard(
-                                    latitude = data.settings.latitude!!,
-                                    longitude = data.settings.longitude!!
+                                    latitude = qiblaLat,
+                                    longitude = qiblaLng
                                 )
                             }
                         }

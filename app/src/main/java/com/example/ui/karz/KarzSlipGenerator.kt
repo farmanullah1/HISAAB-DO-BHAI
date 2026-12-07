@@ -9,10 +9,12 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
-import android.widget.Toast
 import androidx.core.content.FileProvider
+import com.example.core.finance.KarzCalculator
+import com.example.core.finance.KarzPersonSummary
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtEventType
+import com.example.data.model.DebtKind
 import com.example.data.model.DebtWithDetails
 import com.example.domain.Money
 import java.io.File
@@ -29,9 +31,36 @@ object KarzSlipGenerator {
         DETAILED_BREAKDOWN
     }
 
+    enum class SlipMode(val label: String, val badgeTitle: String) {
+        REMINDER("Reminder", "PAYMENT REMINDER"),
+        REPAYMENT_RECEIPT("Receipt", "REPAYMENT RECEIPT"),
+        FINAL_SETTLEMENT("Final Settlement", "FINAL SETTLEMENT"),
+        FULL_STATEMENT("Statement", "FULL LEDGER STATEMENT")
+    }
+
+    private fun formatItemSummary(debtDetails: DebtWithDetails): String? {
+        val debt = debtDetails.debt
+        if (debt.kind != DebtKind.ITEM_SERVICE) return null
+        val breakdown = debtDetails.quantityBreakdown
+        val baseLabel = debt.itemDescription.ifBlank { debt.description }.ifBlank { "Item / Service" }
+        if (breakdown != null) {
+            val remStr = KarzCalculator.formatQuantity(breakdown.remainingQuantity)
+            val totStr = KarzCalculator.formatQuantity(breakdown.totalQuantity)
+            val unitSuffix = if (breakdown.unit.isNotBlank()) " ${breakdown.unit}" else ""
+            return "$remStr of $totStr$unitSuffix $baseLabel remaining"
+        }
+        val qtyStr = debt.itemQuantity?.let { KarzCalculator.formatQuantity(it) }
+        return listOfNotNull(
+            qtyStr,
+            debt.itemUnit.takeIf { it.isNotBlank() },
+            baseLabel
+        ).joinToString(" ").trim()
+    }
+
     fun generateReminderText(
         debtDetails: DebtWithDetails,
-        tone: ReminderTone
+        tone: ReminderTone,
+        mode: SlipMode = SlipMode.REMINDER
     ): String {
         val debt = debtDetails.debt
         val personName = debt.personName
@@ -41,14 +70,69 @@ object KarzSlipGenerator {
         val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.US)
         val dueDateStr = debt.dueDateEpochMs?.let { dateFormatter.format(Date(it)) } ?: "Open date"
         val isGave = debt.direction == DebtDirection.I_GAVE
+        val itemSummary = formatItemSummary(debtDetails)
+        val itemLine = if (itemSummary != null) "\nItem / Service: $itemSummary" else ""
+        val latestRepayment = debtDetails.events.lastOrNull { it.type == DebtEventType.REPAYMENT }
+        val latestRepaymentStr = latestRepayment?.let {
+            "${Money.formatPkr(it.amountPaisa)} on ${dateFormatter.format(Date(it.dateEpochMs))}"
+        }
 
-        return when (tone) {
+        if (mode == SlipMode.FINAL_SETTLEMENT && tone == ReminderTone.POLITE_BILINGUAL) {
+            return if (debtDetails.outstandingPaisa == 0L) {
+                """
+Hello $personName,
+
+Thank you! Confirming that our ledger record is now FULLY SETTLED.$itemLine
+Total Amount: $totalPkr
+Total Settled: $repaidPkr
+Remaining Balance: $outstandingPkr
+
+Thank you for your trust and clear hisaab!
+                """.trimIndent()
+            } else {
+                """
+Hello $personName,
+
+Sharing our current settlement summary:$itemLine
+Total Amount: $totalPkr · Settled so far: $repaidPkr
+Final Remaining Balance: $outstandingPkr
+
+Please confirm once the remaining balance is cleared. Thank you!
+                """.trimIndent()
+            }
+        }
+
+        if (mode == SlipMode.REPAYMENT_RECEIPT && tone == ReminderTone.POLITE_BILINGUAL) {
+            val receivedLine = if (latestRepaymentStr != null) {
+                "Latest Payment Recorded: $latestRepaymentStr\n"
+            } else {
+                ""
+            }
+            return """
+Hello $personName,
+
+Confirming receipt on our ledger:$itemLine
+${receivedLine}Total Paid to Date: $repaidPkr
+Remaining Balance: $outstandingPkr
+Due Date: $dueDateStr
+
+JazakAllah / Thank you!
+            """.trimIndent()
+        }
+
+        val effectiveTone = if (mode == SlipMode.FULL_STATEMENT && tone == ReminderTone.POLITE_BILINGUAL) {
+            ReminderTone.DETAILED_BREAKDOWN
+        } else {
+            tone
+        }
+
+        return when (effectiveTone) {
             ReminderTone.POLITE_BILINGUAL -> {
                 if (isGave) {
                     """
 Hello $personName,
 
-Hope you are doing well. Just a gentle reminder regarding our ledger balance:
+Hope you are doing well. Just a gentle reminder regarding our ledger balance:$itemLine
 Outstanding Balance: $outstandingPkr
 (Total: $totalPkr · Repaid: $repaidPkr)
 Due Date: $dueDateStr
@@ -59,7 +143,7 @@ Please let me know at your convenience. Thank you!
                     """
 Hello $personName,
 
-Quick confirmation of our mutual ledger balance:
+Quick confirmation of our mutual ledger balance:$itemLine
 Outstanding Payable: $outstandingPkr
 (Total: $totalPkr · Repaid: $repaidPkr)
 Due Date: $dueDateStr
@@ -70,16 +154,29 @@ I will complete the remaining repayment soon. Thank you!
             }
 
             ReminderTone.FORMAL_BUSINESS -> {
+                val docTitle = when (mode) {
+                    SlipMode.REMINDER -> "HISAAB DO BHAI — STATEMENT SUMMARY"
+                    SlipMode.REPAYMENT_RECEIPT -> "HISAAB DO BHAI — REPAYMENT RECEIPT"
+                    SlipMode.FINAL_SETTLEMENT -> "HISAAB DO BHAI — FINAL SETTLEMENT"
+                    SlipMode.FULL_STATEMENT -> "HISAAB DO BHAI — FULL LEDGER STATEMENT"
+                }
+                val itemBlock = if (itemSummary != null) "\nItem / Service: $itemSummary (Est. Ref.)" else ""
+                val latestBlock = if (mode == SlipMode.REPAYMENT_RECEIPT && latestRepaymentStr != null) {
+                    "\nLatest Receipt: $latestRepaymentStr"
+                } else {
+                    ""
+                }
                 """
-*HISAAB DO BHAI — STATEMENT SUMMARY*
+*$docTitle*
 Client / Person: $personName
-Type: ${if (isGave) "Karz Receivable (I Gave)" else "Karz Payable (I Took)"}
-Due Date: $dueDateStr
+Type: ${if (isGave) "Karz Receivable (I Gave)" else "Karz Payable (I Took)"}$itemBlock
+Due Date: $dueDateStr$latestBlock
 ----------------------------------
 Total Principal: $totalPkr
 Total Repaid:    $repaidPkr
 NET BALANCE:     $outstandingPkr
 ----------------------------------
+Interest/Markup: None (0% Qard Hasan)
 Status: ${if (debtDetails.outstandingPaisa == 0L) "FULLY SETTLED" else "PENDING"}
 Date Generated: ${dateFormatter.format(Date())}
                 """.trimIndent()
@@ -87,37 +184,52 @@ Date Generated: ${dateFormatter.format(Date())}
 
             ReminderTone.DETAILED_BREAKDOWN -> {
                 val sb = StringBuilder()
-                sb.append("📋 *HISAAB DO BHAI — ITEMIZED LEDGER*\n")
+                val header = when (mode) {
+                    SlipMode.REMINDER -> "HISAAB DO BHAI — ITEMIZED LEDGER"
+                    SlipMode.REPAYMENT_RECEIPT -> "HISAAB DO BHAI — PAYMENT RECEIPT"
+                    SlipMode.FINAL_SETTLEMENT -> "HISAAB DO BHAI — FINAL SETTLEMENT LEDGER"
+                    SlipMode.FULL_STATEMENT -> "HISAAB DO BHAI — FULL KARZ STATEMENT"
+                }
+                sb.append("*$header*\n")
                 sb.append("Person: $personName\n")
                 sb.append("Account Direction: ${if (isGave) "Receivable" else "Payable"}\n")
+                if (itemSummary != null) {
+                    sb.append("Item / Service: $itemSummary\n")
+                }
+                sb.append("Interest/Markup: None (0% Qard Hasan)\n")
                 sb.append("Due Date: $dueDateStr\n\n")
-                sb.append("📜 *HISTORY & REPAYMENTS:*\n")
-                sb.append("• Initial Debt (${dateFormatter.format(Date(debt.dateEpochMs))}): $totalPkr\n")
+                sb.append("*HISTORY & REPAYMENTS:*\n")
+                sb.append("• Initial Debt (${dateFormatter.format(Date(debt.dateEpochMs))}): ${Money.formatPkr(debt.originalPrincipalPaisa)}\n")
 
                 debtDetails.events.forEach { event ->
                     val date = dateFormatter.format(Date(event.dateEpochMs))
                     val amt = Money.formatPkr(event.amountPaisa)
+                    val cleanNote = KarzCalculator.displayNote(event.note)
                     when (event.type) {
-                        DebtEventType.REPAYMENT -> sb.append("• Repayment ($date): -$amt (${event.note.ifBlank { "Cash received" }})\n")
-                        DebtEventType.ADDITIONAL_ADVANCE -> sb.append("• Additional Advance ($date): +$amt (${event.note.ifBlank { "Advance" }})\n")
-                        DebtEventType.ADJUSTMENT -> sb.append("• Adjustment ($date): -$amt (${event.note})\n")
-                        DebtEventType.ORIGINAL_ADVANCE -> sb.append("• Opening Advance ($date): +$amt (${event.note.ifBlank { "Opening" }})\n")
-                        DebtEventType.WRITE_OFF -> sb.append("• Written Off ($date): -$amt (${event.note.ifBlank { "Forgiven" }})\n")
+                        DebtEventType.REPAYMENT -> sb.append("• Repayment ($date): -$amt (${cleanNote.ifBlank { "Payment recorded" }})\n")
+                        DebtEventType.ADDITIONAL_ADVANCE -> sb.append("• Additional Advance ($date): +$amt (${cleanNote.ifBlank { "Advance" }})\n")
+                        DebtEventType.ADJUSTMENT -> sb.append("• Adjustment ($date): -$amt ($cleanNote)\n")
+                        DebtEventType.ORIGINAL_ADVANCE -> sb.append("• Opening Advance ($date): +$amt (${cleanNote.ifBlank { "Opening" }})\n")
+                        DebtEventType.WRITE_OFF -> sb.append("• Written Off ($date): -$amt (${cleanNote.ifBlank { "Forgiven" }})\n")
                     }
                 }
 
                 sb.append("\n----------------------------------\n")
                 sb.append("*CURRENT OUTSTANDING: $outstandingPkr*\n")
-                sb.append("Generated with Hisaab Do Bhai (Quiet Ledger)")
+                sb.append("Generated with Hisaab Do Bhai (100% Offline)")
                 sb.toString()
             }
         }
     }
 
     /**
-     * Renders a high-resolution visual Clay-styled Karz slip card as a PNG Bitmap.
+     * Renders a high-resolution visual Frosted Emerald styled Karz slip card as a PNG Bitmap.
      */
-    fun createSlipBitmap(context: Context, debtDetails: DebtWithDetails): Bitmap {
+    fun createSlipBitmap(
+        context: Context,
+        debtDetails: DebtWithDetails,
+        mode: SlipMode = SlipMode.REMINDER
+    ): Bitmap {
         val width = 900
         val height = 1200
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -125,96 +237,101 @@ Date Generated: ${dateFormatter.format(Date())}
 
         val debt = debtDetails.debt
         val isGave = debt.direction == DebtDirection.I_GAVE
+        val isItemService = debt.kind == DebtKind.ITEM_SERVICE
+        val itemSummary = formatItemSummary(debtDetails)
         val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.US)
 
-        // Background Warm Cream
+        // Emerald mist canvas background
         val bgPaint = Paint().apply {
-            color = 0xFFF7F5F0.toInt()
+            color = 0xFFEEF3EF.toInt()
             style = Paint.Style.FILL
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-        // Card Container with Clay drop shadow look
+        // Elevated White Card Container
         val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
             style = Paint.Style.FILL
-            setShadowLayer(24f, 0f, 12f, 0x1A222222)
+            setShadowLayer(24f, 0f, 12f, 0x1A0F241D)
         }
         val cardRect = RectF(50f, 50f, width - 50f, height - 50f)
         canvas.drawRoundRect(cardRect, 32f, 32f, cardPaint)
 
         // Card Border
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFE0DDD5.toInt()
+            color = 0xFFD5E2DA.toInt()
             style = Paint.Style.STROKE
             strokeWidth = 3f
         }
         canvas.drawRoundRect(cardRect, 32f, 32f, borderPaint)
 
         // Header Top Bar
+        val accentHex = if (isGave) 0xFF0E6A52.toInt() else 0xFFC85B3C.toInt()
         val topBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isGave) 0xFF6BA88A.toInt() else 0xFFE07A5F.toInt()
+            color = accentHex
             style = Paint.Style.FILL
         }
-        val topBarRect = RectF(50f, 50f, width - 50f, 170f)
+        val topBarRect = RectF(50f, 50f, width - 50f, 175f)
         canvas.drawRoundRect(topBarRect, 32f, 32f, topBarPaint)
-        // Square off bottom corners of top bar
-        canvas.drawRect(50f, 120f, width - 50f, 170f, topBarPaint)
+        canvas.drawRect(50f, 120f, width - 50f, 175f, topBarPaint)
 
-        // App Title in Header
         val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
-            textSize = 34f
+            textSize = 32f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("HISAAB DO BHAI · LEDGER SLIP", 90f, 125f, headerTextPaint)
+        canvas.drawText("HISAAB DO BHAI · ${mode.badgeTitle}", 90f, 125f, headerTextPaint)
 
         // Direction Badge
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isGave) 0x1A6BA88A else 0x1AE07A5F
+            color = if (isGave) 0x1A0E6A52 else 0x1AC85B3C
             style = Paint.Style.FILL
         }
-        val badgeRect = RectF(90f, 210f, 480f, 270f)
+        val badgeRect = RectF(90f, 210f, 560f, 270f)
         canvas.drawRoundRect(badgeRect, 16f, 16f, badgePaint)
 
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isGave) 0xFF356950.toInt() else 0xFFB34A30.toInt()
-            textSize = 26f
+            color = accentHex
+            textSize = 24f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(
-            if (isGave) "✓ KARZ GIVEN (RECEIVABLE)" else "⚠ KARZ TAKEN (PAYABLE)",
-            110f,
-            250f,
-            badgeTextPaint
-        )
+        val badgeLabel = when {
+            isItemService && isGave -> "ITEM / SERVICE LENT (RECEIVABLE)"
+            isItemService && !isGave -> "ITEM / SERVICE TAKEN (PAYABLE)"
+            isGave -> "KARZ GIVEN (RECEIVABLE)"
+            else -> "KARZ TAKEN (PAYABLE)"
+        }
+        canvas.drawText(badgeLabel, 110f, 249f, badgeTextPaint)
 
         // Person Name
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF2A2826.toInt()
-            textSize = 52f
+            color = 0xFF10201A.toInt()
+            textSize = 50f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         canvas.drawText(debt.personName, 90f, 350f, namePaint)
 
-        // Phone or note
+        // Phone / item subinfo
         val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF7A7670.toInt()
-            textSize = 28f
+            color = 0xFF536B61.toInt()
+            textSize = 26f
         }
-        val subInfo = if (debt.phoneNumber?.isNotBlank() == true) "Phone: ${debt.phoneNumber}" else "Direct Ledger Contact"
+        val subInfo = buildString {
+            if (debt.phoneNumber.isNotBlank()) append("Phone: ${debt.phoneNumber}") else append("Offline Ledger Record")
+            if (itemSummary != null) append("  ·  $itemSummary")
+        }
         canvas.drawText(subInfo, 90f, 395f, subPaint)
 
         // Divider
         val dividerPaint = Paint().apply {
-            color = 0xFFEAE7E0.toInt()
+            color = 0xFFE2ECE6.toInt()
             strokeWidth = 2f
         }
         canvas.drawLine(90f, 430f, width - 90f, 430f, dividerPaint)
 
-        // Big Outstanding Balance Card
+        // Outstanding / Status Box
         val balanceBoxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFAF8F5.toInt()
+            color = 0xFFF7FAF8.toInt()
             style = Paint.Style.FILL
         }
         val balanceBoxRect = RectF(90f, 470f, width - 90f, 650f)
@@ -222,46 +339,50 @@ Date Generated: ${dateFormatter.format(Date())}
         canvas.drawRoundRect(balanceBoxRect, 24f, 24f, borderPaint)
 
         val balanceLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF7A7670.toInt()
-            textSize = 26f
+            color = 0xFF536B61.toInt()
+            textSize = 24f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("CURRENT OUTSTANDING BALANCE", 130f, 525f, balanceLabelPaint)
+        val boxTitle = if (debtDetails.outstandingPaisa == 0L) {
+            "SETTLED BALANCE"
+        } else if (isItemService) {
+            "OUTSTANDING EST. REFERENCE VALUE"
+        } else {
+            "CURRENT OUTSTANDING BALANCE"
+        }
+        canvas.drawText(boxTitle, 130f, 525f, balanceLabelPaint)
 
         val balanceAmountPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isGave) 0xFF2E634A.toInt() else 0xFFC04E32.toInt()
-            textSize = 66f
+            color = accentHex
+            textSize = 62f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         canvas.drawText(Money.formatPkr(debtDetails.outstandingPaisa), 130f, 605f, balanceAmountPaint)
 
         // Summary Statistics Row
         val statLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF8A8680.toInt()
+            color = 0xFF536B61.toInt()
             textSize = 24f
         }
         val statValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF2A2826.toInt()
+            color = 0xFF10201A.toInt()
             textSize = 30f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
-        // Total Principal
         canvas.drawText("Total Principal:", 90f, 720f, statLabelPaint)
         canvas.drawText(Money.formatPkr(debtDetails.totalPrincipalPaisa), 90f, 760f, statValPaint)
 
-        // Total Repaid
-        canvas.drawText("Total Repaid:", 380f, 720f, statLabelPaint)
+        canvas.drawText("Total Settled:", 380f, 720f, statLabelPaint)
         canvas.drawText(Money.formatPkr(debtDetails.totalRepaidPaisa), 380f, 760f, statValPaint)
 
-        // Due Date
         canvas.drawText("Due Date:", 650f, 720f, statLabelPaint)
         val dueDateText = debt.dueDateEpochMs?.let { dateFormatter.format(Date(it)) } ?: "Open"
         canvas.drawText(dueDateText, 650f, 760f, statValPaint)
 
         // Repayment Progress Bar
         val progressBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFEBE8E1.toInt()
+            color = 0xFFE2ECE6.toInt()
             style = Paint.Style.FILL
         }
         val progressRect = RectF(90f, 805f, width - 90f, 825f)
@@ -272,41 +393,40 @@ Date Generated: ${dateFormatter.format(Date())}
         } else 0f
 
         val progressFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isGave) 0xFF6BA88A.toInt() else 0xFFE07A5F.toInt()
+            color = accentHex
             style = Paint.Style.FILL
         }
         val fillWidth = 90f + ((width - 180f) * progress)
         val fillRect = RectF(90f, 805f, fillWidth, 825f)
         canvas.drawRoundRect(fillRect, 10f, 10f, progressFillPaint)
 
-        // Progress text
-        val pctText = "${(progress * 100).toInt()}% Repaid"
+        val pctText = "${(progress * 100).toInt()}% Settled"
         canvas.drawText(pctText, 90f, 865f, statLabelPaint)
 
-        // Notes & Date
-        if (debt.description.isNotBlank()) {
-            canvas.drawText("Item / Purpose: ${debt.description}", 90f, 930f, statLabelPaint)
+        val purposeText = itemSummary ?: debt.description
+        if (purposeText.isNotBlank()) {
+            canvas.drawText("Item / Purpose: $purposeText", 90f, 930f, statLabelPaint)
         }
-        val genDate = "Slip issued: ${dateFormatter.format(Date())} • Hisaab Do Bhai Ledger"
+        val genDate = "Slip issued: ${dateFormatter.format(Date())} · Hisaab Do Bhai Ledger"
         canvas.drawText(genDate, 90f, 980f, statLabelPaint)
 
-        // Stamp Footer
         val stampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD8D4CA.toInt()
+            color = 0xFF7B9388.toInt()
             textSize = 22f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         }
-        canvas.drawText("Verified Offline Digital Slip • 100% Private Record", 90f, 1110f, stampPaint)
+        canvas.drawText("Verified Offline Digital Slip · 100% Private Record", 90f, 1110f, stampPaint)
 
         return bitmap
     }
 
-    /**
-     * Saves the rendered slip bitmap to cache and returns its FileProvider content Uri.
-     */
-    fun saveSlipToCache(context: Context, debtDetails: DebtWithDetails): Uri {
-        val bitmap = createSlipBitmap(context, debtDetails)
-        val cacheFile = File(context.cacheDir, "hisaab_slip_${debtDetails.debt.id}.png")
+    fun saveSlipToCache(
+        context: Context,
+        debtDetails: DebtWithDetails,
+        mode: SlipMode = SlipMode.REMINDER
+    ): Uri {
+        val bitmap = createSlipBitmap(context, debtDetails, mode)
+        val cacheFile = File(context.cacheDir, "hisaab_slip_${debtDetails.debt.id}_${mode.name.lowercase()}.png")
         FileOutputStream(cacheFile).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
@@ -317,39 +437,41 @@ Date Generated: ${dateFormatter.format(Date())}
         )
     }
 
-    /**
-     * Generates a multi-page/A4 PDF Ledger Statement using Android's native PdfDocument.
-     */
-    fun generatePdfStatement(context: Context, debtDetails: DebtWithDetails): Uri {
+    fun generatePdfStatement(
+        context: Context,
+        debtDetails: DebtWithDetails,
+        mode: SlipMode = SlipMode.REMINDER
+    ): Uri {
         val debt = debtDetails.debt
+        val itemSummary = formatItemSummary(debtDetails)
         val document = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create() // Standard A4 (595x842 pt)
-        val page = document.startPage(pageInfo)
-        val canvas = page.canvas
+        var pageNum = 1
+        var pageInfo = PdfDocument.PageInfo.Builder(595, 842, pageNum).create()
+        var page = document.startPage(pageInfo)
+        var canvas = page.canvas
 
         val dateFormatter = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US)
         val shortDate = SimpleDateFormat("dd MMM yyyy", Locale.US)
 
         val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF2A2826.toInt()
+            color = 0xFF10201A.toInt()
             textSize = 20f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("HISAAB DO BHAI · STATEMENT", 40f, 50f, headerPaint)
+        canvas.drawText("HISAAB DO BHAI · ${mode.badgeTitle}", 40f, 50f, headerPaint)
 
         val subHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF7A7670.toInt()
+            color = 0xFF536B61.toInt()
             textSize = 10f
         }
-        canvas.drawText("OFFICIAL KARZ LEDGER STATEMENT • 100% OFFLINE SECURE", 40f, 65f, subHeaderPaint)
+        canvas.drawText("OFFICIAL KARZ LEDGER STATEMENT • 100% OFFLINE SECURE • INTEREST-FREE (0%)", 40f, 65f, subHeaderPaint)
 
         val linePaint = Paint().apply {
-            color = 0xFFCCCCCC.toInt()
+            color = 0xFFD0DDD6.toInt()
             strokeWidth = 1f
         }
         canvas.drawLine(40f, 75f, 555f, 75f, linePaint)
 
-        // Details Grid
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF333333.toInt()
             textSize = 11f
@@ -363,38 +485,42 @@ Date Generated: ${dateFormatter.format(Date())}
         canvas.drawText("Person Name:", 40f, 100f, textPaint)
         canvas.drawText(debt.personName, 130f, 100f, boldPaint)
 
-        canvas.drawText("Account Direction:", 320f, 100f, textPaint)
+        canvas.drawText("Account Direction:", 310f, 100f, textPaint)
         val dirStr = if (debt.direction == DebtDirection.I_GAVE) "Karz Given (Receivable)" else "Karz Taken (Payable)"
-        canvas.drawText(dirStr, 430f, 100f, boldPaint)
+        canvas.drawText(dirStr, 420f, 100f, boldPaint)
 
         canvas.drawText("Contact Phone:", 40f, 120f, textPaint)
-        canvas.drawText(debt.phoneNumber?.ifBlank { "N/A" } ?: "N/A", 130f, 120f, textPaint)
+        canvas.drawText(debt.phoneNumber.ifBlank { "N/A" }, 130f, 120f, textPaint)
 
-        canvas.drawText("Due Date:", 320f, 120f, textPaint)
+        canvas.drawText("Due Date:", 310f, 120f, textPaint)
         val dueStr = debt.dueDateEpochMs?.let { shortDate.format(Date(it)) } ?: "Open date"
-        canvas.drawText(dueStr, 430f, 120f, textPaint)
+        canvas.drawText(dueStr, 420f, 120f, textPaint)
 
         canvas.drawText("Statement Date:", 40f, 140f, textPaint)
         canvas.drawText(dateFormatter.format(Date()), 130f, 140f, textPaint)
 
-        // Summary Box
+        if (itemSummary != null) {
+            canvas.drawText("Item / Service:", 310f, 140f, textPaint)
+            canvas.drawText(itemSummary.take(28), 420f, 140f, boldPaint)
+        }
+
         val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFF7F5F0.toInt()
+            color = 0xFFEEF3EF.toInt()
             style = Paint.Style.FILL
         }
         canvas.drawRoundRect(RectF(40f, 160f, 555f, 220f), 8f, 8f, boxPaint)
 
         val statTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF666666.toInt()
+            color = 0xFF536B61.toInt()
             textSize = 9f
         }
         val statValuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF222222.toInt()
+            color = 0xFF10201A.toInt()
             textSize = 13f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val balanceValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (debt.direction == DebtDirection.I_GAVE) 0xFF2E634A.toInt() else 0xFFC04E32.toInt()
+            color = if (debt.direction == DebtDirection.I_GAVE) 0xFF0E6A52.toInt() else 0xFFC85B3C.toInt()
             textSize = 15f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
@@ -402,68 +528,87 @@ Date Generated: ${dateFormatter.format(Date())}
         canvas.drawText("TOTAL ADVANCE", 60f, 180f, statTitlePaint)
         canvas.drawText(Money.formatPkr(debtDetails.totalPrincipalPaisa), 60f, 202f, statValuePaint)
 
-        canvas.drawText("TOTAL REPAID", 220f, 180f, statTitlePaint)
+        canvas.drawText("TOTAL SETTLED", 220f, 180f, statTitlePaint)
         canvas.drawText(Money.formatPkr(debtDetails.totalRepaidPaisa), 220f, 202f, statValuePaint)
 
         canvas.drawText("NET OUTSTANDING", 380f, 180f, statTitlePaint)
         canvas.drawText(Money.formatPkr(debtDetails.outstandingPaisa), 380f, 202f, balanceValPaint)
 
-        // Table Header
         canvas.drawText("TRANSACTION & REPAYMENT HISTORY", 40f, 255f, boldPaint)
-        val tableHeadY = 270f
         val tableHeadPaint = Paint().apply {
-            color = 0xFFECEAE4.toInt()
+            color = 0xFFE3ECE6.toInt()
             style = Paint.Style.FILL
         }
-        canvas.drawRect(40f, tableHeadY, 555f, tableHeadY + 22f, tableHeadPaint)
-
         val thPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF333333.toInt()
+            color = 0xFF10201A.toInt()
             textSize = 10f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText("Date", 50f, tableHeadY + 15f, thPaint)
-        canvas.drawText("Event Type", 140f, tableHeadY + 15f, thPaint)
-        canvas.drawText("Note / Description", 260f, tableHeadY + 15f, thPaint)
-        canvas.drawText("Amount", 480f, tableHeadY + 15f, thPaint)
 
-        var curY = tableHeadY + 38f
-        // Row 1: Initial creation
+        fun drawTableHeader(targetCanvas: Canvas, y: Float) {
+            targetCanvas.drawRect(40f, y, 555f, y + 22f, tableHeadPaint)
+            targetCanvas.drawText("Date", 50f, y + 15f, thPaint)
+            targetCanvas.drawText("Event Type", 140f, y + 15f, thPaint)
+            targetCanvas.drawText("Note / Description", 260f, y + 15f, thPaint)
+            targetCanvas.drawText("Amount", 480f, y + 15f, thPaint)
+        }
+
+        fun drawPageFooter(targetCanvas: Canvas, number: Int) {
+            targetCanvas.drawLine(40f, 770f, 555f, 770f, linePaint)
+            targetCanvas.drawText(
+                "Generated offline from Hisaab Do Bhai · Page $number",
+                40f,
+                790f,
+                subHeaderPaint
+            )
+            targetCanvas.drawText("Authorized Signature: ___________________________", 320f, 810f, subHeaderPaint)
+        }
+
+        var curY = 270f
+        drawTableHeader(canvas, curY)
+        curY += 38f
+
         canvas.drawText(shortDate.format(Date(debt.dateEpochMs)), 50f, curY, textPaint)
-        canvas.drawText("Initial Debt", 140f, curY, boldPaint)
-        canvas.drawText(debt.description.ifBlank { "Opening ledger balance" }, 260f, curY, textPaint)
+        canvas.drawText("Initial Entry", 140f, curY, boldPaint)
+        canvas.drawText((itemSummary ?: debt.description).ifBlank { "Opening ledger balance" }.take(38), 260f, curY, textPaint)
         canvas.drawText(Money.formatPkr(debt.originalPrincipalPaisa), 480f, curY, boldPaint)
         curY += 22f
 
-        // Subsequent Events
         debtDetails.events.forEach { event ->
-            if (curY < 750f) {
-                canvas.drawLine(40f, curY - 14f, 555f, curY - 14f, linePaint)
-                canvas.drawText(shortDate.format(Date(event.dateEpochMs)), 50f, curY, textPaint)
-                val typeName = when (event.type) {
-                    DebtEventType.REPAYMENT -> "Repayment"
-                    DebtEventType.ADDITIONAL_ADVANCE -> "Additional Advance"
-                    DebtEventType.ADJUSTMENT -> "Adjustment"
-                    DebtEventType.ORIGINAL_ADVANCE -> "Opening Advance"
-                    DebtEventType.WRITE_OFF -> "Written Off"
-                }
-                canvas.drawText(typeName, 140f, curY, textPaint)
-                canvas.drawText(event.note.ifBlank { "—" }, 260f, curY, textPaint)
-                val isMinus = event.type == DebtEventType.REPAYMENT || event.type == DebtEventType.ADJUSTMENT || event.type == DebtEventType.WRITE_OFF
-                val amtStr = (if (isMinus) "- " else "+ ") + Money.formatPkr(event.amountPaisa)
-                canvas.drawText(amtStr, 480f, curY, textPaint)
-                curY += 22f
+            if (curY > 742f) {
+                drawPageFooter(canvas, pageNum)
+                document.finishPage(page)
+                pageNum++
+                pageInfo = PdfDocument.PageInfo.Builder(595, 842, pageNum).create()
+                page = document.startPage(pageInfo)
+                canvas = page.canvas
+                canvas.drawText("HISAAB DO BHAI · ${debt.personName} (Continued)", 40f, 45f, boldPaint)
+                drawTableHeader(canvas, 60f)
+                curY = 98f
             }
+
+            canvas.drawLine(40f, curY - 14f, 555f, curY - 14f, linePaint)
+            canvas.drawText(shortDate.format(Date(event.dateEpochMs)), 50f, curY, textPaint)
+            val typeName = when (event.type) {
+                DebtEventType.REPAYMENT -> "Repayment"
+                DebtEventType.ADDITIONAL_ADVANCE -> "Additional Advance"
+                DebtEventType.ADJUSTMENT -> "Adjustment"
+                DebtEventType.ORIGINAL_ADVANCE -> "Opening Advance"
+                DebtEventType.WRITE_OFF -> "Written Off"
+            }
+            canvas.drawText(typeName, 140f, curY, textPaint)
+            val cleanNote = KarzCalculator.displayNote(event.note).ifBlank { "—" }.take(38)
+            canvas.drawText(cleanNote, 260f, curY, textPaint)
+            val isMinus = event.type == DebtEventType.REPAYMENT || event.type == DebtEventType.ADJUSTMENT || event.type == DebtEventType.WRITE_OFF
+            val amtStr = (if (isMinus) "- " else "+ ") + Money.formatPkr(event.amountPaisa)
+            canvas.drawText(amtStr, 480f, curY, textPaint)
+            curY += 22f
         }
 
-        // Footer note
-        canvas.drawLine(40f, 770f, 555f, 770f, linePaint)
-        canvas.drawText("This statement was automatically generated from Hisaab Do Bhai. Keep for your mutual financial records.", 40f, 790f, subHeaderPaint)
-        canvas.drawText("Authorized Signature: ___________________________", 320f, 810f, subHeaderPaint)
-
+        drawPageFooter(canvas, pageNum)
         document.finishPage(page)
 
-        val pdfFile = File(context.cacheDir, "hisaab_statement_${debt.id}.pdf")
+        val pdfFile = File(context.cacheDir, "hisaab_statement_${debt.id}_${mode.name.lowercase()}.pdf")
         FileOutputStream(pdfFile).use { out ->
             document.writeTo(out)
         }
@@ -476,10 +621,36 @@ Date Generated: ${dateFormatter.format(Date())}
         )
     }
 
-    /**
-     * Dispatches intent to WhatsApp directly or opens universal share sheet.
-     */
-    fun shareViaWhatsApp(context: Context, text: String, imageUri: Uri? = null) {
+    fun generateCsvStatement(
+        context: Context,
+        debtDetails: DebtWithDetails
+    ): Uri {
+        val csvText = KarzCalculator.buildDebtCsvStatement(debtDetails)
+        val csvFile = File(context.cacheDir, "hisaab_karz_statement_${debtDetails.debt.id}.csv")
+        csvFile.writeText(csvText)
+        return FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            csvFile
+        )
+    }
+
+    fun generatePersonCsvStatement(
+        context: Context,
+        person: KarzPersonSummary
+    ): Uri {
+        val csvText = KarzCalculator.buildPersonCsvStatement(person)
+        val safeName = person.displayName.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "person" }
+        val csvFile = File(context.cacheDir, "hisaab_person_${safeName}.csv")
+        csvFile.writeText(csvText)
+        return FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            csvFile
+        )
+    }
+
+    fun shareViaWhatsApp(context: Context, text: String, imageUri: Uri? = null): Boolean {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = if (imageUri != null) "image/png" else "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)
@@ -490,26 +661,21 @@ Date Generated: ${dateFormatter.format(Date())}
             setPackage("com.whatsapp")
         }
 
-        try {
-            context.startActivity(intent)
-        } catch (_: Exception) {
-            // If regular WhatsApp not found, try WhatsApp Business or generic share chooser
-            val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
-                type = if (imageUri != null) "image/png" else "text/plain"
-                putExtra(Intent.EXTRA_TEXT, text)
-                if (imageUri != null) {
-                    putExtra(Intent.EXTRA_STREAM, imageUri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            }
-            context.startActivity(Intent.createChooser(fallbackIntent, "Share Karz Slip via"))
+        if (com.example.ui.util.startActivitySafelyCompat(context, intent)) {
+            return true
         }
+        val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
+            type = if (imageUri != null) "image/png" else "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            if (imageUri != null) {
+                putExtra(Intent.EXTRA_STREAM, imageUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        return com.example.ui.util.startActivitySafelyCompat(context, fallbackIntent, "Share Karz Slip via")
     }
 
-    /**
-     * Shares generated PDF statement via universal chooser.
-     */
-    fun sharePdf(context: Context, pdfUri: Uri, personName: String) {
+    fun sharePdf(context: Context, pdfUri: Uri, personName: String): Boolean {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, pdfUri)
@@ -517,6 +683,17 @@ Date Generated: ${dateFormatter.format(Date())}
             putExtra(Intent.EXTRA_TEXT, "Detailed financial statement for $personName generated by Hisaab Do Bhai.")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Share PDF Statement via"))
+        return com.example.ui.util.startActivitySafelyCompat(context, intent, "Share PDF Statement via")
+    }
+
+    fun shareCsv(context: Context, csvUri: Uri, subjectName: String): Boolean {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_STREAM, csvUri)
+            putExtra(Intent.EXTRA_SUBJECT, "Hisaab CSV Statement - $subjectName")
+            putExtra(Intent.EXTRA_TEXT, "Karz CSV statement for $subjectName generated offline by Hisaab Do Bhai.")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return com.example.ui.util.startActivitySafelyCompat(context, intent, "Export CSV Statement via")
     }
 }

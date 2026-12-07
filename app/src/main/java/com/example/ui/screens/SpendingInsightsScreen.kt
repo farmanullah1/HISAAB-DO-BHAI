@@ -21,17 +21,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Sell
-import androidx.compose.material.icons.filled.TrendingDown
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -64,6 +63,7 @@ import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FilterPillOption
+import com.example.ui.components.GlassProgress
 import com.example.ui.components.HisaabFilterRow
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.theme.HisaabTheme
@@ -149,7 +149,7 @@ fun SpendingInsightsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             HisaabTopBar(
@@ -234,7 +234,7 @@ fun SpendingInsightsScreen(
                         ClayCard(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(Space.s),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
@@ -270,7 +270,7 @@ fun SpendingInsightsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(
-                                                imageVector = if (isUp) Icons.Default.TrendingUp else Icons.Default.TrendingDown,
+                                                imageVector = if (isUp) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
                                                 contentDescription = null,
                                                 tint = badgeColor,
                                                 modifier = Modifier.size(16.dp)
@@ -547,14 +547,10 @@ fun SpendingInsightsScreen(
                                             }
                                         }
                                         Spacer(Modifier.height(6.dp))
-                                        LinearProgressIndicator(
-                                            progress = { (share.sharePercent / 100f).coerceIn(0f, 1f) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(Radius.pill)),
-                                            color = dotColor,
-                                            trackColor = colors.surfaceSunken
+                                        GlassProgress(
+                                            progress = (share.sharePercent / 100f).coerceIn(0f, 1f),
+                                            indicatorColor = dotColor,
+                                            height = 6.dp
                                         )
                                     }
                                 }
@@ -614,14 +610,10 @@ fun SpendingInsightsScreen(
                                             )
                                         }
                                         Spacer(Modifier.height(6.dp))
-                                        LinearProgressIndicator(
-                                            progress = { (accShare.sharePercent / 100f).coerceIn(0f, 1f) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(6.dp)
-                                                .clip(RoundedCornerShape(Radius.pill)),
-                                            color = barColor,
-                                            trackColor = colors.surfaceSunken
+                                        GlassProgress(
+                                            progress = (accShare.sharePercent / 100f).coerceIn(0f, 1f),
+                                            indicatorColor = barColor,
+                                            height = 6.dp
                                         )
                                     }
                                 }
@@ -654,13 +646,17 @@ fun SpendingInsightsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(vertical = 4.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.spacedBy(Space.s),
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
                                                 text = bucket.label,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Medium,
-                                                color = colors.ink
+                                                color = colors.ink,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
                                             )
                                             Text(
                                                 text = "In ${formatMoney(bucket.incomePaisa)} · Ex ${formatMoney(bucket.expensePaisa)}",
@@ -730,7 +726,9 @@ fun SpendingInsightsScreen(
                                                 text = "#${tagItem.tag}",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = colors.ink
+                                                color = colors.ink,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = "${tagItem.count} ${if (tagItem.count == 1) "entry" else "entries"}",
@@ -738,6 +736,7 @@ fun SpendingInsightsScreen(
                                                 color = colors.inkSecondary
                                             )
                                         }
+                                        Spacer(Modifier.width(Space.s))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
                                                 text = formatMoney(tagItem.spentPaisa),

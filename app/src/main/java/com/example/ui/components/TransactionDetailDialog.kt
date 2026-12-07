@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Wallet
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -43,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +141,7 @@ fun TransactionDetailDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 520.dp)
+                .imePadding()
                 .clip(RoundedCornerShape(24.dp))
                 .border(1.dp, colors.outline, RoundedCornerShape(24.dp)),
             color = colors.surfaceRaised,
@@ -207,9 +207,11 @@ fun TransactionDetailDialog(
                                         type = "text/plain"
                                     }
                                 }
-                                runCatching {
-                                    context.startActivity(Intent.createChooser(sendIntent, "Share Transaction"))
-                                }
+                                com.example.ui.util.startActivitySafelyCompat(
+                                    context = context,
+                                    intent = sendIntent,
+                                    chooserTitle = "Share Transaction"
+                                )
                             },
                             modifier = Modifier
                                 .size(Sizes.minTouch)
@@ -572,45 +574,34 @@ fun TransactionDetailDialog(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            containerColor = colors.surfaceRaised,
-            titleContentColor = colors.ink,
-            textContentColor = colors.ink,
-            shape = RoundedCornerShape(16.dp),
-            title = { Text("Delete Transaction?", color = colors.ink) },
-            text = {
-                Text(
-                    text = "Are you sure you want to delete this ${typeTitle.lowercase()} entry of ${Money.formatPkr(tx.amountPaisa)}? Account balances will adjust automatically.",
-                    color = colors.inkSecondary
-                )
-            },
-            confirmButton = {
-                Button(
+            title = "Delete Transaction?",
+            actions = {
+                GlassButton(
+                    onClick = { showDeleteConfirm = false },
+                    variant = GlassButtonVariant.Quiet
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
+                }
+                GlassButton(
                     onClick = {
                         showDeleteConfirm = false
                         onDismiss()
                         onDelete()
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                    variant = GlassButtonVariant.Danger
                 ) {
                     Text("Delete")
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDeleteConfirm = false },
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Text("Cancel", color = colors.inkSecondary)
-                }
             }
-        )
+        ) {
+            Text(
+                text = "Are you sure you want to delete this ${typeTitle.lowercase()} entry of ${Money.formatPkr(tx.amountPaisa)}? Account balances will adjust automatically.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.inkSecondary
+            )
+        }
     }
 
     if (showReceiptViewer && tx.receiptPath != null) {

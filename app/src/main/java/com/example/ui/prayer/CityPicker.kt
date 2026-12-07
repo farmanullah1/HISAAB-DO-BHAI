@@ -67,7 +67,6 @@ fun CityPicker(
 
     val latVal = latText.toDoubleOrNull()
     val lngVal = lngText.toDoubleOrNull()
-    val isCoordsValid = latVal != null && lngVal != null && latVal in -90.0..90.0 && lngVal in -180.0..180.0
 
     HisaabSheet(
         title = stringResource(R.string.city_picker_title),
@@ -195,8 +194,10 @@ fun CityPicker(
 
                     ClayButton(
                         onClick = {
-                            if (isCoordsValid) {
-                                onManualCoordsSelected(latVal!!, lngVal!!)
+                            val lat = latVal
+                            val lng = lngVal
+                            if (lat != null && lng != null && lat in -90.0..90.0 && lng in -180.0..180.0) {
+                                onManualCoordsSelected(lat, lng)
                             } else {
                                 coordError = "Enter valid latitude (-90..90) and longitude (-180..180)"
                             }

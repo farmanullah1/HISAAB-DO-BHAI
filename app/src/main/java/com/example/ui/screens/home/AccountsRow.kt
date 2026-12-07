@@ -8,15 +8,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,12 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.core.money.PkrFormatter
+import com.example.core.finance.WalletActivityCalculator
 import com.example.data.model.AccountWithBalance
 import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.LocalHaptics
@@ -38,6 +42,7 @@ import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.Elev
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 
 @Composable
@@ -46,9 +51,12 @@ fun AccountsRow(
     selectedAccountId: Long?,
     onAccountSelected: (Long?) -> Unit,
     privacyMode: Boolean,
+    pinnedWalletIds: Set<Long> = emptySet(),
+    onInspectWallet: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val haptics = LocalHaptics.current
     val scrollState = rememberScrollState()
 
@@ -59,23 +67,24 @@ fun AccountsRow(
         horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // "All accounts" chip
         val isAllSelected = selectedAccountId == null
         val allShape = RoundedCornerShape(Radius.m)
 
         Box(
             modifier = Modifier
+                .heightIn(min = Sizes.minTouch)
                 .clay(
                     shape = allShape,
                     elevation = if (isAllSelected) Elev.raised else Elev.card,
                     color = if (isAllSelected) colors.primaryContainer else colors.surfaceRaised
                 )
                 .clip(allShape)
-                .clickable {
+                .clickable(role = Role.Tab) {
                     haptics?.tick()
                     onAccountSelected(null)
                 }
-                .padding(horizontal = Space.m, vertical = Space.s)
+                .padding(horizontal = Space.m, vertical = Space.s),
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = stringResource(R.string.home_all_accounts),
@@ -85,9 +94,9 @@ fun AccountsRow(
             )
         }
 
-        // Account chips
         accounts.forEach { accWithBal ->
             val isSelected = selectedAccountId == accWithBal.account.id
+            val isPinned = accWithBal.account.id in pinnedWalletIds
             val accShape = RoundedCornerShape(Radius.m)
 
             val parsedColor = try {
@@ -98,21 +107,22 @@ fun AccountsRow(
 
             Row(
                 modifier = Modifier
+                    .heightIn(min = Sizes.minTouch)
                     .clay(
                         shape = accShape,
                         elevation = if (isSelected) Elev.raised else Elev.card,
                         color = if (isSelected) colors.primaryContainer else colors.surfaceRaised
                     )
                     .clip(accShape)
-                    .clickable {
+                    .clickable(role = Role.Tab) {
                         haptics?.tick()
                         onAccountSelected(if (isSelected) null else accWithBal.account.id)
                     }
-                    .padding(horizontal = Space.m, vertical = Space.s),
+                    .padding(horizontal = Space.m, vertical = Space.s)
+                    .testTag("wallet_chip_${accWithBal.account.id}"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
-                // Color dot
                 Box(
                     modifier = Modifier
                         .size(10.dp)
@@ -121,22 +131,79 @@ fun AccountsRow(
                 )
 
                 Column {
-                    Text(
-                        text = accWithBal.account.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isSelected) colors.onPrimaryContainer else colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (isPinned) {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = "Pinned wallet",
+                                tint = if (isSelected) colors.onPrimaryContainer else colors.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                        Text(
+                            text = accWithBal.account.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) colors.onPrimaryContainer else colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                    AnimatedAmountText(
-                        paisa = accWithBal.balancePaisa,
-                        hidden = privacyMode,
-                        style = AmountStyle.small,
-                        color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AnimatedAmountText(
+                            paisa = accWithBal.balancePaisa,
+                            hidden = privacyMode,
+                            style = AmountStyle.small,
+                            color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary
+                        )
+                        Text(
+                            text = "· ${WalletActivityCalculator.accountTypeLabel(accWithBal.account.type)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) colors.onPrimaryContainer.copy(alpha = 0.78f) else colors.inkSecondary.copy(alpha = 0.8f),
+                            maxLines = 1
+                        )
+                    }
                 }
+            }
+        }
+
+        if (onInspectWallet != null && accounts.isNotEmpty()) {
+            val targetId = selectedAccountId ?: accounts.first().account.id
+            val pillShape = RoundedCornerShape(Radius.m)
+            Row(
+                modifier = Modifier
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(pillShape)
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, pillShape)
+                    .clickable(role = Role.Button) {
+                        haptics?.tick()
+                        onInspectWallet(targetId)
+                    }
+                    .padding(horizontal = Space.m, vertical = Space.s)
+                    .testTag("accounts_row_inspect_button"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Analytics,
+                    contentDescription = "Inspect wallet activity",
+                    tint = colors.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (selectedAccountId != null) "Details" else "Summary",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primary
+                )
             }
         }
     }

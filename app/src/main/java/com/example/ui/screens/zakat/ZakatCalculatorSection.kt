@@ -27,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -52,6 +51,7 @@ import com.example.core.zakat.ZakatProgressCalculator
 import com.example.core.zakat.ZakatProgressSnapshot
 import com.example.data.model.ZakatCalculationEntity
 import com.example.domain.Money
+import com.example.ui.components.GlassProgress
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.HisaabTheme
@@ -134,7 +134,10 @@ fun ZakatCalculatorContent(
                         .border(1.dp, colors.outline, RoundedCornerShape(12.dp)),
                     color = colors.surfaceRaised
                 ) {
-                    Row(modifier = Modifier.padding(6.dp)) {
+                    Row(
+                        modifier = Modifier.padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -143,14 +146,16 @@ fun ZakatCalculatorContent(
                                 .background(if (isSilverStandard) colors.primaryContainer else Color.Transparent)
                                 .then(if (isSilverStandard) Modifier.border(1.dp, colors.primary, RoundedCornerShape(8.dp)) else Modifier)
                                 .clickable { isSilverStandard = true }
-                                .padding(vertical = 10.dp),
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Silver Standard (612.36g)",
+                                text = "Silver (612.36g)",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSilverStandard) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSilverStandard) colors.onPrimaryContainer else colors.inkSecondary
+                                color = if (isSilverStandard) colors.onPrimaryContainer else colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -162,14 +167,16 @@ fun ZakatCalculatorContent(
                                 .background(if (!isSilverStandard) colors.primaryContainer else Color.Transparent)
                                 .then(if (!isSilverStandard) Modifier.border(1.dp, colors.primary, RoundedCornerShape(8.dp)) else Modifier)
                                 .clickable { isSilverStandard = false }
-                                .padding(vertical = 10.dp),
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Gold Standard (87.48g)",
+                                text = "Gold (87.48g)",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (!isSilverStandard) FontWeight.Bold else FontWeight.Normal,
-                                color = if (!isSilverStandard) colors.onPrimaryContainer else colors.inkSecondary
+                                color = if (!isSilverStandard) colors.onPrimaryContainer else colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -233,8 +240,8 @@ fun ZakatCalculatorContent(
                             color = colors.ink
                         )
 
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Total Bank & Cash Balances", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Total Bank & Cash Balances", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary, modifier = Modifier.weight(1f))
                             Text(if (privacyMode) "Rs. •••••" else PkrFormatter.format(totalCashPaisa), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = colors.ink)
                         }
 
@@ -299,8 +306,8 @@ fun ZakatCalculatorContent(
                         }
 
                         if (additionalPaisa > 0L) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("(+) Additional Assets", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                                Text("(+) Additional Assets", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary, modifier = Modifier.weight(1f))
                                 Text(PkrFormatter.format(additionalPaisa), style = MaterialTheme.typography.bodySmall, color = colors.ink)
                             }
                         }
@@ -309,13 +316,13 @@ fun ZakatCalculatorContent(
                         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.outline))
                         Spacer(modifier = Modifier.height(2.dp))
 
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Net Eligible Wealth", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.ink)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Net Eligible Wealth", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.ink, modifier = Modifier.weight(1f))
                             Text(if (privacyMode) "Rs. ••••••" else PkrFormatter.format(netEligibleWealth), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.ink)
                         }
 
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Nisab Threshold (${if (isSilverStandard) "Silver" else "Gold"})", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Nisab Threshold (${if (isSilverStandard) "Silver" else "Gold"})", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary, modifier = Modifier.weight(1f))
                             Text(if (privacyMode) "Rs. ••••••" else PkrFormatter.format(nisabThresholdPaisa), style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
                         }
                     }
@@ -440,9 +447,9 @@ fun ZakatCalculatorContent(
                                 }
                             }
 
-                            if (snapshotSavedMessage != null) {
+                            snapshotSavedMessage?.let { savedMsg ->
                                 Text(
-                                    text = snapshotSavedMessage!!,
+                                    text = savedMsg,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.income,
                                     fontWeight = FontWeight.Bold
@@ -487,10 +494,12 @@ fun ZakatFulfillmentProgressCard(
     val colors = HisaabTheme.colors
     val calc = progress.latestCalculation ?: return
     val dateStr = remember(calc.createdAtEpochMs) {
-        Instant.ofEpochMilli(calc.createdAtEpochMs)
-            .atZone(ZoneId.systemDefault())
-            .toLocalDate()
-            .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+        runCatching {
+            Instant.ofEpochMilli(calc.createdAtEpochMs)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+                .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+        }.getOrDefault("Unknown date")
     }
 
     fun maskOrFormat(paisa: Long): String =
@@ -561,14 +570,10 @@ fun ZakatFulfillmentProgressCard(
             }
 
             if (progress.obligationPaisa > 0L) {
-                LinearProgressIndicator(
-                    progress = { progress.progressFraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(Radius.pill)),
-                    color = if (progress.isFulfilled) colors.income else colors.primary,
-                    trackColor = colors.surfaceSunken
+                GlassProgress(
+                    progress = progress.progressFraction,
+                    indicatorColor = if (progress.isFulfilled) colors.income else colors.primary,
+                    height = 8.dp
                 )
 
                 Row(
@@ -663,10 +668,12 @@ private fun SavedNisabHistoryCard(
                     HorizontalDivider(color = colors.outline.copy(alpha = 0.45f))
                 }
                 val dateLabel = remember(calc.createdAtEpochMs) {
-                    Instant.ofEpochMilli(calc.createdAtEpochMs)
-                        .atZone(ZoneId.systemDefault())
-                        .toLocalDate()
-                        .format(dateFmt)
+                    runCatching {
+                        Instant.ofEpochMilli(calc.createdAtEpochMs)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                            .format(dateFmt)
+                    }.getOrDefault("Unknown date")
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

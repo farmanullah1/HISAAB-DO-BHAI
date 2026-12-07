@@ -20,10 +20,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -162,7 +166,9 @@ fun GlassDialog(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = Space.l)
-                .widthIn(max = Sizes.maxDialogWidth),
+                .widthIn(max = Sizes.maxDialogWidth)
+                .imePadding()
+                .heightIn(max = 640.dp),
             shape = RoundedCornerShape(Radius.xl),
             color = glass.sheetFill,
             contentColor = colors.ink,
@@ -173,7 +179,7 @@ fun GlassDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(Space.xl),
+                        .padding(Space.l),
                     verticalArrangement = Arrangement.spacedBy(Space.m)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -192,7 +198,14 @@ fun GlassDialog(
                         }
                     }
 
-                    content()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(Space.m),
+                        content = content
+                    )
 
                     if (actions != null) {
                         Row(

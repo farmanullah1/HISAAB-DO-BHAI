@@ -28,7 +28,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -55,13 +58,17 @@ import com.example.core.prayer.City
 import com.example.core.prayer.PrayerCities
 import com.example.data.model.AccountType
 import com.example.domain.Money
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.FilterPillOption
-import com.example.ui.components.HisaabFilterChip
-import com.example.ui.components.HisaabFilterRow
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassFilterChip
+import com.example.ui.components.GlassFilterRow
+import com.example.ui.components.GlassSurface
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.theme.GlassAtmosphereBackdrop
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -102,146 +109,150 @@ fun OnboardingScreen(
         onFinished()
     }
 
-    Scaffold(
-        containerColor = colors.canvas,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        modifier = modifier.fillMaxSize()
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Column(
+    Box(modifier = modifier.fillMaxSize()) {
+        GlassAtmosphereBackdrop()
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            modifier = Modifier.fillMaxSize()
+        ) { innerPadding ->
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = Sizes.maxFormWidth)
-                    .imePadding()
-                    .padding(Space.l),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                    .padding(innerPadding),
+                contentAlignment = Alignment.TopCenter
             ) {
-                // Top 3-step indicator
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(Space.s),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = Space.m)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = Sizes.maxFormWidth)
+                        .imePadding()
+                        .padding(Space.l),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    for (step in 1..3) {
-                        val isActive = step == currentStep
-                        val isPast = step < currentStep
-                        Box(
-                            modifier = Modifier
-                                .size(if (isActive) 28.dp else 8.dp, 8.dp)
-                                .clip(RoundedCornerShape(Radius.pill))
-                                .background(
-                                    when {
-                                        isActive -> colors.primary
-                                        isPast -> colors.primary.copy(alpha = 0.4f)
-                                        else -> colors.surfaceRaised
-                                    }
+                    // Top 3-step indicator
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Space.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = Space.m)
+                    ) {
+                        for (step in 1..3) {
+                            val isActive = step == currentStep
+                            val isPast = step < currentStep
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isActive) 28.dp else 8.dp, 8.dp)
+                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .background(
+                                        when {
+                                            isActive -> colors.primary
+                                            isPast -> colors.primary.copy(alpha = 0.45f)
+                                            else -> HisaabTheme.glass.subtleFill
+                                        }
+                                    )
+                            )
+                        }
+                    }
+
+                    // Step Content
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AnimatedContent(targetState = currentStep, label = "onboarding_step") { step ->
+                            when (step) {
+                                1 -> StepWelcome(
+                                    selectedThemeMode = selectedThemeMode,
+                                    amoledMode = amoledMode,
+                                    onSelectAppearance = onSelectAppearance
                                 )
-                        )
-                    }
-                }
-
-                // Step Content
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AnimatedContent(targetState = currentStep, label = "onboarding_step") { step ->
-                        when (step) {
-                            1 -> StepWelcome(
-                                selectedThemeMode = selectedThemeMode,
-                                amoledMode = amoledMode,
-                                onSelectAppearance = onSelectAppearance
-                            )
-                            2 -> StepWalletAndPrayerCity(
-                                accountName = accountName,
-                                onNameChange = {
-                                    accountName = it
-                                    accountStepError = null
-                                },
-                                openingBalance = openingBalance,
-                                onOpeningChange = { input ->
-                                    if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
-                                        openingBalance = input
+                                2 -> StepWalletAndPrayerCity(
+                                    accountName = accountName,
+                                    onNameChange = {
+                                        accountName = it
                                         accountStepError = null
-                                    }
-                                },
-                                chosenCityKey = chosenCityKey,
-                                onCityPicked = { city ->
-                                    chosenCityKey = city.key
-                                    onSelectCity(city)
-                                },
-                                errorMessage = accountStepError
-                            )
-                            3 -> StepSecurityDone(chosenCityName = PrayerCities.byKey(chosenCityKey)?.en)
-                        }
-                    }
-                }
-
-                // Bottom Navigation Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = Space.m),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (currentStep in 2..3) {
-                        TextButton(
-                            onClick = { currentStep-- },
-                            modifier = Modifier
-                                .heightIn(min = Sizes.minTouch)
-                                .testTag("onboarding_back_button")
-                        ) {
-                            Text("Back", color = colors.inkSecondary)
-                        }
-                    } else {
-                        TextButton(
-                            onClick = { markDoneAndFinish() },
-                            modifier = Modifier
-                                .heightIn(min = Sizes.minTouch)
-                                .testTag("onboarding_skip_button")
-                        ) {
-                            Text("Skip All", color = colors.inkSecondary)
+                                    },
+                                    openingBalance = openingBalance,
+                                    onOpeningChange = { input ->
+                                        if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
+                                            openingBalance = input
+                                            accountStepError = null
+                                        }
+                                    },
+                                    chosenCityKey = chosenCityKey,
+                                    onCityPicked = { city ->
+                                        chosenCityKey = city.key
+                                        onSelectCity(city)
+                                    },
+                                    errorMessage = accountStepError
+                                )
+                                3 -> StepSecurityDone(chosenCityName = PrayerCities.byKey(chosenCityKey)?.en)
+                            }
                         }
                     }
 
-                    if (currentStep < 3) {
-                        ClayButton(
-                            onClick = {
-                                if (currentStep == 2) {
-                                    if (accountName.isBlank()) {
-                                        accountStepError = "Enter an account name or tap Skip All"
-                                        return@ClayButton
-                                    }
-                                    val parsed = if (openingBalance.isBlank()) 0L else Money.parsePaisa(openingBalance)
-                                    if (parsed == null || parsed < 0L) {
-                                        accountStepError = "Enter a valid non-negative opening balance"
-                                        return@ClayButton
-                                    }
-                                    onCreateAccount(accountName.trim(), AccountType.CASH_WALLET, parsed)
-                                }
-                                currentStep++
-                            },
-                            style = ClayButtonStyle.Filled,
-                            testTag = "onboarding_next_button"
-                        ) {
-                            Text("Next")
+                    // Bottom Navigation Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = Space.m),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (currentStep in 2..3) {
+                            TextButton(
+                                onClick = { currentStep-- },
+                                modifier = Modifier
+                                    .heightIn(min = Sizes.minTouch)
+                                    .testTag("onboarding_back_button")
+                            ) {
+                                Text("Back", color = colors.inkSecondary)
+                            }
+                        } else {
+                            TextButton(
+                                onClick = { markDoneAndFinish() },
+                                modifier = Modifier
+                                    .heightIn(min = Sizes.minTouch)
+                                    .testTag("onboarding_skip_button")
+                            ) {
+                                Text("Skip All", color = colors.inkSecondary)
+                            }
                         }
-                    } else {
-                        ClayButton(
-                            onClick = { markDoneAndFinish() },
-                            style = ClayButtonStyle.Filled,
-                            testTag = "onboarding_finish_button"
-                        ) {
-                            Text("Get Started")
+
+                        if (currentStep < 3) {
+                            GlassButton(
+                                onClick = {
+                                    if (currentStep == 2) {
+                                        if (accountName.isBlank()) {
+                                            accountStepError = "Enter an account name or tap Skip All"
+                                            return@GlassButton
+                                        }
+                                        val parsed = if (openingBalance.isBlank()) 0L else Money.parsePaisa(openingBalance)
+                                        if (parsed == null || parsed < 0L) {
+                                            accountStepError = "Enter a valid non-negative opening balance"
+                                            return@GlassButton
+                                        }
+                                        onCreateAccount(accountName.trim(), AccountType.CASH_WALLET, parsed)
+                                    }
+                                    currentStep++
+                                },
+                                variant = GlassButtonVariant.Primary,
+                                testTag = "onboarding_next_button"
+                            ) {
+                                Text("Next")
+                            }
+                        } else {
+                            GlassButton(
+                                onClick = { markDoneAndFinish() },
+                                variant = GlassButtonVariant.Primary,
+                                testTag = "onboarding_finish_button"
+                            ) {
+                                Text("Get Started")
+                            }
                         }
                     }
                 }
@@ -275,59 +286,70 @@ private fun StepWelcome(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(80.dp)
-                .clip(CircleShape)
-                .background(colors.primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            variant = GlassVariant.Card,
+            contentPadding = PaddingValues(Space.xl)
         ) {
-            Icon(Icons.Default.Shield, contentDescription = null, tint = colors.primary, modifier = Modifier.size(40.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Shield, contentDescription = null, tint = colors.primary, modifier = Modifier.size(38.dp))
+                }
+
+                Spacer(Modifier.height(Space.l))
+
+                Text(
+                    text = "Assalam-o-Alaikum",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.ink,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(Space.xs))
+
+                Text(
+                    text = "Welcome to Hisaab Do Bhai",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.primary,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(Space.m))
+
+                Text(
+                    text = "A calm, 100% offline-first ledger, Karz & Kameti manager, and prayer timetable built for Pakistan. No internet permission, no cloud accounts, and no tracking.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkSecondary,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(Space.l))
+
+                Text(
+                    text = "Choose Theme Style",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
+                )
+                Spacer(Modifier.height(Space.s))
+                GlassFilterRow(
+                    options = appearanceOptions,
+                    selectedValue = currentAppearance,
+                    onSelect = { onSelectAppearance(it.mode, it.amoled) },
+                    contentPadding = PaddingValues(0.dp)
+                )
+            }
         }
-
-        Spacer(Modifier.height(Space.l))
-
-        Text(
-            text = "Assalam-o-Alaikum",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = colors.ink,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.height(Space.s))
-
-        Text(
-            text = "Welcome to Hisaab Do Bhai",
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.primary,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.height(Space.m))
-
-        Text(
-            text = "A calm, 100% offline-first ledger and prayer timetable built for Pakistan. All records stay privately on your phone.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.inkSecondary,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.height(Space.xl))
-
-        Text(
-            text = "Choose Theme Style",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.ink
-        )
-        Spacer(Modifier.height(Space.s))
-        HisaabFilterRow(
-            options = appearanceOptions,
-            selectedValue = currentAppearance,
-            onSelect = { onSelectAppearance(it.mode, it.amoled) },
-            contentPadding = PaddingValues(0.dp)
-        )
     }
 }
 
@@ -351,91 +373,115 @@ private fun StepWalletAndPrayerCity(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(colors.income.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = colors.income, modifier = Modifier.size(36.dp))
-        }
-
-        Spacer(Modifier.height(Space.m))
-
-        Text(
-            text = "Wallet & Prayer City",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = colors.ink,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.height(Space.xs))
-
-        Text(
-            text = "Start with your primary cash wallet and optionally pick a city for prayer times.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.inkSecondary,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.height(Space.l))
-
-        OutlinedTextField(
-            value = accountName,
-            onValueChange = onNameChange,
-            label = { Text("Account Name") },
-            singleLine = true,
-            shape = RoundedCornerShape(Radius.m),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("onboarding_account_name_input"),
-            colors = hisaabOutlinedTextFieldColors()
-        )
-
-        Spacer(Modifier.height(Space.m))
-
-        OutlinedTextField(
-            value = openingBalance,
-            onValueChange = onOpeningChange,
-            label = { Text("Opening Balance (Rs.)") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = RoundedCornerShape(Radius.m),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("onboarding_opening_balance_input"),
-            colors = hisaabOutlinedTextFieldColors()
-        )
-
-        if (errorMessage != null) {
-            Spacer(Modifier.height(Space.s))
-            InlineErrorText(error = errorMessage, modifier = Modifier.fillMaxWidth())
-        }
-
-        Spacer(Modifier.height(Space.l))
-
-        Text(
-            text = "Quick Prayer City (Optional)",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.ink,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(Space.xs))
-        LazyRow(
+        GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-            contentPadding = PaddingValues(vertical = Space.xs)
+            variant = GlassVariant.Card,
+            contentPadding = PaddingValues(Space.xl)
         ) {
-            items(featuredCities, key = { it.key }) { city ->
-                HisaabFilterChip(
-                    label = city.en,
-                    selected = chosenCityKey == city.key,
-                    onClick = { onCityPicked(city) },
-                    modifier = Modifier.testTag("onboarding_city_${city.key}")
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(CircleShape)
+                        .background(colors.income.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = colors.income, modifier = Modifier.size(34.dp))
+                }
+
+                Spacer(Modifier.height(Space.m))
+
+                Text(
+                    text = "Wallet & Prayer City",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.ink,
+                    textAlign = TextAlign.Center
                 )
+
+                Spacer(Modifier.height(Space.xs))
+
+                Text(
+                    text = "Start with your primary cash wallet and optionally pick a manual city for prayer & Qibla calculations.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkSecondary,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(Space.l))
+
+                OutlinedTextField(
+                    value = accountName,
+                    onValueChange = onNameChange,
+                    label = { Text("Account Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(Radius.m),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding_account_name_input"),
+                    colors = hisaabOutlinedTextFieldColors()
+                )
+
+                Spacer(Modifier.height(Space.m))
+
+                OutlinedTextField(
+                    value = openingBalance,
+                    onValueChange = onOpeningChange,
+                    label = { Text("Opening Balance (Rs.)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(Radius.m),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding_opening_balance_input"),
+                    colors = hisaabOutlinedTextFieldColors()
+                )
+
+                if (errorMessage != null) {
+                    Spacer(Modifier.height(Space.s))
+                    InlineErrorText(error = errorMessage, modifier = Modifier.fillMaxWidth())
+                }
+
+                Spacer(Modifier.height(Space.l))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.LocationCity, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "Manual Prayer City (Zero GPS Permission)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Uses built-in city coordinates offline so location permissions are never needed.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(Space.xs))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    contentPadding = PaddingValues(vertical = Space.xs)
+                ) {
+                    items(featuredCities, key = { it.key }) { city ->
+                        GlassFilterChip(
+                            label = city.en,
+                            selected = chosenCityKey == city.key,
+                            onClick = { onCityPicked(city) },
+                            modifier = Modifier.testTag("onboarding_city_${city.key}")
+                        )
+                    }
+                }
             }
         }
     }
@@ -451,40 +497,85 @@ private fun StepSecurityDone(chosenCityName: String?) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(80.dp)
-                .clip(CircleShape)
-                .background(colors.accent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            variant = GlassVariant.Card,
+            contentPadding = PaddingValues(Space.xl)
         ) {
-            Icon(Icons.Default.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(40.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(38.dp))
+                }
+
+                Spacer(Modifier.height(Space.l))
+
+                Text(
+                    text = "You're All Set!",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.ink,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(Space.s))
+
+                val cityLine = if (!chosenCityName.isNullOrBlank()) {
+                    "Prayer times configured for $chosenCityName using offline coordinates. "
+                } else {
+                    "You can choose your prayer city anytime in Prayer Settings without any GPS permission. "
+                }
+
+                Text(
+                    text = "${cityLine}Biometric lock, home widgets, and local encrypted backups are ready whenever you need them in Settings.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkSecondary,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(Modifier.height(Space.l))
+
+                GlassSurface(
+                    variant = GlassVariant.Subtle,
+                    shape = RoundedCornerShape(Radius.m),
+                    contentPadding = PaddingValues(Space.m),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(Space.s)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Backup,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "100% Offline Backup Responsibility",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.ink
+                            )
+                            Text(
+                                text = "Because nothing leaves your phone, export an encrypted .hisaab backup from Settings regularly — it protects your ledger if you switch devices or forget your Vault PIN.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                    }
+                }
+            }
         }
-
-        Spacer(Modifier.height(Space.l))
-
-        Text(
-            text = "You're All Set!",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = colors.ink,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.height(Space.s))
-
-        val cityLine = if (!chosenCityName.isNullOrBlank()) {
-            "Prayer times configured for $chosenCityName. "
-        } else {
-            "You can choose your prayer city anytime in Prayer Settings. "
-        }
-
-        Text(
-            text = "${cityLine}Biometric lock, custom widgets, and local encrypted backups are ready whenever you need them in Settings.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.inkSecondary,
-            textAlign = TextAlign.Center
-        )
     }
 }
 

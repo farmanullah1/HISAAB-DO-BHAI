@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,6 +60,8 @@ fun BalanceHeroCard(
     scopeTitle: String? = null,
     onClearScope: (() -> Unit)? = null,
     onOpenNetWorth: (() -> Unit)? = null,
+    virtualSavingsPaisa: Long = 0L,
+    netWorthPaisa: Long? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -153,17 +160,32 @@ fun BalanceHeroCard(
                                 .testTag("hero_net_worth_button"),
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(Radius.pill))
                                     .background(colors.onHero.copy(alpha = 0.16f))
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                val nwLabel = if (netWorthPaisa != null && !privacyMode && scopeTitle == null) {
+                                    "Net Worth ${PkrFormatter.format(netWorthPaisa)}"
+                                } else {
+                                    "Net Worth"
+                                }
                                 Text(
-                                    text = "Net Worth →",
+                                    text = nwLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = colors.onHero
+                                    color = colors.onHero,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = colors.onHero,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
@@ -182,6 +204,7 @@ fun BalanceHeroCard(
 
             val remainingFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(remainingBalancePaisa)
             val reservedFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(reservedPaisa)
+            val virtualFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(virtualSavingsPaisa)
 
             if (scopeTitle != null) {
                 Text(
@@ -206,6 +229,14 @@ fun BalanceHeroCard(
                             fontWeight = FontWeight.SemiBold,
                             color = colors.onHero,
                             modifier = Modifier.testTag("hero_reserved_badge")
+                        )
+                    }
+                    if (virtualSavingsPaisa > 0L) {
+                        Text(
+                            text = "· Virtual Jars $virtualFormatted (in wallets)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onHeroSecondary,
+                            modifier = Modifier.testTag("hero_virtual_jars_badge")
                         )
                     }
                 }
@@ -234,12 +265,12 @@ fun BalanceHeroCard(
                     Text(
                         text = "▲",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF8FF0B8),
+                        color = lerp(colors.income, colors.onHero, 0.55f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = incomeText,
-                        style = AmountStyle.compact,
+                        style = AmountStyle.small,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onHero
                     )
@@ -259,12 +290,12 @@ fun BalanceHeroCard(
                     Text(
                         text = "▼",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFFB4AB),
+                        color = lerp(colors.expense, colors.onHero, 0.55f),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = spentText,
-                        style = AmountStyle.compact,
+                        style = AmountStyle.small,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.onHero
                     )

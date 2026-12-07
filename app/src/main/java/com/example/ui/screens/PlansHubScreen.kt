@@ -24,9 +24,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Insights
@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,13 +61,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.money.PkrFormatter
+import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassFilterChip
 import com.example.ui.components.GlassFilterRow
-import com.example.ui.components.GlassInput
 import com.example.ui.components.GlassSnackbar
 import com.example.ui.components.GlassTopBar
 import com.example.ui.components.StatementExportDialog
+import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabIcons
 import com.example.ui.theme.HisaabTheme
@@ -275,7 +277,7 @@ fun PlansHubScreen(
                 title = "Bill Splitter",
                 subtitle = "Split & sync debts",
                 keywords = "split friends dinner karz group expense",
-                icon = Icons.Default.CallSplit,
+                icon = Icons.AutoMirrored.Filled.CallSplit,
                 iconBg = colors.transfer.copy(alpha = 0.14f),
                 iconTint = colors.transfer,
                 badge = "Split",
@@ -381,7 +383,11 @@ fun PlansHubScreen(
         modifier = modifier.fillMaxSize(),
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
-                GlassSnackbar(data)
+                GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
             }
         },
         containerColor = Color.Transparent,
@@ -410,7 +416,7 @@ fun PlansHubScreen(
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 GlassCard(
-                    variant = GlassVariant.Elevated,
+                    variant = GlassVariant.Card,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -470,10 +476,13 @@ fun PlansHubScreen(
 
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    GlassInput(
+                    OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = "Filter plans, Zakat, splitter, PDF…",
+                        placeholder = { Text("Filter plans, Zakat, splitter, PDF…") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(Radius.m),
+                        colors = hisaabOutlinedTextFieldColors(),
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Search,
@@ -501,20 +510,15 @@ fun PlansHubScreen(
                             .testTag("plans_search_input")
                     )
 
-                    GlassFilterRow {
-                        GlassFilterChip(
-                            label = "All (${allTools.size})",
-                            selected = !pinnedOnlyFilter,
-                            onClick = { pinnedOnlyFilter = false },
-                            modifier = Modifier.testTag("plans_filter_all")
-                        )
-                        GlassFilterChip(
-                            label = "Pinned (${pinnedTools.size})",
-                            selected = pinnedOnlyFilter,
-                            onClick = { pinnedOnlyFilter = true },
-                            modifier = Modifier.testTag("plans_filter_pinned")
-                        )
-                    }
+                    GlassFilterRow(
+                        options = listOf(
+                            FilterPillOption(false, "All (${allTools.size})", testTag = "plans_filter_all"),
+                            FilterPillOption(true, "Pinned (${pinnedTools.size})", testTag = "plans_filter_pinned")
+                        ),
+                        selectedValue = pinnedOnlyFilter,
+                        onSelect = { pinnedOnlyFilter = it },
+                        contentPadding = PaddingValues(0.dp)
+                    )
                 }
             }
 

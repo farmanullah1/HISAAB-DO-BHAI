@@ -38,8 +38,10 @@ class NeedsWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val privacy = WidgetData.privacy(context)
-        val data = WidgetData.needs(context, privacy)
+        val privacy = runCatching { WidgetData.privacy(context) }
+            .getOrElse { WidgetPrivacy(false, false, true) }
+        val data = runCatching { WidgetData.needs(context, privacy) }
+            .getOrElse { NeedsWidgetData(totalOpen = 0, lines = emptyList()) }
         provideContent { NeedsContent(context, data, privacy) }
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +39,7 @@ import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.Elev
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
+import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 
 data class NextEventUi(
@@ -180,7 +183,10 @@ fun NextPrayerCard(
                             colors = AssistChipDefaults.assistChipColors(
                                 containerColor = Color.White.copy(alpha = 0.20f)
                             ),
-                            border = null
+                            border = null,
+                            modifier = Modifier
+                                .heightIn(min = Sizes.minTouch)
+                                .testTag("next_prayer_add_mosque_chip")
                         )
                     }
                 }

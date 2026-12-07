@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,10 +28,8 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,9 +44,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.NetWorthSnapshot
 import com.example.core.money.PkrFormatter
-import com.example.ui.components.ClayCard
-import com.example.ui.components.HisaabTopBar
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassProgress
+import com.example.ui.components.GlassSurface
+import com.example.ui.components.GlassTopBar
 import com.example.ui.theme.AmountStyle
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -68,12 +69,12 @@ fun NetWorthScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
-            HisaabTopBar(
+            GlassTopBar(
                 title = "Net Worth",
-                subtitle = "Assets minus payables across your ledger",
+                subtitle = "Assets minus payables without double counting",
                 onBack = onNavigateBack,
                 backTestTag = "net_worth_back_button"
             )
@@ -95,7 +96,11 @@ fun NetWorthScreen(
                 verticalArrangement = Arrangement.spacedBy(Space.m)
             ) {
                 item {
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        variant = GlassVariant.Hero,
+                        shape = RoundedCornerShape(Radius.xl),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
                             text = "TOTAL NET WORTH",
                             style = MaterialTheme.typography.labelSmall,
@@ -112,14 +117,11 @@ fun NetWorthScreen(
                         val totalMagnitude = max(1L, snapshot.totalAssetsPaisa + snapshot.totalLiabilitiesPaisa)
                         val assetShare = (snapshot.totalAssetsPaisa.toFloat() / totalMagnitude).coerceIn(0f, 1f)
 
-                        LinearProgressIndicator(
-                            progress = { assetShare },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(Radius.pill)),
-                            color = colors.income,
-                            trackColor = if (snapshot.totalLiabilitiesPaisa > 0L) colors.expense else colors.surfaceSunken
+                        GlassProgress(
+                            progress = assetShare,
+                            indicatorColor = colors.income,
+                            trackColor = if (snapshot.totalLiabilitiesPaisa > 0L) colors.expense else colors.surfaceSunken,
+                            height = 8.dp
                         )
                         Spacer(Modifier.height(Space.m))
 
@@ -146,7 +148,11 @@ fun NetWorthScreen(
                 }
 
                 item {
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(
+                        variant = GlassVariant.Card,
+                        shape = RoundedCornerShape(Radius.xl),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
                             text = "Asset & Liability Breakdown",
                             style = MaterialTheme.typography.titleMedium,
@@ -165,16 +171,30 @@ fun NetWorthScreen(
                                 actionLabel = null,
                                 onAction = null
                             )
-                            BreakdownLineRow(
-                                label = "Savings Jars Set Aside",
-                                subtitle = "Earmarked offline targets",
-                                amountPaisa = snapshot.savingsGoalsPaisa,
-                                privacyMode = privacyMode,
-                                tone = colors.primary,
-                                icon = Icons.Default.Savings,
-                                actionLabel = "Jars",
-                                onAction = onOpenGoals
-                            )
+                            if (snapshot.deductedSavingsGoalsPaisa > 0L) {
+                                BreakdownLineRow(
+                                    label = "Wallet-Deducted Jars",
+                                    subtitle = "Transferred out of wallets into dedicated jars",
+                                    amountPaisa = snapshot.deductedSavingsGoalsPaisa,
+                                    privacyMode = privacyMode,
+                                    tone = colors.primary,
+                                    icon = Icons.Default.Savings,
+                                    actionLabel = "Jars",
+                                    onAction = onOpenGoals
+                                )
+                            }
+                            if (snapshot.virtualSavingsGoalsPaisa > 0L || snapshot.deductedSavingsGoalsPaisa == 0L) {
+                                BreakdownLineRow(
+                                    label = "Virtual Jars (Inside Wallets)",
+                                    subtitle = "Earmarked inside wallet balances — not added twice",
+                                    amountPaisa = snapshot.virtualSavingsGoalsPaisa,
+                                    privacyMode = privacyMode,
+                                    tone = colors.inkSecondary,
+                                    icon = Icons.Default.Savings,
+                                    actionLabel = "Jars",
+                                    onAction = onOpenGoals
+                                )
+                            }
                             BreakdownLineRow(
                                 label = "Money Lent (Receivables)",
                                 subtitle = "Active amounts owed to you",
@@ -209,10 +229,9 @@ fun NetWorthScreen(
                         )
                     }
                     items(snapshot.accountShares, key = { it.accountId }) { acc ->
-                        Surface(
+                        GlassSurface(
+                            variant = GlassVariant.Subtle,
                             shape = RoundedCornerShape(Radius.m),
-                            color = colors.surfaceRaised,
-                            border = BorderStroke(1.dp, colors.outline),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -268,10 +287,9 @@ private fun SummaryStatChip(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
-    Surface(
+    GlassSurface(
+        variant = GlassVariant.Subtle,
         shape = RoundedCornerShape(Radius.m),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(Space.m)) {
@@ -306,10 +324,9 @@ private fun BreakdownLineRow(
     onAction: (() -> Unit)?
 ) {
     val colors = HisaabTheme.colors
-    Surface(
+    GlassSurface(
+        variant = GlassVariant.Subtle,
         shape = RoundedCornerShape(Radius.m),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -348,7 +365,11 @@ private fun BreakdownLineRow(
                     color = tone
                 )
                 if (actionLabel != null && onAction != null) {
-                    TextButton(onClick = onAction) {
+                    TextButton(
+                        onClick = onAction,
+                        contentPadding = PaddingValues(horizontal = Space.s, vertical = 0.dp),
+                        modifier = Modifier.heightIn(min = Sizes.minTouch)
+                    ) {
                         Text(actionLabel, style = MaterialTheme.typography.labelSmall, color = colors.primary)
                     }
                 }

@@ -3,6 +3,7 @@ package com.example.ui.karz
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,13 +27,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,12 +50,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.model.DebtKind
+import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
 import com.example.domain.Money
 import com.example.ui.components.FilterPillOption
-import com.example.ui.components.HisaabFilterRow
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassFilterRow
 import com.example.ui.components.InlineErrorText
+import com.example.ui.theme.AmountStyle
+import com.example.ui.theme.Elev
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
@@ -76,9 +80,23 @@ fun KarzSlipPreviewDialog(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
 
+    val defaultMode = remember(debtDetails.debt.id, debtDetails.outstandingPaisa, debtDetails.totalRepaidPaisa) {
+        when {
+            debtDetails.outstandingPaisa == 0L || debtDetails.debt.status == DebtStatus.SETTLED ->
+                KarzSlipGenerator.SlipMode.FINAL_SETTLEMENT
+            debtDetails.totalRepaidPaisa > 0L ->
+                KarzSlipGenerator.SlipMode.REPAYMENT_RECEIPT
+            else ->
+                KarzSlipGenerator.SlipMode.REMINDER
+        }
+    }
+
+    var selectedMode by remember(defaultMode) { mutableStateOf(defaultMode) }
     var selectedTone by remember { mutableStateOf(KarzSlipGenerator.ReminderTone.POLITE_BILINGUAL) }
     var isGeneratingPdf by remember { mutableStateOf(false) }
+    var isGeneratingCsv by remember { mutableStateOf(false) }
     var isSharingSlip by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
@@ -90,8 +108,17 @@ fun KarzSlipPreviewDialog(
         }
     }
 
-    val reminderText = remember(debtDetails, selectedTone) {
-        KarzSlipGenerator.generateReminderText(debtDetails, selectedTone)
+    val reminderText = remember(debtDetails, selectedTone, selectedMode) {
+        KarzSlipGenerator.generateReminderText(debtDetails, selectedTone, selectedMode)
+    }
+
+    val modeOptions = remember {
+        listOf(
+            FilterPillOption(KarzSlipGenerator.SlipMode.REMINDER, "Reminder", testTag = "mode_reminder"),
+            FilterPillOption(KarzSlipGenerator.SlipMode.REPAYMENT_RECEIPT, "Receipt", testTag = "mode_receipt"),
+            FilterPillOption(KarzSlipGenerator.SlipMode.FINAL_SETTLEMENT, "Settled", testTag = "mode_settlement"),
+            FilterPillOption(KarzSlipGenerator.SlipMode.FULL_STATEMENT, "Statement", testTag = "mode_statement")
+        )
     }
 
     val toneOptions = remember {
@@ -110,20 +137,19 @@ fun KarzSlipPreviewDialog(
             modifier = modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 540.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .border(1.5.dp, colors.outline, RoundedCornerShape(24.dp))
                 .testTag("karz_slip_preview_dialog"),
-            color = colors.surfaceRaised,
+            color = glass.sheetFill,
             contentColor = colors.ink,
-            shape = RoundedCornerShape(24.dp)
+            border = BorderStroke(1.dp, glass.borderEdge),
+            shadowElevation = Elev.sheet,
+            shape = RoundedCornerShape(Radius.xl)
         ) {
             Column(
                 modifier = Modifier
                     .padding(20.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -137,7 +163,7 @@ fun KarzSlipPreviewDialog(
                             color = colors.ink
                         )
                         Text(
-                            text = "Polite reminder for ${debtDetails.debt.personName}",
+                            text = "${selectedMode.label} for ${debtDetails.debt.personName}",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.inkSecondary
                         )
@@ -156,93 +182,97 @@ fun KarzSlipPreviewDialog(
                     }
                 }
 
-                // Unified Reminder Tone Selector
-                HisaabFilterRow(
+                // Slip Purpose / Mode Selector
+                GlassFilterRow(
+                    options = modeOptions,
+                    selectedValue = selectedMode,
+                    onSelect = { selectedMode = it },
+                    contentPadding = PaddingValues(0.dp)
+                )
+
+                // Tone Selector
+                GlassFilterRow(
                     options = toneOptions,
                     selectedValue = selectedTone,
                     onSelect = { selectedTone = it },
                     contentPadding = PaddingValues(0.dp)
                 )
 
-                // Message Text Preview Box with Copy
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
+                        .background(glass.subtleFill)
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(16.dp))
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (copiedNotice) "COPIED TO CLIPBOARD" else "MESSAGE PREVIEW",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (copiedNotice) colors.primary else colors.inkSecondary,
-                                fontWeight = if (copiedNotice) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.8.sp
-                            )
-                            IconButton(
-                                onClick = {
-                                    runCatching {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Karz Reminder", reminderText))
-                                    }.onSuccess {
-                                        copiedNotice = true
-                                        actionError = null
-                                    }.onFailure { err ->
-                                        val msg = err.message ?: "Unable to copy reminder text"
-                                        actionError = msg
-                                        onError(msg)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .size(Sizes.minTouch)
-                                    .testTag("copy_reminder_text_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (copiedNotice) Icons.Default.Check else Icons.Default.ContentCopy,
-                                    contentDescription = if (copiedNotice) "Copied" else "Copy text",
-                                    tint = if (copiedNotice) colors.primary else colors.ink,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = reminderText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.ink,
-                            lineHeight = 18.sp
+                            text = if (copiedNotice) "COPIED TO CLIPBOARD" else "MESSAGE PREVIEW",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (copiedNotice) colors.primary else colors.inkSecondary,
+                            fontWeight = if (copiedNotice) FontWeight.Bold else FontWeight.Medium,
+                            letterSpacing = 0.8.sp
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        IconButton(
+                            onClick = {
+                                runCatching {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Karz Slip", reminderText))
+                                }.onSuccess {
+                                    copiedNotice = true
+                                    actionError = null
+                                }.onFailure { err ->
+                                    val msg = err.message ?: "Unable to copy slip text"
+                                    actionError = msg
+                                    onError(msg)
+                                }
+                            },
+                            modifier = Modifier
+                                .size(Sizes.minTouch)
+                                .testTag("copy_reminder_text_button")
+                        ) {
+                            Icon(
+                                imageVector = if (copiedNotice) Icons.Default.Check else Icons.Default.ContentCopy,
+                                contentDescription = if (copiedNotice) "Copied" else "Copy text",
+                                tint = if (copiedNotice) colors.primary else colors.ink,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
+
+                    Text(
+                        text = reminderText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.ink,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
 
-                // Digital Slip Summary Box
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
+                        .background(glass.subtleFill)
+                        .border(1.dp, glass.borderEdge, RoundedCornerShape(14.dp))
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
                         Text(
-                            text = "Outstanding Balance",
+                            text = if (debtDetails.debt.kind == DebtKind.ITEM_SERVICE) "Remaining Est. Value" else "Outstanding Balance",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.inkSecondary
                         )
                         Text(
                             text = Money.formatPkr(debtDetails.outstandingPaisa),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = AmountStyle.row,
                             fontWeight = FontWeight.Bold,
                             color = colors.ink
                         )
@@ -255,7 +285,7 @@ fun KarzSlipPreviewDialog(
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "PNG Slip Attached",
+                            text = "PNG Slip · ${selectedMode.label}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = colors.onPrimaryContainer
@@ -265,20 +295,18 @@ fun KarzSlipPreviewDialog(
 
                 InlineErrorText(error = actionError)
 
-                // Actions Section
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Main WhatsApp Action Button
-                    Button(
+                    GlassButton(
                         onClick = {
                             isSharingSlip = true
                             actionError = null
                             coroutineScope.launch {
                                 try {
                                     val slipUri = withContext(Dispatchers.IO) {
-                                        KarzSlipGenerator.saveSlipToCache(context, debtDetails)
+                                        KarzSlipGenerator.saveSlipToCache(context, debtDetails, selectedMode)
                                     }
                                     KarzSlipGenerator.shareViaWhatsApp(context, reminderText, slipUri)
                                 } catch (e: Exception) {
@@ -290,87 +318,104 @@ fun KarzSlipPreviewDialog(
                                 }
                             }
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                            .testTag("share_whatsapp_slip_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primary,
-                            contentColor = colors.onPrimary
-                        ),
-                        enabled = !isSharingSlip && !isGeneratingPdf
-                    ) {
-                        if (isSharingSlip) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = colors.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = GlassButtonVariant.Primary,
+                        loading = isSharingSlip,
+                        enabled = !isSharingSlip && !isGeneratingPdf,
+                        testTag = "share_whatsapp_slip_button",
+                        leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Share,
                                 contentDescription = null,
-                                tint = colors.onPrimary,
                                 modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Share via WhatsApp (Slip + Text)",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
                             )
                         }
+                    ) {
+                        Text(
+                            text = "Share via WhatsApp (Slip + Text)",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
 
-                    // PDF Statement Export Button
-                    OutlinedButton(
-                        onClick = {
-                            isGeneratingPdf = true
-                            actionError = null
-                            coroutineScope.launch {
-                                try {
-                                    val pdfUri = withContext(Dispatchers.IO) {
-                                        KarzSlipGenerator.generatePdfStatement(context, debtDetails)
-                                    }
-                                    KarzSlipGenerator.sharePdf(context, pdfUri, debtDetails.debt.personName)
-                                } catch (e: Exception) {
-                                    val msg = "PDF generation failed: ${e.message ?: "Unable to generate PDF"}"
-                                    actionError = msg
-                                    onError(msg)
-                                } finally {
-                                    isGeneratingPdf = false
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = Sizes.minTouch)
-                            .testTag("export_pdf_statement_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outline),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ink),
-                        enabled = !isSharingSlip && !isGeneratingPdf
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (isGeneratingPdf) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = colors.ink,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.PictureAsPdf,
-                                contentDescription = null,
-                                tint = colors.ink,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                        GlassButton(
+                            onClick = {
+                                isGeneratingPdf = true
+                                actionError = null
+                                coroutineScope.launch {
+                                    try {
+                                        val pdfUri = withContext(Dispatchers.IO) {
+                                            KarzSlipGenerator.generatePdfStatement(context, debtDetails, selectedMode)
+                                        }
+                                        KarzSlipGenerator.sharePdf(context, pdfUri, debtDetails.debt.personName)
+                                    } catch (e: Exception) {
+                                        val msg = "PDF generation failed: ${e.message ?: "Unable to generate PDF"}"
+                                        actionError = msg
+                                        onError(msg)
+                                    } finally {
+                                        isGeneratingPdf = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            variant = GlassButtonVariant.Quiet,
+                            loading = isGeneratingPdf,
+                            enabled = !isSharingSlip && !isGeneratingPdf && !isGeneratingCsv,
+                            testTag = "export_pdf_statement_button",
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        ) {
                             Text(
-                                text = "Export A4 PDF Statement",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "PDF",
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.ink
+                                maxLines = 1
+                            )
+                        }
+
+                        GlassButton(
+                            onClick = {
+                                isGeneratingCsv = true
+                                actionError = null
+                                coroutineScope.launch {
+                                    try {
+                                        val csvUri = withContext(Dispatchers.IO) {
+                                            KarzSlipGenerator.generateCsvStatement(context, debtDetails)
+                                        }
+                                        KarzSlipGenerator.shareCsv(context, csvUri, debtDetails.debt.personName)
+                                    } catch (e: Exception) {
+                                        val msg = "CSV export failed: ${e.message ?: "Unable to export CSV"}"
+                                        actionError = msg
+                                        onError(msg)
+                                    } finally {
+                                        isGeneratingCsv = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            variant = GlassButtonVariant.Quiet,
+                            loading = isGeneratingCsv,
+                            enabled = !isSharingSlip && !isGeneratingPdf && !isGeneratingCsv,
+                            testTag = "export_csv_statement_button",
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.TableChart,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        ) {
+                            Text(
+                                text = "CSV",
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
                             )
                         }
                     }
@@ -379,4 +424,3 @@ fun KarzSlipPreviewDialog(
         }
     }
 }
-

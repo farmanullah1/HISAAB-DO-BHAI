@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -154,12 +155,18 @@ fun MonthSummaryCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = stringResource(R.string.home_net_cash_flow),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = colors.ink
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (summary.incomePaisa > 0 && !privacyMode) {
                     val rate = ((netPaisa.toDouble() / summary.incomePaisa.toDouble()) * 100).toInt()
@@ -174,11 +181,13 @@ fun MonthSummaryCard(
                             text = if (rate >= 0) "+$rate% saved" else "$rate%",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (rate >= 0) colors.primary else colors.expense
+                            color = if (rate >= 0) colors.primary else colors.expense,
+                            maxLines = 1
                         )
                     }
                 }
             }
+            Spacer(Modifier.width(Space.s))
 
             AnimatedAmountText(
                 paisa = netPaisa,

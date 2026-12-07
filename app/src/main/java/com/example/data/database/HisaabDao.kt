@@ -243,8 +243,11 @@ interface HisaabDao {
     suspend fun topOpenNeeds(limit: Int): List<NeedEntity>
 
     // --- Receipt Attachments ---
-    @Query("SELECT * FROM receipt_attachments WHERE transactionId = :transactionId LIMIT 1")
+    @Query("SELECT * FROM receipt_attachments WHERE transactionId = :transactionId ORDER BY id ASC LIMIT 1")
     fun getReceiptForTransactionFlow(transactionId: Long): Flow<ReceiptAttachmentEntity?>
+
+    @Query("SELECT * FROM receipt_attachments WHERE transactionId = :transactionId ORDER BY id ASC")
+    fun getReceiptsForTransactionFlow(transactionId: Long): Flow<List<ReceiptAttachmentEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertReceipt(attachment: ReceiptAttachmentEntity): Long
@@ -252,8 +255,14 @@ interface HisaabDao {
     @Delete
     suspend fun deleteReceipt(attachment: ReceiptAttachmentEntity)
 
-    @Query("SELECT * FROM receipt_attachments WHERE transactionId = :transactionId LIMIT 1")
+    @Query("DELETE FROM receipt_attachments WHERE id = :receiptId")
+    suspend fun deleteReceiptById(receiptId: Long)
+
+    @Query("SELECT * FROM receipt_attachments WHERE transactionId = :transactionId ORDER BY id ASC LIMIT 1")
     suspend fun getReceiptForTransactionOnce(transactionId: Long): ReceiptAttachmentEntity?
+
+    @Query("SELECT * FROM receipt_attachments WHERE transactionId = :transactionId ORDER BY id ASC")
+    suspend fun getReceiptsForTransactionOnce(transactionId: Long): List<ReceiptAttachmentEntity>
 
     @Query("DELETE FROM receipt_attachments WHERE transactionId = :transactionId")
     suspend fun deleteReceiptsForTransaction(transactionId: Long)
@@ -341,6 +350,9 @@ interface HisaabDao {
 
     @Query("SELECT * FROM debt_events WHERE debtId = :debtId ORDER BY dateEpochMs ASC, id ASC")
     suspend fun getDebtEventsForDebt(debtId: Long): List<DebtEventEntity>
+
+    @Query("SELECT * FROM debt_events WHERE id = :eventId")
+    suspend fun getDebtEventById(eventId: Long): DebtEventEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDebtEvent(event: DebtEventEntity): Long
@@ -473,17 +485,29 @@ interface HisaabDao {
     @Query("SELECT * FROM kameti_contribution WHERE kametiId = :kametiId ORDER BY installmentIndex ASC")
     fun getContributionsForKametiFlow(kametiId: Long): Flow<List<com.example.data.model.KametiContributionEntity>>
 
+    @Query("SELECT * FROM kameti_contribution WHERE kametiId = :kametiId ORDER BY installmentIndex ASC")
+    suspend fun getContributionsForKametiOnce(kametiId: Long): List<com.example.data.model.KametiContributionEntity>
+
+    @Query("SELECT * FROM kameti_contribution ORDER BY dueDateEpochDay ASC, installmentIndex ASC")
+    fun getAllKametiContributionsFlow(): Flow<List<com.example.data.model.KametiContributionEntity>>
+
     @Query("SELECT * FROM kameti_contribution WHERE id = :id")
     suspend fun getContributionById(id: Long): com.example.data.model.KametiContributionEntity?
 
     @Update
     suspend fun updateContribution(contribution: com.example.data.model.KametiContributionEntity)
 
+    @Query("DELETE FROM kameti_contribution WHERE id = :id")
+    suspend fun deleteContributionById(id: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPayout(payout: com.example.data.model.KametiPayoutEntity): Long
 
     @Query("SELECT * FROM kameti_payout WHERE kametiId = :kametiId LIMIT 1")
     fun getPayoutForKametiFlow(kametiId: Long): Flow<com.example.data.model.KametiPayoutEntity?>
+
+    @Query("SELECT * FROM kameti_payout ORDER BY expectedDateEpochDay ASC")
+    fun getAllKametiPayoutsFlow(): Flow<List<com.example.data.model.KametiPayoutEntity>>
 
     @Query("SELECT * FROM kameti_payout WHERE kametiId = :kametiId LIMIT 1")
     suspend fun getPayoutForKameti(kametiId: Long): com.example.data.model.KametiPayoutEntity?
@@ -577,5 +601,51 @@ interface HisaabDao {
 
     @Query("SELECT transactionId FROM import_fingerprint WHERE fingerprint = :fingerprint LIMIT 1")
     suspend fun getTransactionIdByFingerprint(fingerprint: String): Long?
+
+    @Query("""
+        SELECT f.id AS fingerprintId,
+               f.fingerprint AS fingerprint,
+               f.transactionId AS transactionId,
+               f.createdAtEpochMs AS importedAtEpochMs,
+               t.type AS txType,
+               t.amountPaisa AS amountPaisa,
+               t.note AS note,
+               t.dateEpochMs AS dateEpochMs,
+               t.voidedAtEpochMs AS voidedAtEpochMs
+        FROM import_fingerprint f
+        LEFT JOIN transactions t ON f.transactionId = t.id
+        ORDER BY f.createdAtEpochMs DESC
+        LIMIT :limit
+    """)
+    fun getImportHistoryFlow(limit: Int = 50): Flow<List<ImportHistoryRecord>>
+
+    @Query("""
+        SELECT f.id AS fingerprintId,
+               f.fingerprint AS fingerprint,
+               f.transactionId AS transactionId,
+               f.createdAtEpochMs AS importedAtEpochMs,
+               t.type AS txType,
+               t.amountPaisa AS amountPaisa,
+               t.note AS note,
+               t.dateEpochMs AS dateEpochMs,
+               t.voidedAtEpochMs AS voidedAtEpochMs
+        FROM import_fingerprint f
+        LEFT JOIN transactions t ON f.transactionId = t.id
+        WHERE f.fingerprint = :fingerprint
+        LIMIT 1
+    """)
+    suspend fun getDuplicateImportDetail(fingerprint: String): ImportHistoryRecord?
 }
+
+data class ImportHistoryRecord(
+    val fingerprintId: Long,
+    val fingerprint: String,
+    val transactionId: Long,
+    val importedAtEpochMs: Long,
+    val txType: TransactionType?,
+    val amountPaisa: Long?,
+    val note: String?,
+    val dateEpochMs: Long?,
+    val voidedAtEpochMs: Long?
+)
 

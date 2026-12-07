@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -49,6 +50,9 @@ import com.example.data.model.MosqueEntity
 import com.example.data.model.MosqueJamaatEntity
 import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonVariant
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
 import com.example.ui.components.HisaabFilterChip
 import com.example.ui.components.HisaabSheet
 import com.example.ui.components.hisaabOutlinedTextFieldColors
@@ -66,7 +70,7 @@ data class PrayerTimingInput(
     val offsetMinutes: Int? = null
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MosqueEditorSheet(
     mosque: MosqueEntity?,
@@ -107,7 +111,7 @@ fun MosqueEditorSheet(
             if (rule != null) {
                 PrayerTimingInput(
                     prayer = p,
-                    mode = JamaatMode.valueOf(rule.mode),
+                    mode = runCatching { JamaatMode.valueOf(rule.mode) }.getOrNull(),
                     fixedMinute = rule.fixedMinute,
                     offsetMinutes = rule.offsetMinutes
                 )
@@ -135,6 +139,7 @@ fun MosqueEditorSheet(
     val isNameValid = nameTrimmed.length in 2..60 && !isDuplicateName
 
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
 
     HisaabSheet(
         title = if (mosque == null) stringResource(R.string.mosque_add) else stringResource(R.string.mosque_edit),
@@ -215,23 +220,24 @@ fun MosqueEditorSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(Radius.m))
-                    .background(colors.surface)
-                    .border(1.dp, colors.outline, RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
                     .padding(Space.m)
             ) {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(Space.xs),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     if (prayer == Prayer.JUMUAH) {
                         Text(
                             text = "Jumu'ah (Friday)",
                             style = MaterialTheme.typography.titleSmall,
-                            color = colors.ink
+                            color = colors.ink,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     } else {
-                        PrayerName(prayer)
+                        PrayerName(prayer, modifier = Modifier.align(Alignment.CenterVertically))
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -273,7 +279,6 @@ fun MosqueEditorSheet(
                 when (timing.mode) {
                     JamaatMode.FIXED -> {
                         val minute = timing.fixedMinute ?: ((calculatedStart ?: 720) + 15) % 1440
-                        val isEarlier = calculatedStart != null && minute < calculatedStart
 
                         Spacer(Modifier.height(Space.xs))
                         Row(
@@ -303,11 +308,11 @@ fun MosqueEditorSheet(
                             )
                         }
 
-                        if (isEarlier) {
+                        if (calculatedStart != null && minute < calculatedStart) {
                             Text(
                                 text = stringResource(
                                     R.string.mosque_earlier_warning,
-                                    formatMinute(calculatedStart!!, timeFormatMode, context)
+                                    formatMinute(calculatedStart, timeFormatMode, context)
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = HisaabTheme.colors.accent
@@ -428,35 +433,18 @@ fun MosqueEditorSheet(
             is24Hour = is24
         )
 
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { timePickerTargetPrayer = null },
-            containerColor = colors.surfaceRaised,
-            titleContentColor = colors.ink,
-            textContentColor = colors.ink,
-            title = { Text("Select Jamaat Time", color = colors.ink) },
-            text = {
-                TimePicker(
-                    state = timePickerState,
-                    colors = TimePickerDefaults.colors(
-                        clockDialColor = colors.surface,
-                        clockDialSelectedContentColor = colors.onPrimary,
-                        clockDialUnselectedContentColor = colors.ink,
-                        selectorColor = colors.primary,
-                        containerColor = colors.surfaceRaised,
-                        periodSelectorBorderColor = colors.outline,
-                        periodSelectorSelectedContainerColor = colors.primaryContainer,
-                        periodSelectorUnselectedContainerColor = colors.surface,
-                        periodSelectorSelectedContentColor = colors.onPrimaryContainer,
-                        periodSelectorUnselectedContentColor = colors.inkSecondary,
-                        timeSelectorSelectedContainerColor = colors.primaryContainer,
-                        timeSelectorUnselectedContainerColor = colors.surface,
-                        timeSelectorSelectedContentColor = colors.onPrimaryContainer,
-                        timeSelectorUnselectedContentColor = colors.ink
-                    )
-                )
-            },
-            confirmButton = {
+            title = "Select Jamaat Time",
+            actions = {
                 TextButton(
+                    onClick = { timePickerTargetPrayer = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Cancel")
+                }
+                GlassButton(
                     onClick = {
                         val newMin = timePickerState.hour * 60 + timePickerState.minute
                         val prev = timings[targetPrayer] ?: PrayerTimingInput(targetPrayer, JamaatMode.FIXED)
@@ -465,45 +453,39 @@ fun MosqueEditorSheet(
                         }
                         timePickerTargetPrayer = null
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.primary),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                    variant = GlassButtonVariant.Primary
                 ) {
                     Text("OK")
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { timePickerTargetPrayer = null },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Text("Cancel")
-                }
             }
-        )
+        ) {
+            TimePicker(
+                state = timePickerState,
+                colors = TimePickerDefaults.colors(
+                    clockDialColor = colors.surface,
+                    clockDialSelectedContentColor = colors.onPrimary,
+                    clockDialUnselectedContentColor = colors.ink,
+                    selectorColor = colors.primary,
+                    containerColor = colors.surfaceRaised,
+                    periodSelectorBorderColor = colors.outline,
+                    periodSelectorSelectedContainerColor = colors.primaryContainer,
+                    periodSelectorUnselectedContainerColor = colors.surface,
+                    periodSelectorSelectedContentColor = colors.onPrimaryContainer,
+                    periodSelectorUnselectedContentColor = colors.inkSecondary,
+                    timeSelectorSelectedContainerColor = colors.primaryContainer,
+                    timeSelectorUnselectedContainerColor = colors.surface,
+                    timeSelectorSelectedContentColor = colors.onPrimaryContainer,
+                    timeSelectorUnselectedContentColor = colors.ink
+                )
+            )
+        }
     }
 
     if (showDeleteConfirm && mosque != null && onDelete != null) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            containerColor = colors.surfaceRaised,
-            titleContentColor = colors.ink,
-            textContentColor = colors.inkSecondary,
-            title = { Text(stringResource(R.string.mosque_delete), color = colors.ink) },
-            text = { Text(stringResource(R.string.mosque_delete_confirm), color = colors.inkSecondary) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        onDelete(mosque.id)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                    modifier = Modifier.heightIn(min = Sizes.minTouch)
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
+            title = stringResource(R.string.mosque_delete),
+            actions = {
                 TextButton(
                     onClick = { showDeleteConfirm = false },
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.inkSecondary),
@@ -511,7 +493,22 @@ fun MosqueEditorSheet(
                 ) {
                     Text("Cancel")
                 }
+                GlassButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(mosque.id)
+                    },
+                    variant = GlassButtonVariant.Danger
+                ) {
+                    Text("Delete")
+                }
             }
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.mosque_delete_confirm),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.inkSecondary
+            )
+        }
     }
 }

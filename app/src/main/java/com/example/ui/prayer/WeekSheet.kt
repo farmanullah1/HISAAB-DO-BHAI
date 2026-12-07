@@ -44,10 +44,10 @@ fun WeekSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val today = remember { LocalDate.now() }
-    val zone = remember { ZoneId.systemDefault() }
+    val today = LocalDate.now()
+    val zone = ZoneId.systemDefault()
 
-    val days = remember(config) {
+    val days = remember(config, today, zone) {
         (0L..6L).map { offset ->
             val d = today.plusDays(offset)
             val dayCalc = PrayerCalculator.compute(

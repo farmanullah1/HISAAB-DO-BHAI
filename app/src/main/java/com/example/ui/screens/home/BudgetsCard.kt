@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,12 +23,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.BudgetAlertStatus
 import com.example.core.finance.BudgetPaceCalculator
@@ -54,6 +52,10 @@ import com.example.data.model.CategoryEntity
 import com.example.data.model.CategorySpendingItem
 import com.example.domain.Money
 import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassDialog
+import com.example.ui.components.GlassProgress
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.AmountStyle
@@ -94,9 +96,10 @@ fun BudgetsCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
@@ -110,7 +113,9 @@ fun BudgetsCard(
                     text = "Budgets & Daily Pace",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.ink
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -156,10 +161,11 @@ fun BudgetsCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = Space.m, vertical = Space.s),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Space.s)
                     ) {
@@ -174,12 +180,16 @@ fun BudgetsCard(
                                 text = "Daily Safe-to-Spend",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.ink
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${paceSummary.daysRemainingInMonth} days left this month",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkSecondary
+                                color = colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -235,10 +245,11 @@ fun BudgetsCard(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(Space.s),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -251,7 +262,10 @@ fun BudgetsCard(
                             Text(
                                 text = item.category.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = colors.ink
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             val pct = (item.percentageOfTotal * 100).toInt()
                             Text(
@@ -317,17 +331,21 @@ fun BudgetsCard(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(Space.s),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
+                                modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = item.category.name,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = colors.ink
+                                    color = colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 if (onUpdateBudgetCap != null) {
                                     Icon(
@@ -375,14 +393,10 @@ fun BudgetsCard(
 
                         Spacer(Modifier.height(4.dp))
 
-                        LinearProgressIndicator(
-                            progress = { fraction },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(Radius.pill)),
-                            color = barColor,
-                            trackColor = colors.surfaceSunken
+                        GlassProgress(
+                            progress = fraction,
+                            indicatorColor = barColor,
+                            height = 6.dp
                         )
                     }
                 }
@@ -462,42 +476,18 @@ fun BudgetsCard(
         }
         var validationError by remember(activeTarget.category.id) { mutableStateOf<String?>(null) }
 
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { editingTarget = null },
-            containerColor = colors.surfaceRaised,
-            title = {
-                Text(
-                    text = "Monthly Cap · ${activeTarget.category.name}",
-                    color = colors.ink
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Text(
-                        text = "Spent so far: ${PkrFormatter.format(activeTarget.spentPaisa)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary
-                    )
-                    OutlinedTextField(
-                        value = amountInput,
-                        onValueChange = {
-                            amountInput = it.filter { ch -> ch.isDigit() || ch == '.' }
-                            validationError = null
-                        },
-                        label = { Text("Monthly limit (Rs.)") },
-                        singleLine = true,
-                        isError = validationError != null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = hisaabOutlinedTextFieldColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("budget_cap_input")
-                    )
-                    validationError?.let { InlineErrorText(it) }
+            title = "Monthly Cap · ${activeTarget.category.name}",
+            subtitle = "Spent so far: ${PkrFormatter.format(activeTarget.spentPaisa)}",
+            actions = {
+                TextButton(
+                    onClick = { editingTarget = null },
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Cancel", color = colors.inkSecondary)
                 }
-            },
-            confirmButton = {
-                Button(
+                GlassButton(
                     onClick = {
                         val parsed = Money.parsePaisa(amountInput)
                         if (parsed == null || parsed <= 0L) {
@@ -507,38 +497,40 @@ fun BudgetsCard(
                             editingTarget = null
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = Sizes.minTouch)
-                        .testTag("save_budget_cap_button")
+                    variant = GlassButtonVariant.Primary,
+                    testTag = "save_budget_cap_button"
                 ) {
                     Text("Save Cap")
                 }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    if (activeTarget.currentLimitPaisa != null) {
-                        TextButton(
-                            onClick = {
-                                onUpdateBudgetCap(activeTarget.category, null)
-                                editingTarget = null
-                            },
-                            modifier = Modifier.heightIn(min = Sizes.minTouch)
-                        ) {
-                            Text("Remove Cap", color = colors.error)
-                        }
-                    }
-                    TextButton(
-                        onClick = { editingTarget = null },
-                        modifier = Modifier.heightIn(min = Sizes.minTouch)
-                    ) {
-                        Text("Cancel", color = colors.inkSecondary)
-                    }
+            }
+        ) {
+            OutlinedTextField(
+                value = amountInput,
+                onValueChange = {
+                    amountInput = it.filter { ch -> ch.isDigit() || ch == '.' }
+                    validationError = null
+                },
+                label = { Text("Monthly limit (Rs.)") },
+                singleLine = true,
+                isError = validationError != null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = hisaabOutlinedTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("budget_cap_input")
+            )
+            validationError?.let { InlineErrorText(it) }
+            if (activeTarget.currentLimitPaisa != null) {
+                TextButton(
+                    onClick = {
+                        onUpdateBudgetCap(activeTarget.category, null)
+                        editingTarget = null
+                    },
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text("Remove Cap", color = colors.error)
                 }
             }
-        )
+        }
     }
 }

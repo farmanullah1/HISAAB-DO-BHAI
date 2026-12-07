@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,17 +24,18 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -48,6 +51,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +74,10 @@ import com.example.domain.Money
 import com.example.ui.components.AddNeedDialog
 import com.example.ui.components.BuyNeedDialog
 import com.example.ui.components.ClayEmptyState
+import com.example.ui.components.GlassCard
 import com.example.ui.components.HisaabTopBar
+import com.example.ui.theme.AmountStyle
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -108,7 +115,7 @@ fun NeedsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             HisaabTopBar(
@@ -117,7 +124,15 @@ fun NeedsScreen(
                 onBack = onNavigateBack
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                com.example.ui.components.GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
+            }
+        },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showAddDialog = true },
@@ -154,42 +169,33 @@ fun NeedsScreen(
                 verticalArrangement = Arrangement.spacedBy(Space.m)
             ) {
                 item {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(Radius.l))
-                            .border(1.dp, colors.outline, RoundedCornerShape(Radius.l)),
-                        color = colors.surfaceRaised,
-                        shape = RoundedCornerShape(Radius.l)
+                    GlassCard(
+                        variant = GlassVariant.Hero,
+                        shape = RoundedCornerShape(Radius.l),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(Space.l)
-                        ) {
-                            Text(
-                                text = "SHOPPING PLANNER",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkSecondary,
-                                letterSpacing = 0.8.sp
-                            )
+                        Text(
+                            text = "SHOPPING PLANNER",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary,
+                            letterSpacing = 0.8.sp
+                        )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                            Text(
-                                text = Money.formatPkr(totalExpectedPaisa),
-                                style = MaterialTheme.typography.displayLarge,
-                                color = colors.ink
-                            )
+                        Text(
+                            text = Money.formatPkr(totalExpectedPaisa),
+                            style = AmountStyle.hero,
+                            color = colors.ink
+                        )
 
-                            Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
 
-                            Text(
-                                text = "Estimated total for ${activeNeeds.size} planned items (separate from wallet balances)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.inkSecondary
-                            )
-                        }
+                        Text(
+                            text = "Estimated total for ${activeNeeds.size} planned items (separate from wallet balances)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
                     }
                 }
 
@@ -241,7 +247,8 @@ fun NeedsScreen(
                                     val uri = Uri.parse(fixedUrl)
                                     require(!uri.host.isNullOrBlank()) { "Invalid link address." }
                                     val intent = Intent(Intent.ACTION_VIEW, uri)
-                                    context.startActivity(intent)
+                                    val ok = com.example.ui.util.startActivitySafelyCompat(context, intent)
+                                    require(ok) { "Unable to open this link on your device." }
                                 }.onFailure { err ->
                                     val msg = err.message ?: "Unable to open this link on your device."
                                     onError(msg)
@@ -386,6 +393,7 @@ fun NeedsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NeedItemRow(
     need: NeedEntity,
@@ -398,142 +406,160 @@ private fun NeedItemRow(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.m))
-            .border(1.dp, colors.outline, RoundedCornerShape(Radius.m)),
-        color = colors.surfaceRaised,
+            .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m)),
+        color = glass.cardFill,
         shape = RoundedCornerShape(Radius.m)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.xs)
         ) {
-            Checkbox(
-                checked = need.isDone,
-                onCheckedChange = { onToggle() },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = colors.primary,
-                    checkmarkColor = colors.onPrimary,
-                    uncheckedColor = colors.inkSecondary
-                ),
-                modifier = Modifier.testTag("need_checkbox_${need.id}")
-            )
-
-            Column(
-                modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = need.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (need.isDone) colors.inkSecondary else colors.ink,
-                    textDecoration = if (need.isDone) TextDecoration.LineThrough else TextDecoration.None,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Checkbox(
+                    checked = need.isDone,
+                    onCheckedChange = { onToggle() },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.primary,
+                        checkmarkColor = colors.onPrimary,
+                        uncheckedColor = colors.inkSecondary
+                    ),
+                    modifier = Modifier.testTag("need_checkbox_${need.id}")
                 )
 
-                if (need.whereToGet.isNotBlank() || need.note.isNotBlank() || need.externalUrl.isNotBlank()) {
-                    val sub = buildString {
-                        if (need.whereToGet.isNotBlank()) append("At: ${need.whereToGet} ")
-                        if (need.note.isNotBlank()) append("· ${need.note}")
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp)
+                ) {
+                    Text(
+                        text = need.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (need.isDone) colors.inkSecondary else colors.ink,
+                        textDecoration = if (need.isDone) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (need.whereToGet.isNotBlank() || need.note.isNotBlank()) {
+                        val sub = buildString {
+                            if (need.whereToGet.isNotBlank()) append("At: ${need.whereToGet} ")
+                            if (need.note.isNotBlank()) append("· ${need.note}")
+                        }.trim()
+                        if (sub.isNotBlank()) {
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    if (sub.isNotBlank()) {
+                }
+
+                if (need.expectedPricePaisa != null) {
+                    Spacer(modifier = Modifier.width(Space.s))
+                    Text(
+                        text = Money.formatPkr(need.expectedPricePaisa),
+                        style = AmountStyle.row,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (need.isDone) colors.inkSecondary else colors.ink
+                    )
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (!need.isDone && onBuy != null) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = Sizes.minTouch)
+                            .widthIn(min = Sizes.minTouch)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.primary)
+                            .clickable { onBuy() }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .testTag("buy_need_button_${need.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            text = sub,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = "Buy",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onPrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+
+                if (!need.isDone && onSaveAsGoal != null && (need.expectedPricePaisa ?: 0L) > 0L) {
+                    IconButton(
+                        onClick = onSaveAsGoal,
+                        modifier = Modifier
+                            .size(Sizes.minTouch)
+                            .testTag("need_to_goal_${need.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Savings,
+                            contentDescription = "Save as savings jar",
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
-            }
 
-            if (need.expectedPricePaisa != null) {
-                Text(
-                    text = Money.formatPkr(need.expectedPricePaisa),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (need.isDone) colors.inkSecondary else colors.ink
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-
-            if (!need.isDone && onBuy != null) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = Sizes.minTouch)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.primary)
-                        .clickable { onBuy() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("buy_need_button_${need.id}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Buy",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onPrimary
-                    )
+                if (need.externalUrl.isNotBlank() && onOpenUrl != null) {
+                    IconButton(
+                        onClick = { onOpenUrl(need.externalUrl) },
+                        modifier = Modifier.size(Sizes.minTouch)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Open shop link",
+                            tint = colors.inkSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-            }
 
-            if (!need.isDone && onSaveAsGoal != null && (need.expectedPricePaisa ?: 0L) > 0L) {
                 IconButton(
-                    onClick = onSaveAsGoal,
-                    modifier = Modifier
-                        .size(Sizes.minTouch)
-                        .testTag("need_to_goal_${need.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Savings,
-                        contentDescription = "Save as savings jar",
-                        tint = colors.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            if (need.externalUrl.isNotBlank() && onOpenUrl != null) {
-                IconButton(
-                    onClick = { onOpenUrl(need.externalUrl) },
+                    onClick = onEdit,
                     modifier = Modifier.size(Sizes.minTouch)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.OpenInNew,
-                        contentDescription = "Open shop link",
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit wishlist item",
                         tint = colors.inkSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
-            }
 
-            IconButton(
-                onClick = onEdit,
-                modifier = Modifier.size(Sizes.minTouch)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Edit wishlist item",
-                    tint = colors.inkSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.size(Sizes.minTouch)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DeleteOutline,
-                    contentDescription = "Delete wishlist item",
-                    tint = colors.inkSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(Sizes.minTouch)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = "Delete wishlist item",
+                        tint = colors.inkSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

@@ -122,6 +122,7 @@ private fun JSONObject.optNullableString(key: String): String? =
 private fun parseAccountTypeCompat(raw: String): AccountType = when (raw.uppercase()) {
     "CASH", "WALLET", "CASH_WALLET" -> AccountType.CASH_WALLET
     "BANK", "BANK_ACCOUNT" -> AccountType.BANK
+    "MOBILE_WALLET", "MOBILE", "JAZZCASH", "EASYPAISA", "SADAPAY", "NAYAPAY" -> AccountType.MOBILE_WALLET
     "SAVINGS" -> AccountType.SAVINGS
     else -> runCatching { AccountType.valueOf(raw) }.getOrDefault(AccountType.CASH_WALLET)
 }

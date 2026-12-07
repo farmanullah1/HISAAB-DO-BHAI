@@ -13,19 +13,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,167 +64,140 @@ fun BuyNeedDialog(
     var amountInput by remember { mutableStateOf(initialAmount) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier
-            .widthIn(max = 500.dp)
-            .testTag("buy_need_dialog"),
-        shape = RoundedCornerShape(20.dp),
-        containerColor = colors.surface,
-        title = {
-            Column {
-                Text(
-                    text = "Purchase Item · Record Expense",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.ink
-                )
-                Text(
-                    text = need.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.inkSecondary
-                )
+        title = "Purchase Item · Record Expense",
+        subtitle = need.name,
+        modifier = Modifier.testTag("buy_need_dialog"),
+        actions = {
+            GlassButton(
+                onClick = onDismiss,
+                variant = GlassButtonVariant.Quiet
+            ) {
+                Text("Cancel", color = colors.inkSecondary)
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (need.expectedPricePaisa != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.surfaceRaised)
-                            .border(1.dp, colors.outline, RoundedCornerShape(10.dp))
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Estimated Price",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary
-                        )
-                        Text(
-                            text = Money.formatPkr(need.expectedPricePaisa),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.ink
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = amountInput,
-                    onValueChange = { input ->
-                        if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
-                            amountInput = input
-                            errorMessage = null
-                        }
-                    },
-                    label = { Text("Actual Amount Paid (PKR)") },
-                    placeholder = { Text("0") },
-                    isError = errorMessage != null,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("buy_need_amount_input"),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = hisaabOutlinedTextFieldColors()
-                )
-
-                Text(
-                    text = "Paid From Account:",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkSecondary
-                )
-
-                if (accounts.isEmpty()) {
-                    InlineErrorText("No accounts available. Create an account in Settings first.")
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        accounts.forEach { acc ->
-                            val isSelected = acc.id == selectedAccountId
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) colors.primaryContainer else colors.surfaceRaised)
-                                    .border(
-                                        1.dp,
-                                        if (isSelected) colors.primary else colors.outline,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { selectedAccountId = acc.id }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = { selectedAccountId = acc.id },
-                                    colors = RadioButtonDefaults.colors(
-                                        selectedColor = colors.primary,
-                                        unselectedColor = colors.inkSecondary
-                                    )
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                val accColor = runCatching {
-                                    Color(android.graphics.Color.parseColor(acc.colorHex))
-                                }.getOrDefault(colors.primary)
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(accColor)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = acc.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isSelected) colors.onPrimaryContainer else colors.ink
-                                )
-                            }
-                        }
-                    }
-                }
-
-                InlineErrorText(errorMessage)
-            }
-        },
-        confirmButton = {
-            Button(
+            GlassButton(
                 onClick = {
                     val paisa = Money.parsePaisa(amountInput) ?: 0L
                     if (paisa <= 0L) {
                         errorMessage = "Please enter a valid amount greater than 0"
-                        return@Button
+                        return@GlassButton
                     }
                     if (selectedAccountId == 0L) {
                         errorMessage = "Please select an account"
-                        return@Button
+                        return@GlassButton
                     }
                     onConfirm(selectedAccountId, paisa)
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .heightIn(min = Sizes.minTouch)
-                    .testTag("confirm_buy_need_button")
+                variant = GlassButtonVariant.Primary,
+                testTag = "confirm_buy_need_button"
             ) {
                 Text("Confirm Purchase")
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
+        }
+    ) {
+        if (need.expectedPricePaisa != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.surfaceRaised)
+                    .border(1.dp, colors.outline, RoundedCornerShape(10.dp))
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Cancel", color = colors.inkSecondary)
+                Text(
+                    text = "Estimated Price",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary
+                )
+                Text(
+                    text = Money.formatPkr(need.expectedPricePaisa),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.ink
+                )
             }
         }
-    )
+
+        OutlinedTextField(
+            value = amountInput,
+            onValueChange = { input ->
+                if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
+                    amountInput = input
+                    errorMessage = null
+                }
+            },
+            label = { Text("Actual Amount Paid (PKR)") },
+            placeholder = { Text("0") },
+            isError = errorMessage != null,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("buy_need_amount_input"),
+            shape = RoundedCornerShape(12.dp),
+            colors = hisaabOutlinedTextFieldColors()
+        )
+
+        Text(
+            text = "Paid From Account:",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.inkSecondary
+        )
+
+        if (accounts.isEmpty()) {
+            InlineErrorText("No accounts available. Create an account in Settings first.")
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                accounts.forEach { acc ->
+                    val isSelected = acc.id == selectedAccountId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (isSelected) colors.primaryContainer else colors.surfaceRaised)
+                            .border(
+                                1.dp,
+                                if (isSelected) colors.primary else colors.outline,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable { selectedAccountId = acc.id }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = { selectedAccountId = acc.id },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = colors.primary,
+                                unselectedColor = colors.inkSecondary
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        val accColor = runCatching {
+                            Color(android.graphics.Color.parseColor(acc.colorHex))
+                        }.getOrDefault(colors.primary)
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(accColor)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = acc.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isSelected) colors.onPrimaryContainer else colors.ink
+                        )
+                    }
+                }
+            }
+        }
+
+        InlineErrorText(errorMessage)
+    }
 }
 

@@ -4,17 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -116,119 +110,21 @@ fun AddRecurringRuleDialog(
         }
     }
 
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.widthIn(max = 500.dp),
-        shape = RoundedCornerShape(20.dp),
-        containerColor = colors.surface,
-        title = {
-            Text(
-                text = if (editingRule != null) "Edit Recurring Rule" else "New Recurring Rule",
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.ink
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        title = if (editingRule != null) "Edit Recurring Rule" else "New Recurring Rule",
+        actions = {
+            GlassButton(
+                onClick = onDismiss,
+                variant = GlassButtonVariant.Quiet
             ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Title * (e.g. Apartment Rent)") },
-                    isError = titleError != null,
-                    singleLine = true,
-                    colors = hisaabOutlinedTextFieldColors(),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("recurring_title_input")
-                )
-                InlineErrorText(titleError)
-
-                HisaabFilterRow(
-                    options = typeOptions,
-                    selectedValue = selectedType,
-                    onSelect = { selectedType = it },
-                    contentPadding = PaddingValues(0.dp)
-                )
-
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { input ->
-                        if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
-                            amountText = input
-                        }
-                    },
-                    label = { Text("Amount (PKR) *") },
-                    isError = amountError != null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    colors = hisaabOutlinedTextFieldColors(),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("recurring_amount_input")
-                )
-                InlineErrorText(amountError)
-
-                Text(
-                    text = "Frequency",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkSecondary
-                )
-
-                HisaabFilterRow(
-                    options = frequencyOptions,
-                    selectedValue = selectedFrequency,
-                    onSelect = { selectedFrequency = it },
-                    contentPadding = PaddingValues(0.dp)
-                )
-
-                if (accounts.isNotEmpty()) {
-                    Text(
-                        text = "Account",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.inkSecondary
-                    )
-                    HisaabFilterRow(
-                        options = accounts.map { FilterPillOption(it.id, it.name) },
-                        selectedValue = selectedAccountId,
-                        onSelect = { selectedAccountId = it },
-                        contentPadding = PaddingValues(0.dp)
-                    )
-                }
-                InlineErrorText(accountError)
-
-                if (matchingCategories.isNotEmpty()) {
-                    Text(
-                        text = "Category",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.inkSecondary
-                    )
-                    HisaabFilterRow(
-                        options = matchingCategories.map { FilterPillOption(it.id, it.name) },
-                        selectedValue = selectedCategoryId,
-                        onSelect = { selectedCategoryId = it },
-                        contentPadding = PaddingValues(0.dp)
-                    )
-                }
-                InlineErrorText(categoryError)
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Notes (optional)") },
-                    maxLines = 2,
-                    colors = hisaabOutlinedTextFieldColors(),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Text("Cancel", color = colors.inkSecondary)
             }
-        },
-        confirmButton = {
-            Button(
+            GlassButton(
                 onClick = {
                     submitAttempted = true
                     if (title.isBlank() || amountPaisa <= 0L || selectedAccountId <= 0L || selectedCategoryId <= 0L) {
-                        return@Button
+                        return@GlassButton
                     }
                     onSave(
                         title.trim(),
@@ -241,26 +137,100 @@ fun AddRecurringRuleDialog(
                         note.trim()
                     )
                 },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary
-                ),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .heightIn(min = Sizes.minTouch)
-                    .testTag("save_recurring_rule_button")
+                variant = GlassButtonVariant.Primary,
+                testTag = "save_recurring_rule_button"
             ) {
                 Text(if (editingRule != null) "Update Rule" else "Save Rule")
             }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.heightIn(min = Sizes.minTouch)
-            ) {
-                Text("Cancel", color = colors.inkSecondary)
-            }
         }
-    )
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text("Title * (e.g. Apartment Rent)") },
+            isError = titleError != null,
+            singleLine = true,
+            colors = hisaabOutlinedTextFieldColors(),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().testTag("recurring_title_input")
+        )
+        InlineErrorText(titleError)
+
+        HisaabFilterRow(
+            options = typeOptions,
+            selectedValue = selectedType,
+            onSelect = { selectedType = it },
+            contentPadding = PaddingValues(0.dp)
+        )
+
+        OutlinedTextField(
+            value = amountText,
+            onValueChange = { input ->
+                if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
+                    amountText = input
+                }
+            },
+            label = { Text("Amount (PKR) *") },
+            isError = amountError != null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            colors = hisaabOutlinedTextFieldColors(),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().testTag("recurring_amount_input")
+        )
+        InlineErrorText(amountError)
+
+        Text(
+            text = "Frequency",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.inkSecondary
+        )
+
+        HisaabFilterRow(
+            options = frequencyOptions,
+            selectedValue = selectedFrequency,
+            onSelect = { selectedFrequency = it },
+            contentPadding = PaddingValues(0.dp)
+        )
+
+        if (accounts.isNotEmpty()) {
+            Text(
+                text = "Account",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkSecondary
+            )
+            HisaabFilterRow(
+                options = accounts.map { FilterPillOption(it.id, it.name) },
+                selectedValue = selectedAccountId,
+                onSelect = { selectedAccountId = it },
+                contentPadding = PaddingValues(0.dp)
+            )
+        }
+        InlineErrorText(accountError)
+
+        if (matchingCategories.isNotEmpty()) {
+            Text(
+                text = "Category",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkSecondary
+            )
+            HisaabFilterRow(
+                options = matchingCategories.map { FilterPillOption(it.id, it.name) },
+                selectedValue = selectedCategoryId,
+                onSelect = { selectedCategoryId = it },
+                contentPadding = PaddingValues(0.dp)
+            )
+        }
+        InlineErrorText(categoryError)
+
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text("Notes (optional)") },
+            maxLines = 2,
+            colors = hisaabOutlinedTextFieldColors(),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }

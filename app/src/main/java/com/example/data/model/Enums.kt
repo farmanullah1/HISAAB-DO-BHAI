@@ -13,6 +13,7 @@ enum class TransactionType {
 enum class AccountType {
     CASH_WALLET,
     BANK,
+    MOBILE_WALLET,
     SAVINGS,
     OTHER
 }

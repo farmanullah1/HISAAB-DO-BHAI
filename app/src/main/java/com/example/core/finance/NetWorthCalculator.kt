@@ -5,6 +5,8 @@ import com.example.data.model.DebtDirection
 import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
 import com.example.data.model.KametiEntity
+import com.example.data.model.TransactionItem
+import com.example.data.model.TransactionType
 import com.example.data.repository.HisaabRepository
 import kotlin.math.max
 
@@ -24,7 +26,9 @@ data class NetWorthSnapshot(
     val totalAssetsPaisa: Long,
     val totalLiabilitiesPaisa: Long,
     val netWorthPaisa: Long,
-    val accountShares: List<AccountNetShare>
+    val accountShares: List<AccountNetShare>,
+    val virtualSavingsGoalsPaisa: Long = savingsGoalsPaisa,
+    val deductedSavingsGoalsPaisa: Long = 0L
 )
 
 object NetWorthCalculator {
@@ -33,11 +37,34 @@ object NetWorthCalculator {
         accounts: List<AccountWithBalance>,
         savingsGoals: List<HisaabRepository.SavingsGoalProgress>,
         debts: List<DebtWithDetails>,
-        activeKametis: List<KametiEntity> = emptyList()
+        activeKametis: List<KametiEntity> = emptyList(),
+        transactions: List<TransactionItem> = emptyList(),
+        deductedGoalsPaisa: Long? = null
     ): NetWorthSnapshot {
         val positiveCashPaisa = accounts.sumOf { max(0L, it.balancePaisa) }
         val overdrawnPaisa = accounts.sumOf { if (it.balancePaisa < 0L) -it.balancePaisa else 0L }
         val goalsPaisa = savingsGoals.sumOf { max(0L, it.savedPaisa) }
+
+        // Only savings jar deposits that actually deducted cash from a tracked wallet (#savings-jar expense)
+        // represent funds moved out of liquid accounts; virtual jar allocations stay inside wallet cash and
+        // must never be double-counted in totalAssetsPaisa.
+        val resolvedDeductedGoalsPaisa = when {
+            deductedGoalsPaisa != null -> deductedGoalsPaisa.coerceIn(0L, goalsPaisa)
+            transactions.isNotEmpty() -> {
+                val deductedSum = transactions
+                    .asSequence()
+                    .filter { it.transaction.voidedAtEpochMs == null }
+                    .filter { it.transaction.type == TransactionType.EXPENSE }
+                    .filter {
+                        val parsed = TransactionTagCodec.parse(it.transaction.note)
+                        "savings-jar" in parsed.tags
+                    }
+                    .sumOf { max(0L, it.transaction.amountPaisa) }
+                deductedSum.coerceIn(0L, goalsPaisa)
+            }
+            else -> 0L
+        }
+        val virtualGoalsPaisa = (goalsPaisa - resolvedDeductedGoalsPaisa).coerceAtLeast(0L)
 
         val receivables = debts
             .filter {
@@ -53,7 +80,7 @@ object NetWorthCalculator {
             }
             .sumOf { max(0L, it.outstandingPaisa) }
 
-        val totalAssets = positiveCashPaisa + goalsPaisa + receivables
+        val totalAssets = positiveCashPaisa + resolvedDeductedGoalsPaisa + receivables
         val totalLiabilities = payables + overdrawnPaisa
         val netWorth = totalAssets - totalLiabilities
 
@@ -77,7 +104,9 @@ object NetWorthCalculator {
             totalAssetsPaisa = totalAssets,
             totalLiabilitiesPaisa = totalLiabilities,
             netWorthPaisa = netWorth,
-            accountShares = shares
+            accountShares = shares,
+            virtualSavingsGoalsPaisa = virtualGoalsPaisa,
+            deductedSavingsGoalsPaisa = resolvedDeductedGoalsPaisa
         )
     }
 }

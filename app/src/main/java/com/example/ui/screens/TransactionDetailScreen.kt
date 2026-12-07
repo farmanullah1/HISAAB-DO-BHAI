@@ -28,16 +28,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ImageNotSupported
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,6 +82,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.TransactionTagCodec
 import com.example.core.money.PkrFormatter
+import com.example.core.receipt.ReceiptPathMigrator
+import com.example.data.model.ReceiptAttachmentEntity
 import com.example.data.model.RecurringFrequency
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
@@ -118,6 +124,10 @@ fun TransactionDetailScreen(
     onMakeRecurring: ((TransactionItem, RecurringFrequency) -> Unit)? = null,
     onTagClick: ((String) -> Unit)? = null,
     onError: (String) -> Unit = {},
+    receipts: List<ReceiptAttachmentEntity> = emptyList(),
+    onSaveReceiptImage: (suspend (android.net.Uri) -> String?)? = null,
+    onAddReceiptPath: ((Long, String) -> Unit)? = null,
+    onRemoveReceipt: ((Long, Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -149,7 +159,7 @@ fun TransactionDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 EmptyState(
-                    icon = Icons.Default.ReceiptLong,
+                    icon = Icons.AutoMirrored.Filled.ReceiptLong,
                     title = "Transaction not found",
                     body = "This entry may have been removed or is unavailable.",
                     actionLabel = "Go back",
@@ -169,6 +179,21 @@ fun TransactionDetailScreen(
         tx.type == TransactionType.INCOME ||
         tx.type == TransactionType.TRANSFER
 
+    val addReceiptLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null && onSaveReceiptImage != null && onAddReceiptPath != null) {
+            scope.launch {
+                val savedPath = runCatching { onSaveReceiptImage(uri) }.getOrNull()
+                if (savedPath != null) {
+                    onAddReceiptPath(tx.id, savedPath)
+                } else {
+                    onError("Could not attach receipt image")
+                }
+            }
+        }
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
@@ -185,6 +210,27 @@ fun TransactionDetailScreen(
                         }
                     }
 
+                    val displayPathsForShare = remember(receipts, tx.receiptPath) {
+                        receipts.map { it.localRelativePath }.ifEmpty { listOfNotNull(tx.receiptPath) }
+                    }
+
+                    if (onSaveReceiptImage != null && onAddReceiptPath != null && displayPathsForShare.size < 5 && canEditOrTemplate) {
+                        IconButton(
+                            onClick = {
+                                runCatching {
+                                    addReceiptLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }.onFailure {
+                                    onError("Photo picker is unavailable on this device.")
+                                }
+                            },
+                            modifier = Modifier.size(Sizes.minTouch)
+                        ) {
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = "Add receipt photo", tint = colors.ink)
+                        }
+                    }
+
                     IconButton(
                         onClick = {
                             val shareText = "Hisaab Do Bhai Transaction:\n" +
@@ -194,37 +240,54 @@ fun TransactionDetailScreen(
                                 (item.categoryName?.let { "Category: $it\n" } ?: "") +
                                 (parsedNote.cleanNote.ifBlank { null }?.let { "Note: $it\n" } ?: "") +
                                 (if (parsedNote.tags.isNotEmpty()) "Tags: ${parsedNote.tags.joinToString(" ") { "#$it" }}\n" else "")
-                            val receiptFile = tx.receiptPath?.takeIf { it.isNotBlank() }?.let { File(it) }
-                            val receiptUri = if (receiptFile != null && receiptFile.exists() && receiptFile.length() > 0L) {
+                            val receiptFiles = displayPathsForShare.mapNotNull { path ->
+                                ReceiptPathMigrator.resolveReceiptFile(context, path)?.takeIf { it.exists() && it.length() > 0L }
+                            }
+                            val receiptUris = receiptFiles.mapNotNull { file ->
                                 runCatching {
                                     FileProvider.getUriForFile(
                                         context,
                                         "${context.packageName}.fileprovider",
-                                        receiptFile
+                                        file
                                     )
                                 }.getOrNull()
-                            } else {
-                                null
                             }
-                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                                if (receiptUri != null && receiptFile != null) {
+                            val sendIntent = if (receiptUris.size > 1) {
+                                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                                     type = "image/*"
-                                    putExtra(Intent.EXTRA_STREAM, receiptUri)
-                                    clipData = ClipData.newRawUri(receiptFile.name, receiptUri)
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(receiptUris))
+                                    val clip = ClipData.newRawUri(receiptFiles.first().name, receiptUris.first())
+                                    for (u in receiptUris.drop(1)) {
+                                        clip.addItem(ClipData.Item(u))
+                                    }
+                                    clipData = clip
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                } else {
+                                }
+                            } else if (receiptUris.size == 1) {
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/*"
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                    putExtra(Intent.EXTRA_STREAM, receiptUris.first())
+                                    clipData = ClipData.newRawUri(receiptFiles.first().name, receiptUris.first())
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                            } else {
+                                Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
                                 }
                             }
-                            runCatching {
-                                context.startActivity(Intent.createChooser(sendIntent, "Share Transaction"))
-                            }.onFailure {
-                                val msg = "No sharing app found on this device."
-                                onError(msg)
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                            }
+                            com.example.ui.util.startActivitySafelyCompat(
+                                context = context,
+                                intent = sendIntent,
+                                chooserTitle = "Share Transaction",
+                                onFailure = {
+                                    val msg = "No sharing app found on this device."
+                                    onError(msg)
+                                    scope.launch { snackbarHostState.showSnackbar(msg) }
+                                }
+                            )
                         },
                         modifier = Modifier.size(Sizes.minTouch)
                     ) {
@@ -242,7 +305,11 @@ fun TransactionDetailScreen(
         },
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
-                GlassSnackbar(data)
+                GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
             }
         },
         containerColor = Color.Transparent,
@@ -473,59 +540,94 @@ fun TransactionDetailScreen(
                 }
             }
 
-            if (!tx.receiptPath.isNullOrBlank()) {
+            val hasReceiptsToDisplay = receipts.isNotEmpty() || !tx.receiptPath.isNullOrBlank()
+            if (hasReceiptsToDisplay) {
                 item {
-                    val receiptPath = tx.receiptPath
-                    val receiptContext = androidx.compose.ui.platform.LocalContext.current
-                    val bitmapState by produceState<ReceiptBitmapState>(
-                        initialValue = ReceiptBitmapState.Loading,
-                        key1 = receiptPath
-                    ) {
-                        value = withContext(Dispatchers.IO) {
-                            loadDownsampledReceiptBitmap(receiptContext, receiptPath)
+                    val displayReceipts = remember(receipts, tx.receiptPath) {
+                        if (receipts.isNotEmpty()) {
+                            receipts.map { it.id to it.localRelativePath }
+                        } else {
+                            listOfNotNull(tx.receiptPath?.takeIf { it.isNotBlank() }?.let { 0L to it })
                         }
                     }
-
+                    val receiptContext = androidx.compose.ui.platform.LocalContext.current
                     ClayCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Attached Receipt",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.ink
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Attached Receipts (${displayReceipts.size}/5)",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.ink
+                            )
+                        }
 
                         Spacer(Modifier.height(Space.s))
 
-                        when (val state = bitmapState) {
-                            ReceiptBitmapState.Loading -> {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(140.dp)
-                                        .clip(RoundedCornerShape(Radius.m))
-                                        .background(colors.surfaceSunken),
-                                    contentAlignment = Alignment.Center
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                            displayReceipts.forEachIndexed { idx, (receiptId, receiptPath) ->
+                                val bitmapState by produceState<ReceiptBitmapState>(
+                                    initialValue = ReceiptBitmapState.Loading,
+                                    key1 = receiptPath
                                 ) {
-                                    Text(
-                                        text = "Loading receipt...",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.inkSecondary
-                                    )
+                                    value = withContext(Dispatchers.IO) {
+                                        loadDownsampledReceiptBitmap(receiptContext, receiptPath)
+                                    }
                                 }
-                            }
-                            is ReceiptBitmapState.Ready -> {
-                                Image(
-                                    bitmap = state.bitmap.asImageBitmap(),
-                                    contentDescription = "Receipt photo",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(260.dp)
-                                        .clip(RoundedCornerShape(Radius.m)),
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
-                            ReceiptBitmapState.Missing -> {
-                                ReceiptMissingPlaceholder()
+
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    when (val state = bitmapState) {
+                                        ReceiptBitmapState.Loading -> {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(140.dp)
+                                                    .clip(RoundedCornerShape(Radius.m))
+                                                    .background(colors.surfaceSunken),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "Loading receipt ${idx + 1}...",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.inkSecondary
+                                                )
+                                            }
+                                        }
+                                        is ReceiptBitmapState.Ready -> {
+                                            Image(
+                                                bitmap = state.bitmap.asImageBitmap(),
+                                                contentDescription = "Receipt photo ${idx + 1}",
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(240.dp)
+                                                    .clip(RoundedCornerShape(Radius.m)),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        }
+                                        ReceiptBitmapState.Missing -> {
+                                            ReceiptMissingPlaceholder()
+                                        }
+                                    }
+
+                                    if (receiptId > 0L && onRemoveReceipt != null) {
+                                        IconButton(
+                                            onClick = { onRemoveReceipt(tx.id, receiptId) },
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(6.dp)
+                                                .size(Sizes.minTouch)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Remove receipt ${idx + 1}",
+                                                tint = colors.error
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -706,7 +808,7 @@ private fun loadDownsampledReceiptBitmap(
         }
         val bitmap = BitmapFactory.decodeFile(file.absolutePath, decodeOptions)
         if (bitmap != null) ReceiptBitmapState.Ready(bitmap) else ReceiptBitmapState.Missing
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
         ReceiptBitmapState.Missing
     }
 }

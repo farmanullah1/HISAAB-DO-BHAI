@@ -40,8 +40,20 @@ class BalanceBudgetWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val privacy = WidgetData.privacy(context)
-        val data = WidgetData.financeSummary(context, privacy)
+        val privacy = runCatching { WidgetData.privacy(context) }
+            .getOrElse { WidgetPrivacy(false, false, true) }
+        val data = runCatching { WidgetData.financeSummary(context, privacy) }
+            .getOrElse {
+                BalanceBudgetWidgetData(
+                    totalBalanceText = "₨ ••••",
+                    remainingBalanceText = "₨ ••••",
+                    monthlyIncomeText = "₨ ••••",
+                    monthlyExpenseText = "₨ ••••",
+                    topBudgetName = null,
+                    topBudgetPercent = null,
+                    topBudgetOverLimit = false
+                )
+            }
         provideContent { BalanceBudgetContent(context, data, privacy) }
     }
 }
@@ -139,7 +151,7 @@ private fun BalanceBudgetContent(
                 budgetPct >= 80 -> palette.warning
                 else -> palette.primary
             }
-            val trackWidth = (LocalSize.current.width - if (privacy.compactMode) 20.dp else 24.dp).coerceAtLeast(120.dp)
+            val trackWidth = (LocalSize.current.width - if (privacy.compactMode) 20.dp else 24.dp).coerceAtLeast(1.dp)
             val fillWidth = trackWidth * (budgetPct.coerceIn(0, 100) / 100f)
 
             Column(modifier = GlanceModifier.fillMaxWidth()) {

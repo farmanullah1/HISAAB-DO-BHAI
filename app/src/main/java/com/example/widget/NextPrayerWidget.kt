@@ -44,8 +44,9 @@ class NextPrayerWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val privacy = WidgetData.privacy(context)
-        val data = WidgetData.prayer(context)
+        val privacy = runCatching { WidgetData.privacy(context) }
+            .getOrElse { WidgetPrivacy(false, false, true) }
+        val data = runCatching { WidgetData.prayer(context) }.getOrNull()
         provideContent { NextPrayerContent(context, data, privacy) }
     }
 }

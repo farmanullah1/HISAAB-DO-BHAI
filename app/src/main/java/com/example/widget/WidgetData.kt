@@ -101,16 +101,16 @@ fun genericTitleRes(kind: DueKind): Int = when (kind) {
     DueKind.REMINDER -> R.string.due_kind_reminder
 }
 
-fun formatShortDate(dateEpochDay: Long): String {
+fun formatShortDate(dateEpochDay: Long): String = runCatching {
     val date = LocalDate.ofEpochDay(dateEpochDay)
     val today = LocalDate.now()
-    return when (date) {
+    when (date) {
         today -> "Today"
         today.plusDays(1) -> "Tomorrow"
         today.minusDays(1) -> "Yesterday"
         else -> date.format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
     }
-}
+}.getOrDefault("")
 
 object WidgetData {
 
@@ -182,9 +182,8 @@ object WidgetData {
         val spentByCat = spendings.associateBy({ it.categoryId }, { it.spentPaisa })
         return categories
             .asSequence()
-            .filter { (it.monthlyLimitPaisa ?: 0L) > 0L }
-            .map { cat ->
-                val limit = cat.monthlyLimitPaisa!!
+            .mapNotNull { cat ->
+                val limit = cat.monthlyLimitPaisa?.takeIf { it > 0L } ?: return@mapNotNull null
                 val spent = spentByCat[cat.id] ?: 0L
                 val pct = ((spent * 100L) / limit).toInt().coerceAtLeast(0)
                 TopBudgetPace(

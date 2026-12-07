@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import com.example.core.prayer.PrayerRow
 import com.example.core.prayer.SalahTrackerEngine
 import com.example.core.prayer.SalahTrackerSummary
 import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassProgress
 import com.example.ui.prayer.PrayerScreenData
 import com.example.ui.prayer.TimeFormatMode
 import com.example.ui.prayer.enRes
@@ -62,6 +64,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FastingWindowCard(
     rows: List<PrayerRow>,
@@ -95,14 +98,15 @@ fun FastingWindowCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(Space.xs)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 ) {
                     Icon(
                         imageVector = Icons.Default.WbTwilight,
@@ -132,14 +136,10 @@ fun FastingWindowCard(
             }
 
             if (fasting.phase == FastingPhase.FASTING_ACTIVE) {
-                LinearProgressIndicator(
-                    progress = { fasting.progressFraction },
-                    color = colors.prayer,
-                    trackColor = colors.surfaceSunken,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(Radius.pill))
+                GlassProgress(
+                    progress = fasting.progressFraction,
+                    indicatorColor = colors.prayer,
+                    height = 6.dp
                 )
             }
 
@@ -167,7 +167,7 @@ fun FastingWindowCard(
             ) {
                 TextButton(
                     onClick = onShareTimetable,
-                    modifier = Modifier.height(Sizes.minTouch)
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
@@ -227,7 +227,7 @@ fun SalahTrackerCard(
     onToggleSalah: (Prayer) -> Unit
 ) {
     val colors = HisaabTheme.colors
-    val today = remember { LocalDate.now() }
+    val today = LocalDate.now()
 
     ClayCard(modifier = Modifier.fillMaxWidth().testTag("salah_tracker_card")) {
         Column(
@@ -236,7 +236,7 @@ fun SalahTrackerCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -426,9 +426,10 @@ fun shareDailyTimetable(
         putExtra(Intent.EXTRA_SUBJECT, "Prayer Timetable · ${data.settings.cityName.ifBlank { "Hisaab" }}")
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    runCatching {
-        context.startActivity(Intent.createChooser(intent, "Share Prayer Timetable"))
-    }.onFailure {
-        onFailure("No sharing app found on this device.")
-    }
+    com.example.ui.util.startActivitySafelyCompat(
+        context = context,
+        intent = intent,
+        chooserTitle = "Share Prayer Timetable",
+        onFailure = { onFailure("No sharing app found on this device.") }
+    )
 }

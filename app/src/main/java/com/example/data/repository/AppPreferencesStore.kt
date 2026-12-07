@@ -3,6 +3,8 @@ package com.example.data.repository
 import android.content.Context
 import com.example.core.finance.HomeDashboardConfigCodec
 import com.example.core.finance.HomeSectionItemConfig
+import com.example.core.sms.CustomBankRule
+import com.example.core.sms.CustomBankRuleCodec
 import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -129,6 +131,39 @@ internal class AppPreferencesStore(context: Context) {
         _recentPlanRoutes.value = updated
     }
 
+    private val _pinnedWalletIds = MutableStateFlow(readPinnedWalletIds())
+    val pinnedWalletIds: Flow<Set<Long>> = _pinnedWalletIds
+
+    fun togglePinWallet(accountId: Long) {
+        val current = _pinnedWalletIds.value
+        val updated = if (accountId in current) current - accountId else current + accountId
+        prefs.edit().putStringSet("pinned_wallet_ids", updated.map { it.toString() }.toSet()).apply()
+        _pinnedWalletIds.value = updated
+    }
+
+    private val _customBankRules = MutableStateFlow(readCustomBankRules())
+    val customBankRules: Flow<List<CustomBankRule>> = _customBankRules
+
+    fun saveCustomBankRule(rule: CustomBankRule) {
+        val clean = rule.copy(
+            id = rule.id.ifBlank { java.util.UUID.randomUUID().toString() },
+            label = rule.label.trim().take(40),
+            senderOrKeyword = rule.senderOrKeyword.trim().take(60),
+            amountRegex = rule.amountRegex.trim().take(160),
+            merchantRegex = rule.merchantRegex.trim().take(160)
+        )
+        if (clean.label.isBlank() || clean.senderOrKeyword.isBlank()) return
+        val updated = (_customBankRules.value.filterNot { it.id == clean.id } + clean).takeLast(20)
+        prefs.edit().putString("custom_bank_rules_json", CustomBankRuleCodec.encodeList(updated)).apply()
+        _customBankRules.value = updated
+    }
+
+    fun deleteCustomBankRule(ruleId: String) {
+        val updated = _customBankRules.value.filterNot { it.id == ruleId }
+        prefs.edit().putString("custom_bank_rules_json", CustomBankRuleCodec.encodeList(updated)).apply()
+        _customBankRules.value = updated
+    }
+
     fun isSeededV2(): Boolean = prefs.getBoolean("hisaab_seeded_v2", false)
 
     fun markSeededV2() {
@@ -154,7 +189,18 @@ internal class AppPreferencesStore(context: Context) {
         _lastBackupEpochMs.value = prefs.getLong("last_backup_epoch_ms", -1L).takeIf { it > 0L }
         _pinnedPlanRoutes.value = readPinnedPlanRoutes()
         _recentPlanRoutes.value = readRecentPlanRoutes()
+        _pinnedWalletIds.value = readPinnedWalletIds()
+        _customBankRules.value = readCustomBankRules()
     }
+
+    private fun readCustomBankRules(): List<CustomBankRule> =
+        CustomBankRuleCodec.decodeList(prefs.getString("custom_bank_rules_json", null))
+
+    private fun readPinnedWalletIds(): Set<Long> =
+        prefs.getStringSet("pinned_wallet_ids", emptySet())
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.toSet()
+            ?: emptySet()
 
     private fun readPinnedPlanRoutes(): Set<String> =
         prefs.getStringSet("pinned_plan_routes", emptySet())?.toSet() ?: emptySet()

@@ -1,7 +1,8 @@
 package com.example.ui.screens
 
-import android.app.TimePickerDialog
 import android.appwidget.AppWidgetManager
+import com.example.ui.components.GlassSnackbar
+import com.example.ui.util.showTimePickerSafely
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
@@ -115,6 +116,11 @@ fun WidgetsSettingsScreen(
                 val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
                 FinanceReminderScheduler.scheduleNext(context, h, m)
             }
+        } else {
+            dailyReminderEnabled = false
+            scope.launch {
+                snackbarHostState.showSnackbar("Notification permission is required for daily reminders.")
+            }
         }
     }
 
@@ -137,7 +143,15 @@ fun WidgetsSettingsScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.navigationBars,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                GlassSnackbar(
+                    message = data.visuals.message,
+                    actionLabel = data.visuals.actionLabel,
+                    onAction = { data.performAction() }
+                )
+            }
+        },
         topBar = {
             HisaabTopBar(
                 title = stringResource(R.string.widget_settings_title),
@@ -145,7 +159,7 @@ fun WidgetsSettingsScreen(
                 onBack = onNavigateBack
             )
         },
-        containerColor = colors.canvas
+        containerColor = Color.Transparent
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -311,7 +325,11 @@ fun WidgetsSettingsScreen(
                             onCheckedChange = { checked ->
                                 if (checked) {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                        runCatching {
+                                            notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                        }.onFailure {
+                                            onError("Notification permission prompt is unavailable on this device.")
+                                        }
                                     } else {
                                         dailyReminderEnabled = true
                                         scope.launch {
@@ -359,29 +377,27 @@ fun WidgetsSettingsScreen(
                                 }
                                 ClayButton(
                                     onClick = {
-                                        runCatching {
-                                            val parts = dailyReminderTime.split(":")
-                                            val curH = parts.getOrNull(0)?.toIntOrNull() ?: 9
-                                            val curM = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                                            TimePickerDialog(
-                                                context,
-                                                { _, hourOfDay, minute ->
-                                                    val formatted = String.format(java.util.Locale.US, "%02d:%02d", hourOfDay, minute)
-                                                    dailyReminderTime = formatted
-                                                    scope.launch {
-                                                        store.putAll(mapOf("finance.reminder.time" to formatted))
-                                                        FinanceReminderScheduler.scheduleNext(context, hourOfDay, minute)
-                                                    }
-                                                },
-                                                curH,
-                                                curM,
-                                                false
-                                            ).show()
-                                        }.onFailure { err ->
-                                            val msg = err.message ?: "Unable to open time picker"
-                                            onError(msg)
-                                            scope.launch { snackbarHostState.showSnackbar(msg) }
-                                        }
+                                        val parts = dailyReminderTime.split(":")
+                                        val curH = parts.getOrNull(0)?.toIntOrNull() ?: 9
+                                        val curM = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                                        context.showTimePickerSafely(
+                                            hourOfDay = curH,
+                                            minute = curM,
+                                            is24HourView = false,
+                                            onTimeSet = { hourOfDay, minute ->
+                                                val formatted = String.format(java.util.Locale.US, "%02d:%02d", hourOfDay, minute)
+                                                dailyReminderTime = formatted
+                                                scope.launch {
+                                                    store.putAll(mapOf("finance.reminder.time" to formatted))
+                                                    FinanceReminderScheduler.scheduleNext(context, hourOfDay, minute)
+                                                }
+                                            },
+                                            onFailure = { err ->
+                                                val msg = err.message ?: "Unable to open time picker"
+                                                onError(msg)
+                                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                                            }
+                                        )
                                     },
                                     variant = ClayButtonVariant.Tonal
                                 ) {

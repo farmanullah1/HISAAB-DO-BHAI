@@ -39,8 +39,10 @@ class DuesWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val privacy = WidgetData.privacy(context)
-        val data = WidgetData.dues(context, privacy)
+        val privacy = runCatching { WidgetData.privacy(context) }
+            .getOrElse { WidgetPrivacy(false, false, true) }
+        val data = runCatching { WidgetData.dues(context, privacy) }
+            .getOrElse { DuesWidgetData(dueCount = 0, overdueCount = 0, lines = emptyList()) }
         provideContent { DuesContent(context, data, privacy) }
     }
 }

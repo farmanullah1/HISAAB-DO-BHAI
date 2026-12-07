@@ -35,6 +35,7 @@ class Converters {
         return when (value.uppercase()) {
             "CASH", "WALLET", "CASH_WALLET" -> AccountType.CASH_WALLET
             "BANK" -> AccountType.BANK
+            "MOBILE_WALLET", "MOBILE", "JAZZCASH", "EASYPAISA", "SADAPAY", "NAYAPAY" -> AccountType.MOBILE_WALLET
             "SAVINGS" -> AccountType.SAVINGS
             else -> AccountType.OTHER
         }

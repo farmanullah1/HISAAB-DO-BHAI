@@ -66,9 +66,10 @@ object SmartAlertEngine {
                     it.debt.dueDateEpochMs != null
             }
             .forEach { details ->
-                val dueDate = Instant.ofEpochMilli(details.debt.dueDateEpochMs!!)
-                    .atZone(zoneId)
-                    .toLocalDate()
+                val dueEpochMs = details.debt.dueDateEpochMs ?: return@forEach
+                val dueDate = runCatching {
+                    Instant.ofEpochMilli(dueEpochMs).atZone(zoneId).toLocalDate()
+                }.getOrNull() ?: return@forEach
                 val daysDelta = ChronoUnit.DAYS.between(today, dueDate)
                 val directionLabel = if (details.debt.direction == DebtDirection.I_GAVE) "owed by" else "owed to"
                 val amountStr = PkrFormatter.format(details.outstandingPaisa)

@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,7 +75,7 @@ fun RecentTransactionsCard(
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
                 Icon(
-                    imageVector = Icons.Default.ReceiptLong,
+                    imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.size(20.dp)
@@ -203,10 +203,12 @@ fun RecentTransactionsCard(
 
                                 val accountLabel = item.fromAccountName ?: item.toAccountName ?: "Account"
                                 val dateStr = remember(tx.dateEpochMs, dateFormatter) {
-                                    Instant.ofEpochMilli(tx.dateEpochMs)
-                                        .atZone(ZoneId.systemDefault())
-                                        .toLocalDate()
-                                        .format(dateFormatter)
+                                    runCatching {
+                                        Instant.ofEpochMilli(tx.dateEpochMs)
+                                            .atZone(ZoneId.systemDefault())
+                                            .toLocalDate()
+                                            .format(dateFormatter)
+                                    }.getOrDefault("--")
                                 }
                                 val tagSuffix = parsed.tags.firstOrNull()?.let { " · #$it" }.orEmpty()
 

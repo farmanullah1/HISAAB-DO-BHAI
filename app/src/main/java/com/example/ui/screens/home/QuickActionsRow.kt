@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,14 +31,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.LocalHaptics
-import com.example.ui.components.clay
 import com.example.ui.theme.Elev
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Space
+import com.example.ui.theme.hisaabGlass
 
 @Composable
 fun QuickActionsRow(
@@ -106,15 +109,15 @@ private fun QuickActionTile(
 
     Column(
         modifier = modifier
-            .height(72.dp)
-            .clay(shape = shape, elevation = Elev.card, color = colors.surfaceRaised)
+            .heightIn(min = 72.dp)
+            .hisaabGlass(shape = shape, variant = GlassVariant.Card, elevation = Elev.card)
             .clip(shape)
             .clickable {
                 haptics?.tick()
                 onClick()
             }
             .testTag(testTag)
-            .padding(vertical = Space.s),
+            .padding(horizontal = 4.dp, vertical = Space.s),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -140,7 +143,8 @@ private fun QuickActionTile(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             color = colors.ink,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

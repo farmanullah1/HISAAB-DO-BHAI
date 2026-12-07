@@ -1,6 +1,8 @@
 package com.example.ui.theme
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PieChart
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Savings
@@ -32,7 +33,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -40,7 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 object HisaabIcons {
     val Home: ImageVector = Icons.Default.Home
-    val Ledger: ImageVector = Icons.Default.ReceiptLong
+    val Ledger: ImageVector = Icons.AutoMirrored.Filled.ReceiptLong
     val Karz: ImageVector = Icons.Default.Handshake
     val Plans: ImageVector = Icons.Default.Dashboard
     val Settings: ImageVector = Icons.Default.Settings
@@ -69,7 +69,7 @@ object HisaabIcons {
     val Fingerprint: ImageVector = Icons.Default.Fingerprint
     val Search: ImageVector = Icons.Default.Search
     val Filter: ImageVector = Icons.Default.FilterList
-    val Undo: ImageVector = Icons.Default.Undo
+    val Undo: ImageVector = Icons.AutoMirrored.Filled.Undo
     val Edit: ImageVector = Icons.Default.Edit
     val Delete: ImageVector = Icons.Default.Delete
     val Qibla: ImageVector = Icons.Default.Explore

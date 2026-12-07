@@ -2,6 +2,8 @@ package com.example.core
 
 import com.example.core.sms.BankMessageParser
 import com.example.core.sms.Confidence
+import com.example.core.sms.CustomBankRule
+import com.example.core.sms.CustomBankRuleCodec
 import com.example.core.sms.ParsedDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,6 +31,8 @@ class BankMessageParserTest {
         assertEquals(14, result.dateTime.value?.hour)
         assertEquals(32, result.dateTime.value?.minute)
         assertTrue(result.fingerprint.isNotEmpty())
+        assertTrue(!result.amountPaisa.reason.isNullOrBlank())
+        assertTrue(!result.direction.reason.isNullOrBlank())
     }
 
     @Test
@@ -62,6 +66,66 @@ class BankMessageParserTest {
         assertEquals(26, result.dateTime.value?.dayOfMonth)
         assertEquals(19, result.dateTime.value?.hour)
         assertEquals(45, result.dateTime.value?.minute)
+    }
+
+    @Test
+    fun parse_sadapayAndNayapayAndHblAlerts() {
+        val sadapay = BankMessageParser.parse(
+            "SadaPay: You spent PKR 1,250/- at SHELL FUEL STATION on 03-11-2026 09:15. Ref 8812"
+        )
+        assertEquals("SadaPay", sadapay.bankGuess)
+        assertEquals(ParsedDirection.DEBIT, sadapay.direction.value)
+        assertEquals(125000L, sadapay.amountPaisa.value)
+        assertEquals("SHELL FUEL STATION", sadapay.merchantOrRecipient.value)
+        assertEquals(Confidence.FOUND, sadapay.overallConfidence)
+
+        val nayapay = BankMessageParser.parse(
+            "NayaPay: Rs. 12,000.00 credited to your wallet from AHMED KHAN via Raast on 05-11-2026 18:10"
+        )
+        assertEquals("NayaPay", nayapay.bankGuess)
+        assertEquals(ParsedDirection.CREDIT, nayapay.direction.value)
+        assertEquals(1200000L, nayapay.amountPaisa.value)
+        assertEquals("AHMED KHAN", nayapay.merchantOrRecipient.value)
+
+        val ublBill = BankMessageParser.parse(
+            "UBL: Bill payment of Rs. 4,200 for LESCO on 10-Nov-2026. Card *9981"
+        )
+        assertEquals("UBL", ublBill.bankGuess)
+        assertEquals(ParsedDirection.DEBIT, ublBill.direction.value)
+        assertEquals(420000L, ublBill.amountPaisa.value)
+        assertEquals("9981", ublBill.last4.value)
+        assertEquals("LESCO", ublBill.merchantOrRecipient.value)
+        assertEquals(Confidence.GUESSED, ublBill.dateTime.confidence)
+    }
+
+    @Test
+    fun parse_customRuleAndInvalidRegexFallback() {
+        val rule = CustomBankRule(
+            id = "r1",
+            label = "Bank of Khyber",
+            senderOrKeyword = "BOK-ALERT",
+            directionOverride = "CREDIT",
+            amountRegex = """Amt:\s*([0-9,]+(?:\.[0-9]{1,2})?)""",
+            merchantRegex = """From:\s*([A-Za-z0-9 ]+?)(?=\s+On|$)"""
+        )
+        val parsed = BankMessageParser.parse(
+            "BOK-ALERT Amt: 7,500 From: ZAID TRADERS On 12-11-2026 10:05",
+            customRules = listOf(rule)
+        )
+        assertEquals("Bank of Khyber", parsed.bankGuess)
+        assertEquals("Bank of Khyber", parsed.matchedRuleLabel)
+        assertEquals(ParsedDirection.CREDIT, parsed.direction.value)
+        assertEquals(750000L, parsed.amountPaisa.value)
+        assertEquals("ZAID TRADERS", parsed.merchantOrRecipient.value)
+
+        // Broken regex inside custom rule must not throw
+        val badRule = rule.copy(id = "r2", amountRegex = "[unclosed", merchantRegex = "(broken")
+        val fallback = BankMessageParser.parse("BOK-ALERT PKR 900 paid to KIRYANA", listOf(badRule))
+        assertEquals(90000L, fallback.amountPaisa.value)
+
+        val roundTrip = CustomBankRuleCodec.decodeList(CustomBankRuleCodec.encodeList(listOf(rule)))
+        assertEquals(1, roundTrip.size)
+        assertEquals("Bank of Khyber", roundTrip.first().label)
     }
 
     @Test

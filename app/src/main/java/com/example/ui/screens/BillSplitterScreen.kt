@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,9 +48,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.BillParticipantInput
 import com.example.core.finance.BillSplitterCalculator
@@ -137,7 +140,7 @@ fun BillSplitterScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = colors.canvas,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.navigationBars,
         topBar = {
             HisaabTopBar(
@@ -231,8 +234,12 @@ fun BillSplitterScreen(
                             Text(
                                 text = "PARTICIPANTS (${participants.size})",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.inkSecondary
+                                color = colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
+                            Spacer(Modifier.width(Space.s))
                             OutlinedButton(
                                 onClick = {
                                     val id = nextParticipantId++
@@ -276,64 +283,123 @@ fun BillSplitterScreen(
                                 val computedShare = validation.shares.find { it.id == p.id }?.sharePaisa ?: 0L
                                 Surface(
                                     shape = RoundedCornerShape(Radius.m),
-                                    color = colors.surface,
-                                    border = BorderStroke(1.dp, colors.outline),
+                                    color = HisaabTheme.glass.subtleFill,
+                                    border = BorderStroke(1.dp, HisaabTheme.glass.borderEdge),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(Space.m)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(Space.s)
-                                        ) {
-                                            OutlinedTextField(
-                                                value = p.name,
-                                                onValueChange = { updated ->
-                                                    participants = participants.map {
-                                                        if (it.id == p.id) it.copy(name = updated) else it
-                                                    }
-                                                },
-                                                label = { Text(if (p.isSelf) "You" else "Friend $idx") },
-                                                singleLine = true,
-                                                shape = RoundedCornerShape(Radius.s),
-                                                colors = hisaabOutlinedTextFieldColors(),
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (splitMode == SplitMode.CUSTOM) {
-                                                OutlinedTextField(
-                                                    value = customAmountTexts[p.id] ?: "",
-                                                    onValueChange = { input ->
-                                                        if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
-                                                            customAmountTexts = customAmountTexts + (p.id to input)
-                                                        }
-                                                    },
-                                                    label = { Text("Share") },
-                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                                    singleLine = true,
-                                                    shape = RoundedCornerShape(Radius.s),
-                                                    colors = hisaabOutlinedTextFieldColors(),
-                                                    modifier = Modifier.weight(0.7f)
-                                                )
-                                            } else {
-                                                Text(
-                                                    text = PkrFormatter.format(computedShare),
-                                                    style = AmountStyle.small,
-                                                    color = colors.primary
-                                                )
-                                            }
-                                            if (!p.isSelf && participants.size > 2) {
-                                                IconButton(
-                                                    onClick = {
-                                                        participants = participants.filterNot { it.id == p.id }
-                                                        customAmountTexts = customAmountTexts - p.id
-                                                    },
-                                                    modifier = Modifier.size(Sizes.minTouch)
+                                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                            val stackCustomShare = splitMode == SplitMode.CUSTOM && maxWidth < 300.dp
+                                            if (stackCustomShare) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalArrangement = Arrangement.spacedBy(Space.s)
                                                 ) {
-                                                    Icon(
-                                                        Icons.Default.DeleteOutline,
-                                                        contentDescription = "Remove participant",
-                                                        tint = colors.inkSecondary
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(Space.s)
+                                                    ) {
+                                                        OutlinedTextField(
+                                                            value = p.name,
+                                                            onValueChange = { updated ->
+                                                                participants = participants.map {
+                                                                    if (it.id == p.id) it.copy(name = updated) else it
+                                                                }
+                                                            },
+                                                            label = { Text(if (p.isSelf) "You" else "Friend $idx") },
+                                                            singleLine = true,
+                                                            shape = RoundedCornerShape(Radius.s),
+                                                            colors = hisaabOutlinedTextFieldColors(),
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        if (!p.isSelf && participants.size > 2) {
+                                                            IconButton(
+                                                                onClick = {
+                                                                    participants = participants.filterNot { it.id == p.id }
+                                                                    customAmountTexts = customAmountTexts - p.id
+                                                                },
+                                                                modifier = Modifier.size(Sizes.minTouch)
+                                                            ) {
+                                                                Icon(
+                                                                    Icons.Default.DeleteOutline,
+                                                                    contentDescription = "Remove participant",
+                                                                    tint = colors.inkSecondary
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    OutlinedTextField(
+                                                        value = customAmountTexts[p.id] ?: "",
+                                                        onValueChange = { input ->
+                                                            if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
+                                                                customAmountTexts = customAmountTexts + (p.id to input)
+                                                            }
+                                                        },
+                                                        label = { Text("Custom Share (PKR)") },
+                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                                        singleLine = true,
+                                                        shape = RoundedCornerShape(Radius.s),
+                                                        colors = hisaabOutlinedTextFieldColors(),
+                                                        modifier = Modifier.fillMaxWidth()
                                                     )
+                                                }
+                                            } else {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                                                ) {
+                                                    OutlinedTextField(
+                                                        value = p.name,
+                                                        onValueChange = { updated ->
+                                                            participants = participants.map {
+                                                                if (it.id == p.id) it.copy(name = updated) else it
+                                                            }
+                                                        },
+                                                        label = { Text(if (p.isSelf) "You" else "Friend $idx") },
+                                                        singleLine = true,
+                                                        shape = RoundedCornerShape(Radius.s),
+                                                        colors = hisaabOutlinedTextFieldColors(),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    if (splitMode == SplitMode.CUSTOM) {
+                                                        OutlinedTextField(
+                                                            value = customAmountTexts[p.id] ?: "",
+                                                            onValueChange = { input ->
+                                                                if (input.isEmpty() || input.matches(Regex("""^\d*\.?\d{0,2}$"""))) {
+                                                                    customAmountTexts = customAmountTexts + (p.id to input)
+                                                                }
+                                                            },
+                                                            label = { Text("Share") },
+                                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                                            singleLine = true,
+                                                            shape = RoundedCornerShape(Radius.s),
+                                                            colors = hisaabOutlinedTextFieldColors(),
+                                                            modifier = Modifier.weight(0.7f)
+                                                        )
+                                                    } else {
+                                                        Text(
+                                                            text = PkrFormatter.format(computedShare),
+                                                            style = AmountStyle.small,
+                                                            color = colors.primary
+                                                        )
+                                                    }
+                                                    if (!p.isSelf && participants.size > 2) {
+                                                        IconButton(
+                                                            onClick = {
+                                                                participants = participants.filterNot { it.id == p.id }
+                                                                customAmountTexts = customAmountTexts - p.id
+                                                            },
+                                                            modifier = Modifier.size(Sizes.minTouch)
+                                                        ) {
+                                                            Icon(
+                                                                Icons.Default.DeleteOutline,
+                                                                contentDescription = "Remove participant",
+                                                                tint = colors.inkSecondary
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

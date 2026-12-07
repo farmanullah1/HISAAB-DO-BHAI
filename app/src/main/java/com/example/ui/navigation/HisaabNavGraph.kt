@@ -1,9 +1,17 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -11,6 +19,8 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.Motion
 import com.example.BuildConfig
 import com.example.core.finance.SmartAlertTarget
 import com.example.core.finance.TransactionTagCodec
@@ -33,6 +43,7 @@ import com.example.ui.screens.KarzScreen
 import com.example.ui.screens.LedgerScreen
 import com.example.ui.screens.NeedsScreen
 import com.example.ui.screens.NetWorthScreen
+import com.example.ui.screens.PlanRouteKeys
 import com.example.ui.screens.PlansHubScreen
 import com.example.ui.screens.QuickCalculatorScreen
 import com.example.ui.screens.SavingsGoalsScreen
@@ -49,6 +60,14 @@ import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
+private fun NavHostController.safePopBackStack() {
+    val canPop = previousBackStackEntry != null &&
+        currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true
+    if (canPop) {
+        popBackStack()
+    }
+}
+
 @Composable
 fun HisaabNavGraph(
     navController: NavHostController,
@@ -58,10 +77,27 @@ fun HisaabNavGraph(
     onHomeAccountSelected: (Long?) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
     NavHost(
         navController = navController,
         startDestination = NavScreen.Home.route,
-        modifier = modifier
+        modifier = modifier,
+        enterTransition = {
+            if (reduceMotion) EnterTransition.None
+            else fadeIn(tween(Motion.FAST)) + slideInHorizontally(tween(Motion.NORMAL)) { it / 12 }
+        },
+        exitTransition = {
+            if (reduceMotion) ExitTransition.None
+            else fadeOut(tween(Motion.FAST))
+        },
+        popEnterTransition = {
+            if (reduceMotion) EnterTransition.None
+            else fadeIn(tween(Motion.FAST))
+        },
+        popExitTransition = {
+            if (reduceMotion) ExitTransition.None
+            else fadeOut(tween(Motion.FAST)) + slideOutHorizontally(tween(Motion.NORMAL)) { it / 12 }
+        }
     ) {
         homeAndOverviewRoutes(
             navController = navController,
@@ -110,13 +146,18 @@ private fun NavGraphBuilder.homeAndOverviewRoutes(
         val dismissedAlertCount by viewModel.dismissedAlertCount.collectAsStateWithLifecycle()
         val homeLayoutConfig by viewModel.homeLayoutConfig.collectAsStateWithLifecycle()
         val privacyMode by viewModel.privacyMode.collectAsStateWithLifecycle()
+        val pinnedPlanRoutes by viewModel.pinnedPlanRoutes.collectAsStateWithLifecycle()
+        val pinnedWalletIds by viewModel.pinnedWalletIds.collectAsStateWithLifecycle()
+        val netWorthSnapshot by viewModel.netWorthSnapshot.collectAsStateWithLifecycle()
+        val accountAuditLogs by viewModel.accountAuditLogs.collectAsStateWithLifecycle()
         val prayerState by prayerViewModel.state.collectAsStateWithLifecycle()
         val nextPrayerUi = (prayerState as? UiState.Content)?.data?.nextEventUi
 
-        val hijri = remember {
-            runCatching { HijriFormatter.format(LocalDate.now(), 0) }.getOrDefault("")
+        val today = LocalDate.now()
+        val hijri = remember(today) {
+            runCatching { HijriFormatter.format(today, 0) }.getOrDefault("")
         }
-        val gregorian = remember {
+        val gregorian = remember(today) {
             SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date())
         }
 
@@ -209,7 +250,31 @@ private fun NavGraphBuilder.homeAndOverviewRoutes(
             onOpenCalendar = { navController.navigate(NavScreen.Dues.route) },
             onViewAllNeeds = { navController.navigate(NavScreen.Needs.route) },
             onViewAllTransactions = { navController.navigate(NavScreen.Ledger.createRoute()) },
-            onTransactionClick = { txId -> navController.navigate("transaction_detail/$txId") }
+            onTransactionClick = { txId -> navController.navigate("transaction_detail/$txId") },
+            pinnedPlanRoutes = pinnedPlanRoutes,
+            onOpenPinnedPlan = { routeKey ->
+                viewModel.recordPlanVisit(routeKey)
+                when (routeKey) {
+                    PlanRouteKeys.NET_WORTH -> navController.navigate(NavScreen.NetWorth.route)
+                    PlanRouteKeys.INSIGHTS -> navController.navigate(NavScreen.Insights.route)
+                    PlanRouteKeys.EXPORT -> navController.navigate(NavScreen.Plans.route)
+                    PlanRouteKeys.GOALS -> navController.navigate(NavScreen.Goals.route)
+                    PlanRouteKeys.NEEDS -> navController.navigate(NavScreen.Needs.route)
+                    PlanRouteKeys.DUES -> navController.navigate(NavScreen.Dues.route)
+                    PlanRouteKeys.BILL_SPLITTER -> navController.navigate(NavScreen.BillSplitter.createRoute())
+                    PlanRouteKeys.CALCULATORS -> navController.navigate(NavScreen.Calculators.route)
+                    PlanRouteKeys.KAMETI -> navController.navigate(NavScreen.Kameti.route)
+                    PlanRouteKeys.ZAKAT -> navController.navigate(NavScreen.Zakat.route)
+                    PlanRouteKeys.PRAYER -> navController.navigate(NavScreen.Prayer.route)
+                }
+            },
+            pinnedWalletIds = pinnedWalletIds,
+            onTogglePinWallet = { viewModel.togglePinWallet(it) },
+            virtualSavingsPaisa = netWorthSnapshot.virtualSavingsGoalsPaisa,
+            netWorthPaisa = netWorthSnapshot.netWorthPaisa,
+            accountAuditLogs = accountAuditLogs,
+            onUpdateAccount = { viewModel.updateAccount(it) },
+            onReconcileAccount = { accId, diff, note -> viewModel.reconcileAccount(accId, diff, note) }
         )
     }
 
@@ -226,7 +291,7 @@ private fun NavGraphBuilder.homeAndOverviewRoutes(
             kametis = kametis,
             needs = activeNeeds,
             privacyMode = privacyMode,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onTransactionClick = { txId -> navController.navigate("transaction_detail/$txId") },
             onDebtClick = { debtId -> navController.navigate("debt_detail/$debtId") },
             onKametiClick = { navController.navigate(NavScreen.Kameti.route) },
@@ -242,7 +307,7 @@ private fun NavGraphBuilder.homeAndOverviewRoutes(
         SpendingInsightsScreen(
             transactions = transactions,
             privacyMode = privacyMode,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onOpenLedger = { navController.navigate(NavScreen.Ledger.createRoute()) },
             accounts = activeAccounts,
             onFilterLedgerByCategory = { category ->
@@ -261,7 +326,7 @@ private fun NavGraphBuilder.homeAndOverviewRoutes(
         NetWorthScreen(
             snapshot = netWorthSnapshot,
             privacyMode = privacyMode,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onOpenGoals = { navController.navigate(NavScreen.Goals.route) },
             onOpenDebts = { navController.navigate(NavScreen.Karz.route) }
         )
@@ -301,6 +366,13 @@ private fun NavGraphBuilder.ledgerAndTransactionRoutes(
         val editingTx = remember(transactions, editTxId) {
             if (editTxId > 0L) transactions.find { it.transaction.id == editTxId }?.transaction else null
         }
+        val editReceipts by remember(editTxId) {
+            if (editTxId > 0L) viewModel.getReceiptsForTransaction(editTxId)
+            else kotlinx.coroutines.flow.flowOf(emptyList())
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val initialReceiptPaths = remember(editReceipts, editingTx?.receiptPath) {
+            editReceipts.map { it.localRelativePath }.ifEmpty { listOfNotNull(editingTx?.receiptPath) }
+        }
 
         AddTransactionScreen(
             accounts = activeAccounts,
@@ -318,30 +390,112 @@ private fun NavGraphBuilder.ledgerAndTransactionRoutes(
                 viewModel.saveTemplate(label, type, amount, accId, catId, note)
             },
             onArchiveTemplate = { viewModel.archiveTemplate(it) },
-            onSaveExpense = { amount, fromAcc, cat, note, date, receipt ->
-                viewModel.recordExpense(amount, fromAcc, cat, note, date, receipt)
+            onSaveExpense = { amount, fromAcc, cat, note, date, receipt, onDone, onErr ->
+                viewModel.recordExpense(
+                    amountPaisa = amount,
+                    fromAccountId = fromAcc,
+                    categoryId = cat,
+                    note = note,
+                    dateEpochMs = date,
+                    receiptPath = receipt,
+                    onComplete = onDone,
+                    onError = onErr
+                )
             },
-            onSaveIncome = { amount, toAcc, cat, note, date, receipt ->
-                viewModel.recordIncome(amount, toAcc, cat, note, date, receipt)
+            onSaveIncome = { amount, toAcc, cat, note, date, receipt, onDone, onErr ->
+                viewModel.recordIncome(
+                    amountPaisa = amount,
+                    toAccountId = toAcc,
+                    categoryId = cat,
+                    note = note,
+                    dateEpochMs = date,
+                    receiptPath = receipt,
+                    onComplete = onDone,
+                    onError = onErr
+                )
             },
-            onSaveTransfer = { amount, fromAcc, toAcc, note, date ->
-                viewModel.recordTransfer(amount, fromAcc, toAcc, note, date)
+            onSaveTransfer = { amount, fromAcc, toAcc, note, date, onDone, onErr ->
+                viewModel.recordTransfer(
+                    amountPaisa = amount,
+                    fromAccountId = fromAcc,
+                    toAccountId = toAcc,
+                    note = note,
+                    dateEpochMs = date,
+                    onComplete = onDone,
+                    onError = onErr
+                )
             },
-            onUpdateTransaction = { txId, type, amount, fromAcc, toAcc, catId, note, date, receipt ->
-                viewModel.updateTransaction(txId, type, amount, fromAcc, toAcc, catId, note, date, receipt)
+            onUpdateTransaction = { txId, type, amount, fromAcc, toAcc, catId, note, date, receipt, onDone, onErr ->
+                viewModel.updateTransaction(
+                    txId = txId,
+                    type = type,
+                    amountPaisa = amount,
+                    fromAccountId = fromAcc,
+                    toAccountId = toAcc,
+                    categoryId = catId,
+                    note = note,
+                    dateEpochMs = date,
+                    receiptPath = receipt,
+                    onComplete = onDone,
+                    onError = onErr
+                )
             },
             onSaveReceiptImage = { uri -> viewModel.saveReceiptImage(uri) },
             onTransactionSaved = {
                 if (editingTx != null) {
-                    navController.popBackStack()
+                    navController.safePopBackStack()
                 } else {
                     navController.navigate(NavScreen.Home.route) {
                         popUpTo(NavScreen.Home.route) { inclusive = true }
                     }
                 }
             },
-            onNavigateBack = { navController.popBackStack() },
-            onError = { viewModel.reportError(it) }
+            onNavigateBack = { navController.safePopBackStack() },
+            onError = { viewModel.reportError(it) },
+            priorTransactions = transactions,
+            initialReceiptPaths = initialReceiptPaths,
+            onSaveExpenseWithReceipts = { amount, fromAcc, cat, note, date, receipts, onDone, onErr ->
+                viewModel.recordExpense(
+                    amountPaisa = amount,
+                    fromAccountId = fromAcc,
+                    categoryId = cat,
+                    note = note,
+                    dateEpochMs = date,
+                    receiptPath = receipts.firstOrNull(),
+                    onComplete = onDone,
+                    onError = onErr,
+                    receiptPaths = receipts
+                )
+            },
+            onSaveIncomeWithReceipts = { amount, toAcc, cat, note, date, receipts, onDone, onErr ->
+                viewModel.recordIncome(
+                    amountPaisa = amount,
+                    toAccountId = toAcc,
+                    categoryId = cat,
+                    note = note,
+                    dateEpochMs = date,
+                    receiptPath = receipts.firstOrNull(),
+                    onComplete = onDone,
+                    onError = onErr,
+                    receiptPaths = receipts
+                )
+            },
+            onUpdateTransactionWithReceipts = { txId, type, amount, fromAcc, toAcc, catId, note, date, receipts, onDone, onErr ->
+                viewModel.updateTransaction(
+                    txId = txId,
+                    type = type,
+                    amountPaisa = amount,
+                    fromAccountId = fromAcc,
+                    toAccountId = toAcc,
+                    categoryId = catId,
+                    note = note,
+                    dateEpochMs = date,
+                    receiptPath = receipts.firstOrNull(),
+                    onComplete = onDone,
+                    onError = onErr,
+                    receiptPaths = receipts
+                )
+            }
         )
     }
 
@@ -355,13 +509,17 @@ private fun NavGraphBuilder.ledgerAndTransactionRoutes(
         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
         val privacyMode by viewModel.privacyMode.collectAsStateWithLifecycle()
         val accounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
+        val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
+        val incomeCategories by viewModel.incomeCategories.collectAsStateWithLifecycle()
+        val importHistory by viewModel.importHistory.collectAsStateWithLifecycle()
+        val customBankRules by viewModel.customBankRules.collectAsStateWithLifecycle()
         val initialCategory = backStackEntry.arguments?.getString("category")?.takeIf { it.isNotBlank() }
         val initialQuery = backStackEntry.arguments?.getString("query").orEmpty()
 
         LedgerScreen(
             transactions = transactions,
             privacyMode = privacyMode,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onNavigateToAdd = { navController.navigate(NavScreen.Add.createRoute()) },
             onDeleteTransaction = { viewModel.deleteTransaction(it) },
             onUndoDelete = { viewModel.undoDeleteTransaction() },
@@ -420,7 +578,30 @@ private fun NavGraphBuilder.ledgerAndTransactionRoutes(
             onUndoBatchDelete = { viewModel.undoBatchDeleteTransactions() },
             initialCategoryFilter = initialCategory,
             initialSearchQuery = initialQuery,
-            onError = { viewModel.reportError(it) }
+            onError = { viewModel.reportError(it) },
+            expenseCategories = expenseCategories,
+            incomeCategories = incomeCategories,
+            importHistory = importHistory,
+            customBankRules = customBankRules,
+            getDuplicateImportDetail = { viewModel.getDuplicateImportDetail(it) },
+            onSaveCustomBankRule = { viewModel.saveCustomBankRule(it) },
+            onDeleteCustomBankRule = { viewModel.deleteCustomBankRule(it) },
+            onImportBankTransactionEnhanced = { type, amountPaisa, accountId, categoryId, note, dateEpochMs, fingerprint, allowDuplicate ->
+                viewModel.importBankTransaction(
+                    type = type,
+                    amountPaisa = amountPaisa,
+                    accountId = accountId,
+                    note = note,
+                    dateEpochMs = dateEpochMs,
+                    fingerprint = fingerprint,
+                    categoryId = categoryId,
+                    allowDuplicate = allowDuplicate
+                )
+            },
+            observeReceiptsForTransaction = { txId -> viewModel.getReceiptsForTransaction(txId) },
+            onSaveReceiptImage = { uri -> viewModel.saveReceiptImage(uri) },
+            onAddReceiptPath = { txId, path -> viewModel.addReceiptToTransaction(txId, path) },
+            onRemoveReceipt = { txId, receiptId -> viewModel.removeReceiptFromTransaction(txId, receiptId) }
         )
     }
 
@@ -428,10 +609,14 @@ private fun NavGraphBuilder.ledgerAndTransactionRoutes(
         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
         val txId = backStackEntry.arguments?.getString("txId")?.toLongOrNull() ?: 0L
         val item = remember(transactions, txId) { transactions.find { it.transaction.id == txId } }
+        val receipts by remember(txId) {
+            if (txId > 0L) viewModel.getReceiptsForTransaction(txId)
+            else kotlinx.coroutines.flow.flowOf(emptyList())
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
 
         TransactionDetailScreen(
             item = item,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onDelete = { viewModel.deleteTransaction(it) },
             onUndoDelete = { viewModel.undoDeleteTransaction() },
             onEdit = { id -> navController.navigate(NavScreen.Add.createRoute(editTxId = id)) },
@@ -477,7 +662,11 @@ private fun NavGraphBuilder.ledgerAndTransactionRoutes(
                 }
             },
             onTagClick = { tag -> navController.navigate(NavScreen.Ledger.createRoute(query = "#$tag")) },
-            onError = { viewModel.reportError(it) }
+            onError = { viewModel.reportError(it) },
+            receipts = receipts,
+            onSaveReceiptImage = { uri -> viewModel.saveReceiptImage(uri) },
+            onAddReceiptPath = { id, path -> viewModel.addReceiptToTransaction(id, path) },
+            onRemoveReceipt = { id, receiptId -> viewModel.removeReceiptFromTransaction(id, receiptId) }
         )
     }
 }
@@ -501,7 +690,8 @@ private fun NavGraphBuilder.karzKametiZakatRoutes(
             onNavigateToAddTook = {
                 navController.navigate(NavScreen.createAddKarzRoute(DebtDirection.I_TOOK.name))
             },
-            onDebtSelected = { debtId -> navController.navigate("debt_detail/$debtId") }
+            onDebtSelected = { debtId -> navController.navigate("debt_detail/$debtId") },
+            onError = { viewModel.reportError(it) }
         )
     }
 
@@ -524,12 +714,51 @@ private fun NavGraphBuilder.karzKametiZakatRoutes(
             accounts = activeAccounts,
             initialAmountPaisa = initialAmount,
             initialDescription = initialDesc,
-            onSaveDebt = { person, direction, amount, date, due, desc, phone, notes, accId, trackCash ->
-                viewModel.createDebt(person, direction, amount, date, due, desc, phone, notes, accId, trackCash) {
-                    navController.popBackStack()
+            onSaveDebt = { person, direction, amount, date, due, desc, phone, notes, accId, trackCash, kind, itemDesc, itemQty, itemUnit, estValue ->
+                viewModel.createDebt(
+                    personName = person,
+                    direction = direction,
+                    amountPaisa = amount,
+                    dateEpochMs = date,
+                    dueDateEpochMs = due,
+                    description = desc,
+                    phoneNumber = phone,
+                    notes = notes,
+                    accountId = accId,
+                    recordCashMovement = trackCash,
+                    kind = kind,
+                    itemDescription = itemDesc,
+                    itemQuantity = itemQty,
+                    itemUnit = itemUnit,
+                    estimatedValuePaisa = estValue
+                ) {
+                    navController.safePopBackStack()
                 }
             },
-            onNavigateBack = { navController.popBackStack() }
+            onSaveReceiptImage = { uri -> viewModel.saveReceiptImage(uri) },
+            onSaveDebtWithReceipt = { person, direction, amount, date, due, desc, phone, notes, accId, trackCash, kind, itemDesc, itemQty, itemUnit, estValue, receiptPath ->
+                viewModel.createDebt(
+                    personName = person,
+                    direction = direction,
+                    amountPaisa = amount,
+                    dateEpochMs = date,
+                    dueDateEpochMs = due,
+                    description = desc,
+                    phoneNumber = phone,
+                    notes = notes,
+                    accountId = accId,
+                    recordCashMovement = trackCash,
+                    kind = kind,
+                    itemDescription = itemDesc,
+                    itemQuantity = itemQty,
+                    itemUnit = itemUnit,
+                    estimatedValuePaisa = estValue,
+                    receiptPath = receiptPath
+                ) {
+                    navController.safePopBackStack()
+                }
+            },
+            onNavigateBack = { navController.safePopBackStack() }
         )
     }
 
@@ -553,11 +782,41 @@ private fun NavGraphBuilder.karzKametiZakatRoutes(
             onPayInstallment = { inst, amount, accId, trackCash, note ->
                 viewModel.recordKarzInstallmentPayment(inst, amount, accId, trackCash, System.currentTimeMillis(), note)
             },
+            onPayInstallmentWithReceipt = { inst, amount, accId, trackCash, note, receiptPath ->
+                viewModel.recordKarzInstallmentPayment(inst, amount, accId, trackCash, System.currentTimeMillis(), note, receiptPath = receiptPath)
+            },
+            onRescheduleInstallment = { inst, newDueEpochDay ->
+                viewModel.rescheduleInstallment(inst, newDueEpochDay)
+            },
             onRecordRepayment = { id, amount, date, accId, trackCash, note ->
                 viewModel.recordDebtRepayment(id, amount, date, accId, trackCash, note)
             },
+            onRecordRepaymentWithMeta = { id, amount, date, accId, trackCash, note, returnedQty, receiptPath ->
+                viewModel.recordDebtRepayment(
+                    debtId = id,
+                    amountPaisa = amount,
+                    dateEpochMs = date,
+                    accountId = accId,
+                    recordCashMovement = trackCash,
+                    note = note,
+                    returnedItemQuantity = returnedQty,
+                    receiptPath = receiptPath
+                )
+            },
             onRecordAdvance = { id, amount, date, accId, trackCash, note ->
                 viewModel.recordAdditionalAdvance(id, amount, date, accId, trackCash, note)
+            },
+            onRecordAdvanceWithMeta = { id, amount, date, accId, trackCash, note, addedQty, receiptPath ->
+                viewModel.recordAdditionalAdvance(
+                    debtId = id,
+                    amountPaisa = amount,
+                    dateEpochMs = date,
+                    accountId = accId,
+                    recordCashMovement = trackCash,
+                    note = note,
+                    additionalItemQuantity = addedQty,
+                    receiptPath = receiptPath
+                )
             },
             onSettleWithAdjustment = { id, reason ->
                 viewModel.settleDebtWithAdjustment(id, reason)
@@ -566,10 +825,17 @@ private fun NavGraphBuilder.karzKametiZakatRoutes(
                 viewModel.updateDebtDueDate(id, newDue)
             },
             onDeleteDebt = { id ->
-                viewModel.deleteDebt(id) { navController.popBackStack() }
+                viewModel.deleteDebt(id) { navController.safePopBackStack() }
+            },
+            onSaveReceiptImage = { uri -> viewModel.saveReceiptImage(uri) },
+            onAttachEventReceipt = { eventId, receiptPath ->
+                viewModel.attachReceiptToDebtEvent(eventId, receiptPath)
+            },
+            onScheduleReminder = { id, title, dateEpochDay ->
+                viewModel.scheduleKarzReminder(id, title, dateEpochDay)
             },
             onError = { viewModel.reportError(it) },
-            onNavigateBack = { navController.popBackStack() }
+            onNavigateBack = { navController.safePopBackStack() }
         )
     }
 
@@ -580,7 +846,7 @@ private fun NavGraphBuilder.karzKametiZakatRoutes(
             viewModel = viewModel,
             accounts = activeAccounts,
             privacyMode = privacyMode,
-            onNavigateBack = { navController.popBackStack() }
+            onNavigateBack = { navController.safePopBackStack() }
         )
     }
 
@@ -591,7 +857,7 @@ private fun NavGraphBuilder.karzKametiZakatRoutes(
             viewModel = viewModel,
             accounts = activeAccounts,
             privacyMode = privacyMode,
-            onNavigateBack = { navController.popBackStack() }
+            onNavigateBack = { navController.safePopBackStack() }
         )
     }
 }
@@ -627,13 +893,13 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
         SavingsGoalsScreen(
             viewModel = viewModel,
             privacyMode = privacyMode,
-            onNavigateBack = { navController.popBackStack() }
+            onNavigateBack = { navController.safePopBackStack() }
         )
     }
 
     composable(NavScreen.Calculators.route) {
         QuickCalculatorScreen(
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onSaveInstallmentAsDebt = { amountPaisa, description ->
                 navController.navigate(
                     NavScreen.createAddKarzRoute(
@@ -693,10 +959,10 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
                     accountId = accountId,
                     categoryId = categoryId
                 ) {
-                    navController.popBackStack()
+                    navController.safePopBackStack()
                 }
             },
-            onNavigateBack = { navController.popBackStack() }
+            onNavigateBack = { navController.safePopBackStack() }
         )
     }
 
@@ -708,7 +974,7 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
         NeedsScreen(
             activeNeeds = activeNeeds,
             doneNeeds = doneNeeds,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onAddNeed = { name, price, where, url, note -> viewModel.addNeed(name, price, where, url, note) },
             onUpdateNeed = { viewModel.updateNeed(it) },
             onToggleDone = { viewModel.toggleNeedDone(it) },
@@ -730,7 +996,7 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
     composable(NavScreen.Prayer.route) {
         PrayerScreen(
             viewModel = prayerViewModel,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onOpenSettings = { navController.navigate(NavScreen.PrayerSettings.route) }
         )
     }
@@ -738,7 +1004,7 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
     composable(NavScreen.PrayerSettings.route) {
         PrayerSettingsScreen(
             viewModel = prayerViewModel,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onError = { viewModel.reportError(it) }
         )
     }
@@ -746,7 +1012,7 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
     composable(NavScreen.Dues.route) {
         DuesCalendarScreen(
             observeDuesRange = viewModel::observeDuesRange,
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onOpenSource = { dueItem ->
                 when (dueItem.sourceType) {
                     "DEBT" -> navController.navigate("debt_detail/${dueItem.sourceId}")
@@ -766,7 +1032,7 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
 
     composable(NavScreen.Diagnostics.route) {
         DiagnosticsScreen(
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onOpenDesignCatalogue = if (BuildConfig.DEBUG) {
                 { navController.navigate(NavScreen.DesignCatalogue.route) }
             } else {
@@ -779,14 +1045,14 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
     if (BuildConfig.DEBUG) {
         composable(NavScreen.DesignCatalogue.route) {
             DesignSystemCatalogueScreen(
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.safePopBackStack() }
             )
         }
     }
 
     composable(NavScreen.Widgets.route) {
         WidgetsSettingsScreen(
-            onNavigateBack = { navController.popBackStack() },
+            onNavigateBack = { navController.safePopBackStack() },
             onError = { viewModel.reportError(it) }
         )
     }
@@ -803,6 +1069,7 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
         val reduceTransparency by viewModel.reduceTransparency.collectAsStateWithLifecycle()
         val lastBackupEpochMs by viewModel.lastBackupEpochMs.collectAsStateWithLifecycle()
         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+        val pinnedWalletIds by viewModel.pinnedWalletIds.collectAsStateWithLifecycle()
 
         SettingsScreen(
             accounts = accountsWithBalances,
@@ -845,6 +1112,7 @@ private fun NavGraphBuilder.planningAndUtilityRoutes(
             onNavigateToWidgets = { navController.navigate(NavScreen.Widgets.route) },
             onNavigateToDiagnostics = { navController.navigate(NavScreen.Diagnostics.route) },
             onReconcileAccount = { accId, diff, note -> viewModel.reconcileAccount(accId, diff, note) },
+            pinnedWalletIds = pinnedWalletIds,
             onError = { viewModel.reportError(it) }
         )
     }

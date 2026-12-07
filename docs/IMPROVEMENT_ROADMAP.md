@@ -150,6 +150,16 @@ All commands below were executed directly against the repository workspace using
   3. Delivered cohesive `Glass*` component primitives (`GlassSurface`, `GlassCard`, `GlassTopBar`, `GlassBottomSheet`, `GlassDialog`, `GlassButton`, `GlassIconButton`, `GlassInput`, `GlassFilterChip`, `GlassProgress`, `GlassChartContainer`, `GlassEmptyState`, `GlassSnackbar`, `GlassNavigationBar`/`Rail`) with backward-compatible `Clay*`/`Hisaab*` delegation.
   4. Added `BuildConfig.DEBUG`-gated `DesignSystemCatalogueScreen` (`NavScreen.DesignCatalogue`), `docs/DESIGN_SYSTEM.md`, and `GlassDesignSystemTest`; verified `verifyManifestPermissions`, `32` suites / `162` tests (`0` failures), `assembleDebug`, and `lintDebug` (`0` errors, `200` warnings, `1` hint).
 
+### Phase 5 — Core UI/UX Redesign *(Completed)*
+- **Targets:** `ui/screens/home/*`, `PlansHubScreen.kt`, `AddTransactionScreen.kt`, `TransactionDetailScreen.kt`, `LedgerScreen.kt`, `KarzScreen.kt`, `AddKarzScreen.kt`, `DebtDetailScreen.kt`, `ui/screens/debt/*`, `ui/karz/*`, `SettingsScreen.kt`, `ui/screens/settings/*`, `OnboardingScreen.kt`, `HisaabNavGraph.kt`, `AppPreferencesStore.kt`, `HisaabRepository.kt`, `HisaabViewModel.kt`, `Phase5UiFlowsTest.kt`.
+- **Completed Deliverables:**
+  1. Migrated Home (`BalanceHeroCard`, `UpcomingCard`, `HomeCustomizeSheet`, `RecentTransactionsCard`), Plans Hub (`PlansHubScreen`), Add/Edit Transaction, Transaction Detail, Ledger, Karz (`KarzScreen`, `AddKarzScreen`, `DebtDetailScreen`, `KarzSlipGenerator`, `KarzSlipPreviewDialog`), Settings, and Onboarding to Frosted Emerald Glass surfaces over `GlassAtmosphereBackdrop`.
+  2. Added `BalanceHeroCard` reserved pill & wallet-scope clear affordance, Plans search + `Pinned Favorites` / `Recently Used` persistence (`AppPreferencesStore`) + Home pinned shortcuts, and removed `Diagnostics` from `PlansHubScreen`.
+  3. Added duplicate-submit `isSaving` guard & `onComplete`/`onError` persistence confirmation in `AddTransactionScreen`, plus a `"More Filters"` `GlassBottomSheet` in `LedgerScreen`.
+  4. Separated `DebtKind.MONEY` and `DebtKind.ITEM_SERVICE` across Karz filters, entry inputs, wallet-impact badges (`debt_wallet_impact_badge`), ledger-only repayment defaults, and `REMINDER`/`REPAYMENT_RECEIPT`/`FINAL_SETTLEMENT` slip modes.
+  5. Updated `Settings` & `Onboarding` with `GlassDialog` PIN setup, dynamic `Locale.getDefault()` date formatters, plain-English offline & `.hisaab` backup responsibility callouts, and manual zero-GPS prayer city messaging.
+  6. Added `Phase5UiFlowsTest` (`7` Compose Robolectric tests); verified `verifyManifestPermissions`, `33` suites / `169` tests (`0` failures), `:app:assembleDebug`, and `:app:lintDebug` (`BUILD SUCCESSFUL`).
+
 ### Future Phases (Active Continuation)
-- **Phase 5 (Core UI/UX Redesign):** Apply Frosted Emerald Glass surfaces, transparent top-level backgrounds over `GlassAtmosphereBackdrop`, clean hierarchy, touch-target/readability fixes, and polished flows across Home, Plans Hub, Add Transaction, Ledger, Karz, Settings, and Onboarding.
-- **Phases 6–11:** Feature enhancements, Ramadan/Salah expansions, new offline reports, performance/accessibility sweeps, and final release validation.
+- **Phase 6 (Existing Finance Feature Enhancements):** Incremental enhancements to Wallets & balances, manual bank import, Karz partial item returns & interest audit, Kameti irregular/skipped states, Zakat calculation inspection/cloning, Savings & budgets history/carryover, and Insights drill-down & net worth explanations.
+- **Phases 7–11:** Dues/recurring management, Prayer/Salah/Ramadan expansions, offline reporting & financial calendar, performance/accessibility sweeps, and final release validation.

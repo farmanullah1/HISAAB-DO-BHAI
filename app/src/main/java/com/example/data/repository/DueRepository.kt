@@ -4,10 +4,13 @@ import com.example.core.dues.DueItem
 import com.example.core.dues.DueKind
 import com.example.core.dues.DueStatus
 import com.example.data.database.HisaabDao
+import com.example.data.model.ContributionStatus
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtKind
 import com.example.data.model.DebtStatus
 import com.example.data.model.InstallmentStatus
+import com.example.data.model.KametiStatus
+import com.example.data.model.PayoutStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -31,7 +34,10 @@ class DueRepository(
             dao.getAllInstallmentsFlow(),
             dao.getPendingOccurrencesFlow(),
             dao.getAllRecurringRulesFlow(),
-            dao.getRemindersDueBetweenFlow(fromDay, toDay)
+            dao.getRemindersDueBetweenFlow(fromDay, toDay),
+            dao.getActiveKametisFlow(),
+            dao.getAllKametiContributionsFlow(),
+            dao.getAllKametiPayoutsFlow()
         ) { args ->
             @Suppress("UNCHECKED_CAST")
             val debts = args[0] as List<com.example.data.model.DebtEntity>
@@ -45,11 +51,18 @@ class DueRepository(
             val rules = args[4] as List<com.example.data.model.RecurringRuleEntity>
             @Suppress("UNCHECKED_CAST")
             val reminders = args[5] as List<com.example.data.model.UserReminderEntity>
+            @Suppress("UNCHECKED_CAST")
+            val activeKametis = args[6] as List<com.example.data.model.KametiEntity>
+            @Suppress("UNCHECKED_CAST")
+            val kametiContribs = args[7] as List<com.example.data.model.KametiContributionEntity>
+            @Suppress("UNCHECKED_CAST")
+            val kametiPayouts = args[8] as List<com.example.data.model.KametiPayoutEntity>
 
             val items = mutableListOf<DueItem>()
             val ruleMap = rules.associateBy { it.id }
             val debtMap = debts.associateBy { it.id }
             val eventsByDebt = debtEvents.groupBy { it.debtId }
+            val activeKametiMap = activeKametis.filter { it.status == KametiStatus.ACTIVE }.associateBy { it.id }
 
             fun isOpenDebt(status: DebtStatus): Boolean =
                 status == DebtStatus.ACTIVE || status == DebtStatus.PARTIALLY_PAID
@@ -165,6 +178,55 @@ class DueRepository(
                 }
             }
 
+            // 5. Kameti contributions (pending/partial/missed) & expected payouts
+            for (contrib in kametiContribs) {
+                if (contrib.dueDateEpochDay !in fromDay..toDay) continue
+                val kameti = activeKametiMap[contrib.kametiId] ?: continue
+                if (contrib.status == ContributionStatus.PENDING ||
+                    contrib.status == ContributionStatus.PARTIAL ||
+                    contrib.status == ContributionStatus.MISSED
+                ) {
+                    val remaining = (contrib.expectedPaisa - contrib.paidPaisa).coerceAtLeast(0L)
+                    if (remaining <= 0L) continue
+                    val status = if (contrib.dueDateEpochDay < todayEpochDay || contrib.status == ContributionStatus.MISSED) {
+                        DueStatus.OVERDUE
+                    } else {
+                        DueStatus.PENDING
+                    }
+                    items.add(
+                        DueItem(
+                            kind = DueKind.KAMETI_CONTRIBUTION,
+                            sourceId = contrib.id,
+                            sourceType = "KAMETI_CONTRIBUTION",
+                            title = "${kameti.name} · Installment #${contrib.installmentIndex}",
+                            subtitle = "Committee contribution",
+                            dateEpochDay = contrib.dueDateEpochDay,
+                            amountPaisa = remaining,
+                            status = status
+                        )
+                    )
+                }
+            }
+
+            for (payout in kametiPayouts) {
+                if (payout.expectedDateEpochDay !in fromDay..toDay) continue
+                val kameti = activeKametiMap[payout.kametiId] ?: continue
+                if (payout.status == PayoutStatus.EXPECTED) {
+                    items.add(
+                        DueItem(
+                            kind = DueKind.KAMETI_PAYOUT,
+                            sourceId = payout.id,
+                            sourceType = "KAMETI_PAYOUT",
+                            title = "${kameti.name} · Payout Turn #${kameti.myPayoutInstallment}",
+                            subtitle = "Expected committee payout",
+                            dateEpochDay = payout.expectedDateEpochDay,
+                            amountPaisa = payout.expectedPaisa,
+                            status = if (payout.expectedDateEpochDay < todayEpochDay) DueStatus.OVERDUE else DueStatus.PENDING
+                        )
+                    )
+                }
+            }
+
             items.sortedWith(compareBy({ it.dateEpochDay }, { it.status == DueStatus.OVERDUE }))
         }.flowOn(Dispatchers.IO)
     }
@@ -190,6 +252,10 @@ class DueRepository(
         internal fun epochMsToLocalEpochDay(
             epochMs: Long,
             zone: ZoneId = ZoneId.systemDefault()
-        ): Long = Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().toEpochDay()
+        ): Long = runCatching {
+            Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate().toEpochDay()
+        }.getOrElse {
+            LocalDate.now(zone).toEpochDay()
+        }
     }
 }

@@ -4,6 +4,23 @@ All notable engineering, security, financial integrity, and documentation change
 
 ---
 
+## [Phase 5 — Core UI/UX Redesign] (Completed)
+
+### Home Dashboard & Plans Hub (`ui/screens/home/`, `PlansHubScreen.kt`, `AppPreferencesStore.kt`, `HisaabViewModel.kt`, `HisaabNavGraph.kt`)
+- Upgraded `BalanceHeroCard`, `UpcomingCard`, `HomeCustomizeSheet`, `RecentTransactionsCard`, and `HomeScreen` to Frosted Emerald Glass (`GlassCard`, `GlassSurface`, `GlassAtmosphereBackdrop`, `AmountStyle`), adding a distinct `Reserved` pill (`hero_reserved_badge`) when unscoped, a `"All ×"` scope clear pill, and quick shortcuts on `HomeScreen` for tools pinned from Plans.
+- Redesigned `PlansHubScreen` onto `GlassTopBar`, transparent `Scaffold`, `GlassFilterRow` (`All` / `Pinned`), live keyword search (`plans_search_input`), categorized workspace sections (`Financial Overview`, `Planning & Budgets`, `Payments & Sharing`, `Community & Islamic Finance`, `Prayer & Daily`), persisted **Pinned Favorites** & **Recently Used** strips (`AppPreferencesStore.pinnedPlanRoutes` / `recentPlanRoutes`), and kept `Diagnostics` tucked inside Settings rather than crowding Plans.
+
+### Transaction Entry, Detail & Ledger (`AddTransactionScreen.kt`, `TransactionDetailScreen.kt`, `LedgerScreen.kt`)
+- Migrated `AddTransactionScreen` and `TransactionDetailScreen` to transparent `Scaffold`, `GlassTopBar`, `GlassCard`, `GlassSnackbar`, `GlassDialog`, and `>= 48.dp` touch targets; added in-flight `isSaving` duplicate-submission protection and explicit `onComplete` / `onError` callbacks so save confirmation triggers only after Room persistence completes.
+- Upgraded `LedgerScreen` to Frosted Emerald Glass filter chrome, a `"More Filters"` `GlassBottomSheet` (`ledger_more_filters_button`) consolidating timeframe, wallet, category, and tag filters, and clear active filter pills.
+
+### Karz Suite, Settings & Onboarding (`KarzScreen.kt`, `AddKarzScreen.kt`, `DebtDetailScreen.kt`, `ui/screens/debt/`, `ui/karz/`, `ui/screens/settings/`, `OnboardingScreen.kt`)
+- Separated Cash (`DebtKind.MONEY`) and Item/Service (`DebtKind.ITEM_SERVICE`) Karz flows across `KarzScreen` (`kind_filter_*`), `AddKarzScreen` (item description/quantity/unit fields + non-cash cash-impact separation), `DebtDetailScreen` / `DebtDetailSections` (`debt_wallet_impact_badge`), `DebtCashDialogs` / `DebtManagementDialogs` (`GlassDialog`, defaulting non-cash repayments to ledger-only), and `KarzSlipGenerator` / `KarzSlipPreviewDialog` (3 slip modes: `REMINDER`, `REPAYMENT_RECEIPT`, `FINAL_SETTLEMENT`).
+- Migrated `SettingsScreen`, `SettingsSectionCards`, `SettingsAppearanceCard`, `SettingsDataSections`, `SettingsVaultPinDialog`, and `OnboardingScreen` to Frosted Emerald Glass surfaces with `AmountStyle` numerals, dynamic `Locale.getDefault()` date formatting, explicit offline & encrypted-backup responsibility callouts, and zero-GPS manual prayer city explanation.
+- Verified with `verifyManifestPermissions` (zero forbidden permissions), `33` test suites / `169` unit & Robolectric tests (`Phase5UiFlowsTest`, `0` failures), `:app:assembleDebug`, and `:app:lintDebug` (`BUILD SUCCESSFUL`).
+
+---
+
 ## [Phase 4 — Frosted Emerald / Hisaab Glass Design System] (Completed)
 
 ### Theme, Glass Tokens & Dynamic Harmonization (`ui/theme/`, `data/repository/AppPreferencesStore.kt`, `HisaabViewModel.kt`)

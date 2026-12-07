@@ -23,6 +23,7 @@ import com.example.data.model.CategorySpendingItem
 import com.example.data.model.CategoryType
 import com.example.data.model.CharityCategory
 import com.example.data.model.CharityRecordEntity
+import com.example.data.model.ContributionStatus
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtWithDetails
 import com.example.data.model.KametiCadence
@@ -44,11 +45,14 @@ import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.data.model.ZakatCalculationEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -74,6 +78,7 @@ class HisaabRepository(
     private val karzLedgerRepository = KarzLedgerRepository(dao) { db }
     private val kametiZakatRepository = KametiZakatRepository(dao) { db }
     private val goalsNeedsRepository = GoalsNeedsRepository(dao) { db }
+    private val seedMutex = Mutex()
 
     val privacyMode: Flow<Boolean> = preferencesStore.privacyMode
     fun setPrivacyMode(enabled: Boolean) = preferencesStore.setPrivacyMode(enabled)
@@ -115,51 +120,65 @@ class HisaabRepository(
     val recentPlanRoutes: Flow<List<String>> = preferencesStore.recentPlanRoutes
     fun recordRecentPlanRoute(routeKey: String) = preferencesStore.recordRecentPlanRoute(routeKey)
 
+    val pinnedWalletIds: Flow<Set<Long>> = preferencesStore.pinnedWalletIds
+    fun togglePinWallet(accountId: Long) = preferencesStore.togglePinWallet(accountId)
+
+    val customBankRules: Flow<List<com.example.core.sms.CustomBankRule>> = preferencesStore.customBankRules
+    fun saveCustomBankRule(rule: com.example.core.sms.CustomBankRule) = preferencesStore.saveCustomBankRule(rule)
+    fun deleteCustomBankRule(ruleId: String) = preferencesStore.deleteCustomBankRule(ruleId)
+
+    fun getImportHistoryFlow(limit: Int = 50): Flow<List<com.example.data.database.ImportHistoryRecord>> =
+        dao.getImportHistoryFlow(limit)
+
+    val recentAuditLogs: Flow<List<com.example.data.model.AuditLogEntity>> = dao.getRecentAuditLogsFlow(200)
+
     fun reloadPreferencesFromStorage() = preferencesStore.reloadPreferencesFromStorage()
 
     suspend fun seedInitialDataIfNeeded() = withContext(Dispatchers.IO) {
-        if (preferencesStore.isSeededV2()) {
+        seedMutex.withLock {
+            if (preferencesStore.isSeededV2()) {
+                com.example.core.receipt.ReceiptPathMigrator.runIfNeeded(context, db)
+                checkAndGenerateRecurringOccurrences()
+                return@withLock
+            }
+
+            migrateCashAndWalletIfNeeded()
+
+            if (dao.getAccountsCount() == 0) {
+                dao.insertAccount(
+                    AccountEntity(
+                        name = "Cash Wallet",
+                        type = AccountType.CASH_WALLET,
+                        openingBalancePaisa = 0L,
+                        colorHex = "#7C9A6B"
+                    )
+                )
+            }
+
+            if (dao.getCategoriesCount() == 0) {
+                val defaultCategories = listOf(
+                    CategoryEntity(name = "Food & Dining", type = CategoryType.EXPENSE, iconKey = "restaurant", colorHex = "#E07A5F"),
+                    CategoryEntity(name = "Groceries", type = CategoryType.EXPENSE, iconKey = "shopping_cart", colorHex = "#81B29A"),
+                    CategoryEntity(name = "Fuel & Transport", type = CategoryType.EXPENSE, iconKey = "directions_car", colorHex = "#F2CC8F"),
+                    CategoryEntity(name = "Bills & Utilities", type = CategoryType.EXPENSE, iconKey = "receipt_long", colorHex = "#3D5A80"),
+                    CategoryEntity(name = "Rent & Housing", type = CategoryType.EXPENSE, iconKey = "home", colorHex = "#9B5DE5"),
+                    CategoryEntity(name = "Healthcare", type = CategoryType.EXPENSE, iconKey = "medical_services", colorHex = "#E76F51"),
+                    CategoryEntity(name = "Shopping", type = CategoryType.EXPENSE, iconKey = "shopping_bag", colorHex = "#F4A261"),
+                    CategoryEntity(name = "Education", type = CategoryType.EXPENSE, iconKey = "school", colorHex = "#2A9D8F"),
+                    CategoryEntity(name = "Other Expense", type = CategoryType.EXPENSE, iconKey = "more_horiz", colorHex = "#8A8F99"),
+                    CategoryEntity(name = "Salary", type = CategoryType.INCOME, iconKey = "payments", colorHex = "#6BA88A"),
+                    CategoryEntity(name = "Freelance", type = CategoryType.INCOME, iconKey = "laptop", colorHex = "#457B9D"),
+                    CategoryEntity(name = "Gift", type = CategoryType.INCOME, iconKey = "redeem", colorHex = "#E9C46A"),
+                    CategoryEntity(name = "Refund", type = CategoryType.INCOME, iconKey = "replay", colorHex = "#A8DADC"),
+                    CategoryEntity(name = "Other Income", type = CategoryType.INCOME, iconKey = "more_horiz", colorHex = "#8A8F99")
+                )
+                dao.insertCategories(defaultCategories)
+            }
+
+            preferencesStore.markSeededV2()
             com.example.core.receipt.ReceiptPathMigrator.runIfNeeded(context, db)
             checkAndGenerateRecurringOccurrences()
-            return@withContext
         }
-
-        migrateCashAndWalletIfNeeded()
-
-        if (dao.getAccountsCount() == 0) {
-            dao.insertAccount(
-                AccountEntity(
-                    name = "Cash Wallet",
-                    type = AccountType.CASH_WALLET,
-                    openingBalancePaisa = 0L,
-                    colorHex = "#7C9A6B"
-                )
-            )
-        }
-
-        if (dao.getCategoriesCount() == 0) {
-            val defaultCategories = listOf(
-                CategoryEntity(name = "Food & Dining", type = CategoryType.EXPENSE, iconKey = "restaurant", colorHex = "#E07A5F"),
-                CategoryEntity(name = "Groceries", type = CategoryType.EXPENSE, iconKey = "shopping_cart", colorHex = "#81B29A"),
-                CategoryEntity(name = "Fuel & Transport", type = CategoryType.EXPENSE, iconKey = "directions_car", colorHex = "#F2CC8F"),
-                CategoryEntity(name = "Bills & Utilities", type = CategoryType.EXPENSE, iconKey = "receipt_long", colorHex = "#3D5A80"),
-                CategoryEntity(name = "Rent & Housing", type = CategoryType.EXPENSE, iconKey = "home", colorHex = "#9B5DE5"),
-                CategoryEntity(name = "Healthcare", type = CategoryType.EXPENSE, iconKey = "medical_services", colorHex = "#E76F51"),
-                CategoryEntity(name = "Shopping", type = CategoryType.EXPENSE, iconKey = "shopping_bag", colorHex = "#F4A261"),
-                CategoryEntity(name = "Education", type = CategoryType.EXPENSE, iconKey = "school", colorHex = "#2A9D8F"),
-                CategoryEntity(name = "Other Expense", type = CategoryType.EXPENSE, iconKey = "more_horiz", colorHex = "#8A8F99"),
-                CategoryEntity(name = "Salary", type = CategoryType.INCOME, iconKey = "payments", colorHex = "#6BA88A"),
-                CategoryEntity(name = "Freelance", type = CategoryType.INCOME, iconKey = "laptop", colorHex = "#457B9D"),
-                CategoryEntity(name = "Gift", type = CategoryType.INCOME, iconKey = "redeem", colorHex = "#E9C46A"),
-                CategoryEntity(name = "Refund", type = CategoryType.INCOME, iconKey = "replay", colorHex = "#A8DADC"),
-                CategoryEntity(name = "Other Income", type = CategoryType.INCOME, iconKey = "more_horiz", colorHex = "#8A8F99")
-            )
-            dao.insertCategories(defaultCategories)
-        }
-
-        preferencesStore.markSeededV2()
-        com.example.core.receipt.ReceiptPathMigrator.runIfNeeded(context, db)
-        checkAndGenerateRecurringOccurrences()
     }
 
     /**
@@ -240,7 +259,8 @@ class HisaabRepository(
 
         val pairedTransferGroups = transactions
             .filter { it.type == TransactionType.TRANSFER && !it.transferId.isNullOrBlank() && it.voidedAtEpochMs == null }
-            .groupBy { it.transferId!! }
+            .groupBy { it.transferId ?: "" }
+            .filterKeys { it.isNotBlank() }
             .filterValues { it.size >= 2 }
         val emittedTransferGroups = HashSet<String>()
 
@@ -255,7 +275,7 @@ class HisaabRepository(
                 if (!emittedTransferGroups.add(groupId)) {
                     return@mapNotNull null
                 }
-                val legs = pairedTransferGroups.getValue(groupId)
+                val legs = pairedTransferGroups[groupId] ?: return@mapNotNull null
                 val primary = legs.firstOrNull { it.fromAccountId != null } ?: legs.first()
                 primary.copy(
                     fromAccountId = legs.firstNotNullOfOrNull { it.fromAccountId } ?: primary.fromAccountId,
@@ -561,31 +581,47 @@ class HisaabRepository(
         }
     }
 
-    private suspend fun upsertReceiptAttachmentForTransaction(txId: Long, normalizedPath: String?) {
-        if (normalizedPath == null) {
+    private suspend fun syncReceiptAttachmentsForTransaction(
+        txId: Long,
+        normalizedPaths: List<String>
+    ) {
+        val targetPaths = normalizedPaths.distinct().take(MAX_RECEIPTS_PER_TRANSACTION)
+        if (targetPaths.isEmpty()) {
             dao.deleteReceiptsForTransaction(txId)
             return
         }
-        val fileSize = com.example.core.receipt.ReceiptPathMigrator
-            .resolveReceiptFile(context, normalizedPath)
-            ?.length() ?: 0L
-        val existing = dao.getReceiptForTransactionOnce(txId)
-        if (existing != null) {
-            dao.updateReceiptAttachment(
-                existing.copy(
-                    localRelativePath = normalizedPath,
-                    fileSizeBytes = fileSize
-                )
-            )
-        } else {
-            dao.insertReceipt(
-                ReceiptAttachmentEntity(
-                    transactionId = txId,
-                    localRelativePath = normalizedPath,
-                    fileSizeBytes = fileSize
-                )
-            )
+        val existing = dao.getReceiptsForTransactionOnce(txId)
+        val existingByPath = existing.associateBy { it.localRelativePath }
+        val targetSet = targetPaths.toSet()
+
+        // Remove receipts no longer attached (keep the underlying file only if another row doesn't reference it)
+        existing.filter { it.localRelativePath !in targetSet }.forEach { obsolete ->
+            dao.deleteReceiptById(obsolete.id)
         }
+
+        for (path in targetPaths) {
+            val fileSize = com.example.core.receipt.ReceiptPathMigrator
+                .resolveReceiptFile(context, path)
+                ?.length() ?: 0L
+            val matched = existingByPath[path]
+            if (matched != null) {
+                if (matched.fileSizeBytes != fileSize) {
+                    dao.updateReceiptAttachment(matched.copy(fileSizeBytes = fileSize))
+                }
+            } else {
+                dao.insertReceipt(
+                    ReceiptAttachmentEntity(
+                        transactionId = txId,
+                        localRelativePath = path,
+                        fileSizeBytes = fileSize
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun upsertReceiptAttachmentForTransaction(txId: Long, normalizedPath: String?) {
+        syncReceiptAttachmentsForTransaction(txId, listOfNotNull(normalizedPath))
     }
 
     suspend fun recordExpense(
@@ -595,10 +631,15 @@ class HisaabRepository(
         note: String,
         dateEpochMs: Long,
         receiptPath: String? = null,
-        recurringOccurrenceId: Long? = null
+        recurringOccurrenceId: Long? = null,
+        receiptPaths: List<String> = emptyList()
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0) { "Amount must be greater than zero" }
-        val normalizedReceipt = normalizeReceiptPath(receiptPath)
+        val mergedReceipts = (listOfNotNull(receiptPath) + receiptPaths)
+            .mapNotNull { normalizeReceiptPath(it) }
+            .distinct()
+            .take(MAX_RECEIPTS_PER_TRANSACTION)
+        val primaryReceipt = mergedReceipts.firstOrNull()
         db.withTransaction {
             val tx = TransactionEntity(
                 type = TransactionType.EXPENSE,
@@ -607,13 +648,13 @@ class HisaabRepository(
                 toAccountId = null,
                 categoryId = categoryId,
                 note = note.trim(),
-                receiptPath = normalizedReceipt,
+                receiptPath = primaryReceipt,
                 recurringOccurrenceId = recurringOccurrenceId,
                 dateEpochMs = dateEpochMs
             )
             val txId = dao.insertTransaction(tx)
-            if (normalizedReceipt != null) {
-                upsertReceiptAttachmentForTransaction(txId, normalizedReceipt)
+            if (mergedReceipts.isNotEmpty()) {
+                syncReceiptAttachmentsForTransaction(txId, mergedReceipts)
             }
             txId
         }
@@ -626,10 +667,15 @@ class HisaabRepository(
         note: String,
         dateEpochMs: Long,
         receiptPath: String? = null,
-        recurringOccurrenceId: Long? = null
+        recurringOccurrenceId: Long? = null,
+        receiptPaths: List<String> = emptyList()
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0) { "Amount must be greater than zero" }
-        val normalizedReceipt = normalizeReceiptPath(receiptPath)
+        val mergedReceipts = (listOfNotNull(receiptPath) + receiptPaths)
+            .mapNotNull { normalizeReceiptPath(it) }
+            .distinct()
+            .take(MAX_RECEIPTS_PER_TRANSACTION)
+        val primaryReceipt = mergedReceipts.firstOrNull()
         db.withTransaction {
             val tx = TransactionEntity(
                 type = TransactionType.INCOME,
@@ -638,13 +684,13 @@ class HisaabRepository(
                 toAccountId = toAccountId,
                 categoryId = categoryId,
                 note = note.trim(),
-                receiptPath = normalizedReceipt,
+                receiptPath = primaryReceipt,
                 recurringOccurrenceId = recurringOccurrenceId,
                 dateEpochMs = dateEpochMs
             )
             val txId = dao.insertTransaction(tx)
-            if (normalizedReceipt != null) {
-                upsertReceiptAttachmentForTransaction(txId, normalizedReceipt)
+            if (mergedReceipts.isNotEmpty()) {
+                syncReceiptAttachmentsForTransaction(txId, mergedReceipts)
             }
             txId
         }
@@ -815,10 +861,15 @@ class HisaabRepository(
         categoryId: Long?,
         note: String,
         dateEpochMs: Long,
-        receiptPath: String?
+        receiptPath: String?,
+        receiptPaths: List<String>? = null
     ) = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Amount must be greater than zero" }
-        val normalizedReceipt = normalizeReceiptPath(receiptPath)
+        val resolvedReceipts = (receiptPaths ?: listOfNotNull(receiptPath))
+            .mapNotNull { normalizeReceiptPath(it) }
+            .distinct()
+            .take(MAX_RECEIPTS_PER_TRANSACTION)
+        val normalizedReceipt = resolvedReceipts.firstOrNull()
         val now = System.currentTimeMillis()
         db.withTransaction {
             val existing = dao.getTransactionById(txId) ?: throw IllegalArgumentException("Transaction not found")
@@ -886,7 +937,7 @@ class HisaabRepository(
                         )
                     )
                 }
-                upsertReceiptAttachmentForTransaction(debitLeg.id, normalizedReceipt)
+                syncReceiptAttachmentsForTransaction(debitLeg.id, resolvedReceipts)
                 return@withTransaction
             }
 
@@ -920,7 +971,7 @@ class HisaabRepository(
                 updatedAtEpochMs = now
             )
             dao.updateTransaction(updated)
-            upsertReceiptAttachmentForTransaction(existing.id, normalizedReceipt)
+            syncReceiptAttachmentsForTransaction(existing.id, resolvedReceipts)
         }
     }
 
@@ -987,20 +1038,72 @@ class HisaabRepository(
     suspend fun archiveSavingsGoal(goalId: Long) = goalsNeedsRepository.archiveSavingsGoal(goalId)
 
 
-    // Receipt image save helper
+    fun getReceiptsForTransactionFlow(transactionId: Long): Flow<List<ReceiptAttachmentEntity>> =
+        dao.getReceiptsForTransactionFlow(transactionId)
+
+    suspend fun getReceiptsForTransactionOnce(transactionId: Long): List<ReceiptAttachmentEntity> =
+        withContext(Dispatchers.IO) {
+            dao.getReceiptsForTransactionOnce(transactionId)
+        }
+
+    suspend fun addReceiptToTransaction(txId: Long, rawPath: String): Boolean = withContext(Dispatchers.IO) {
+        val normalized = normalizeReceiptPath(rawPath) ?: return@withContext false
+        db.withTransaction {
+            val tx = dao.getTransactionById(txId) ?: return@withTransaction false
+            val existing = dao.getReceiptsForTransactionOnce(txId)
+            val currentPaths = existing.map { it.localRelativePath }.ifEmpty {
+                listOfNotNull(normalizeReceiptPath(tx.receiptPath))
+            }
+            if (currentPaths.size >= MAX_RECEIPTS_PER_TRANSACTION) return@withTransaction false
+            val updatedPaths = (currentPaths + normalized).distinct().take(MAX_RECEIPTS_PER_TRANSACTION)
+            syncReceiptAttachmentsForTransaction(txId, updatedPaths)
+            if (tx.receiptPath.isNullOrBlank()) {
+                dao.updateTransaction(tx.copy(receiptPath = updatedPaths.firstOrNull(), updatedAtEpochMs = System.currentTimeMillis()))
+            }
+            true
+        }
+    }
+
+    suspend fun removeReceiptFromTransaction(txId: Long, receiptId: Long) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val tx = dao.getTransactionById(txId) ?: return@withTransaction
+            dao.deleteReceiptById(receiptId)
+            val remaining = dao.getReceiptsForTransactionOnce(txId)
+            dao.updateTransaction(
+                tx.copy(
+                    receiptPath = remaining.firstOrNull()?.localRelativePath,
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    // Receipt image save helper (downsampled to max 1600px to keep app-private storage reliable)
     suspend fun saveReceiptImage(uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
             val receiptsDir = com.example.core.receipt.ReceiptPathMigrator.receiptsDir(context)
             val fileName = "receipt_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(8)}.jpg"
             val targetFile = File(receiptsDir, fileName)
 
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, bounds)
+            }
+            val maxDim = 1600
+            var sampleSize = 1
+            if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                while ((bounds.outWidth / sampleSize) > maxDim || (bounds.outHeight / sampleSize) > maxDim) {
+                    sampleSize *= 2
+                }
+            }
+            val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input)
+                BitmapFactory.decodeStream(input, null, decodeOptions)
             } ?: return@withContext null
 
             val compressed = try {
                 FileOutputStream(targetFile).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out)
                 }
             } finally {
                 bitmap.recycle()
@@ -1010,7 +1113,9 @@ class HisaabRepository(
                 return@withContext null
             }
             fileName
-        } catch (_: Exception) {
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
             null
         }
     }
@@ -1054,6 +1159,73 @@ class HisaabRepository(
         categoryId: Long? = null
     ): Long = goalsNeedsRepository.buyNeed(need, accountId, actualAmountPaisa, categoryId)
 
+    suspend fun upsertOnboardingAccount(
+        name: String,
+        type: AccountType,
+        openingBalancePaisa: Long,
+        colorHex: String
+    ): Long = withContext(Dispatchers.IO) {
+        require(name.isNotBlank()) { "Account name cannot be blank" }
+        val trimmedName = name.trim()
+        seedMutex.withLock {
+            db.withTransaction {
+                val existingAccounts = dao.getAllAccountsList()
+                val sameName = existingAccounts.firstOrNull {
+                    it.name.equals(trimmedName, ignoreCase = true) && !it.isArchived
+                }
+                val emptyDefaultCash = existingAccounts.singleOrNull {
+                    it.name.equals("Cash Wallet", ignoreCase = true) &&
+                        it.type == AccountType.CASH_WALLET &&
+                        it.openingBalancePaisa == 0L &&
+                        !it.isArchived
+                }?.takeIf { dao.getTransactionsCount() == 0 }
+
+                val targetToUpdate = sameName ?: emptyDefaultCash
+                if (targetToUpdate != null) {
+                    val delta = openingBalancePaisa - targetToUpdate.openingBalancePaisa
+                    dao.updateAccount(
+                        targetToUpdate.copy(
+                            name = trimmedName,
+                            type = type,
+                            openingBalancePaisa = openingBalancePaisa,
+                            colorHex = colorHex
+                        )
+                    )
+                    if (delta != 0L) {
+                        dao.insertAuditLog(
+                            com.example.data.model.AuditLogEntity(
+                                entityType = "ACCOUNT_OPENING",
+                                entityId = targetToUpdate.id,
+                                action = "ADJUSTED",
+                                amountPaisa = delta
+                            )
+                        )
+                    }
+                    targetToUpdate.id
+                } else {
+                    val account = AccountEntity(
+                        name = trimmedName,
+                        type = type,
+                        openingBalancePaisa = openingBalancePaisa,
+                        colorHex = colorHex
+                    )
+                    val id = dao.insertAccount(account)
+                    if (openingBalancePaisa != 0L) {
+                        dao.insertAuditLog(
+                            com.example.data.model.AuditLogEntity(
+                                entityType = "ACCOUNT_OPENING",
+                                entityId = id,
+                                action = "CREATED",
+                                amountPaisa = openingBalancePaisa
+                            )
+                        )
+                    }
+                    id
+                }
+            }
+        }
+    }
+
     suspend fun addAccount(
         name: String,
         type: AccountType,
@@ -1061,17 +1233,88 @@ class HisaabRepository(
         colorHex: String
     ): Long = withContext(Dispatchers.IO) {
         require(name.isNotBlank()) { "Account name cannot be blank" }
-        val account = AccountEntity(
-            name = name.trim(),
-            type = type,
-            openingBalancePaisa = openingBalancePaisa,
-            colorHex = colorHex
-        )
-        dao.insertAccount(account)
+        db.withTransaction {
+            val account = AccountEntity(
+                name = name.trim(),
+                type = type,
+                openingBalancePaisa = openingBalancePaisa,
+                colorHex = colorHex
+            )
+            val id = dao.insertAccount(account)
+            if (openingBalancePaisa != 0L) {
+                dao.insertAuditLog(
+                    com.example.data.model.AuditLogEntity(
+                        entityType = "ACCOUNT_OPENING",
+                        entityId = id,
+                        action = "CREATED",
+                        amountPaisa = openingBalancePaisa
+                    )
+                )
+            }
+            id
+        }
     }
 
     suspend fun updateAccount(account: AccountEntity) = withContext(Dispatchers.IO) {
-        dao.updateAccount(account)
+        db.withTransaction {
+            val previous = dao.getAccountById(account.id)
+            dao.updateAccount(account)
+            if (previous != null && previous.openingBalancePaisa != account.openingBalancePaisa) {
+                dao.insertAuditLog(
+                    com.example.data.model.AuditLogEntity(
+                        entityType = "ACCOUNT_OPENING",
+                        entityId = account.id,
+                        action = "ADJUSTED",
+                        amountPaisa = account.openingBalancePaisa - previous.openingBalancePaisa
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun recordAccountReconciliation(
+        accountId: Long,
+        diffPaisa: Long,
+        categoryId: Long,
+        note: String
+    ): Long = withContext(Dispatchers.IO) {
+        require(diffPaisa != 0L) { "Reconciliation difference cannot be zero" }
+        val cleanNote = note.trim().ifBlank { "Account balance reconciliation" }
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            val tx = if (diffPaisa > 0L) {
+                TransactionEntity(
+                    type = TransactionType.INCOME,
+                    amountPaisa = diffPaisa,
+                    fromAccountId = null,
+                    toAccountId = accountId,
+                    categoryId = categoryId,
+                    note = cleanNote,
+                    dateEpochMs = now
+                )
+            } else {
+                TransactionEntity(
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = -diffPaisa,
+                    fromAccountId = accountId,
+                    toAccountId = null,
+                    categoryId = categoryId,
+                    note = cleanNote,
+                    dateEpochMs = now
+                )
+            }
+            val txId = dao.insertTransaction(tx)
+            dao.insertAuditLog(
+                com.example.data.model.AuditLogEntity(
+                    createdAtEpochMs = now,
+                    entityType = "ACCOUNT_RECONCILIATION",
+                    entityId = accountId,
+                    action = "ADJUSTED",
+                    amountPaisa = diffPaisa
+                )
+            )
+            txId
+        }
     }
 
     suspend fun addCategory(
@@ -1118,7 +1361,8 @@ class HisaabRepository(
         itemDescription: String = "",
         itemQuantity: Double? = null,
         itemUnit: String = "",
-        estimatedValuePaisa: Long? = null
+        estimatedValuePaisa: Long? = null,
+        receiptPath: String? = null
     ): Long = karzLedgerRepository.createDebt(
         personName = personName,
         direction = direction,
@@ -1136,7 +1380,8 @@ class HisaabRepository(
         itemDescription = itemDescription,
         itemQuantity = itemQuantity,
         itemUnit = itemUnit,
-        estimatedValuePaisa = estimatedValuePaisa
+        estimatedValuePaisa = estimatedValuePaisa,
+        receiptPath = receiptPath
     )
 
     suspend fun recordDebtRepayment(
@@ -1145,8 +1390,19 @@ class HisaabRepository(
         dateEpochMs: Long,
         accountId: Long? = null,
         recordCashMovement: Boolean = false,
-        note: String = ""
-    ): Long = karzLedgerRepository.recordDebtRepayment(debtId, amountPaisa, dateEpochMs, accountId, recordCashMovement, note)
+        note: String = "",
+        returnedItemQuantity: Double? = null,
+        receiptPath: String? = null
+    ): Long = karzLedgerRepository.recordDebtRepayment(
+        debtId = debtId,
+        amountPaisa = amountPaisa,
+        dateEpochMs = dateEpochMs,
+        accountId = accountId,
+        recordCashMovement = recordCashMovement,
+        note = note,
+        returnedItemQuantity = returnedItemQuantity,
+        receiptPath = receiptPath
+    )
 
     suspend fun recordAdditionalAdvance(
         debtId: Long,
@@ -1154,8 +1410,19 @@ class HisaabRepository(
         dateEpochMs: Long,
         accountId: Long? = null,
         recordCashMovement: Boolean = false,
-        note: String = ""
-    ): Long = karzLedgerRepository.recordAdditionalAdvance(debtId, amountPaisa, dateEpochMs, accountId, recordCashMovement, note)
+        note: String = "",
+        additionalItemQuantity: Double? = null,
+        receiptPath: String? = null
+    ): Long = karzLedgerRepository.recordAdditionalAdvance(
+        debtId = debtId,
+        amountPaisa = amountPaisa,
+        dateEpochMs = dateEpochMs,
+        accountId = accountId,
+        recordCashMovement = recordCashMovement,
+        note = note,
+        additionalItemQuantity = additionalItemQuantity,
+        receiptPath = receiptPath
+    )
 
     suspend fun settleDebtWithAdjustment(debtId: Long, reason: String) =
         karzLedgerRepository.settleDebtWithAdjustment(debtId, reason)
@@ -1167,6 +1434,12 @@ class HisaabRepository(
         karzLedgerRepository.updateDebtDetails(debtId, personName, notes, phoneNumber)
 
     suspend fun deleteDebt(debtId: Long) = karzLedgerRepository.deleteDebt(debtId)
+
+    suspend fun attachReceiptToDebtEvent(eventId: Long, receiptPath: String?) =
+        karzLedgerRepository.attachReceiptToDebtEvent(eventId, receiptPath)
+
+    suspend fun scheduleKarzReminder(debtId: Long, title: String, dateEpochDay: Long): Long =
+        karzLedgerRepository.scheduleKarzReminder(debtId, title, dateEpochDay)
 
     // --- Karz Installments ---
     fun getInstallmentsForDebtFlow(debtId: Long): Flow<List<KarzInstallmentEntity>> =
@@ -1185,14 +1458,16 @@ class HisaabRepository(
         accountId: Long?,
         recordCashMovement: Boolean,
         dateEpochMs: Long,
-        note: String
+        note: String,
+        receiptPath: String? = null
     ): Long = karzLedgerRepository.recordKarzInstallmentPayment(
         installment = installment,
         amountPaisa = amountPaisa,
         accountId = accountId,
         recordCashMovement = recordCashMovement,
         dateEpochMs = dateEpochMs,
-        note = note
+        note = note,
+        receiptPath = receiptPath
     )
 
     suspend fun rescheduleInstallment(installment: KarzInstallmentEntity, newDueDateEpochDay: Long) =
@@ -1218,7 +1493,9 @@ class HisaabRepository(
         totalInstallments: Int,
         myPayoutInstallment: Int,
         expectedPayoutPaisa: Long?,
-        note: String
+        note: String,
+        customIntervalDays: Int? = null,
+        memberNames: List<String> = emptyList()
     ): Long = kametiZakatRepository.createKameti(
         name = name,
         memberCount = memberCount,
@@ -1228,7 +1505,9 @@ class HisaabRepository(
         totalInstallments = totalInstallments,
         myPayoutInstallment = myPayoutInstallment,
         expectedPayoutPaisa = expectedPayoutPaisa,
-        note = note
+        note = note,
+        customIntervalDays = customIntervalDays,
+        memberNames = memberNames
     )
 
     suspend fun recordKametiContribution(
@@ -1236,8 +1515,69 @@ class HisaabRepository(
         accountId: Long,
         amountPaisa: Long,
         dateEpochDay: Long,
+        note: String,
+        receiptPath: String? = null
+    ): Long = kametiZakatRepository.recordKametiContribution(
+        contributionId = contributionId,
+        accountId = accountId,
+        amountPaisa = amountPaisa,
+        dateEpochDay = dateEpochDay,
+        note = note,
+        receiptPath = receiptPath
+    )
+
+    suspend fun updateKametiContributionDueDate(
+        contributionId: Long,
+        newDueDateEpochDay: Long,
+        shiftFollowingPending: Boolean = false
+    ) = kametiZakatRepository.updateContributionDueDate(
+        contributionId = contributionId,
+        newDueDateEpochDay = newDueDateEpochDay,
+        shiftFollowingPending = shiftFollowingPending
+    )
+
+    suspend fun updateKametiContributionStatus(
+        contributionId: Long,
+        targetStatus: ContributionStatus,
+        isDelayed: Boolean = false,
+        reason: String = ""
+    ) = kametiZakatRepository.updateContributionStatus(
+        contributionId = contributionId,
+        targetStatus = targetStatus,
+        isDelayed = isDelayed,
+        reason = reason
+    )
+
+    suspend fun attachReceiptToKametiContribution(
+        contributionId: Long,
+        receiptPath: String?
+    ) = kametiZakatRepository.attachReceiptToContribution(contributionId, receiptPath)
+
+    suspend fun updateKametiSchedule(
+        kametiId: Long,
+        name: String,
+        contributionPaisa: Long,
+        cadence: KametiCadence,
+        customIntervalDays: Int?,
+        startDateEpochDay: Long,
+        totalInstallments: Int,
+        myPayoutInstallment: Int,
+        expectedPayoutPaisa: Long?,
+        memberNames: List<String>,
         note: String
-    ): Long = kametiZakatRepository.recordKametiContribution(contributionId, accountId, amountPaisa, dateEpochDay, note)
+    ) = kametiZakatRepository.updateKametiSchedule(
+        kametiId = kametiId,
+        name = name,
+        contributionPaisa = contributionPaisa,
+        cadence = cadence,
+        customIntervalDays = customIntervalDays,
+        startDateEpochDay = startDateEpochDay,
+        totalInstallments = totalInstallments,
+        myPayoutInstallment = myPayoutInstallment,
+        expectedPayoutPaisa = expectedPayoutPaisa,
+        memberNames = memberNames,
+        note = note
+    )
 
     suspend fun claimKametiPayout(
         payoutId: Long,
@@ -1332,17 +1672,25 @@ class HisaabRepository(
         dao.hasFingerprint(fingerprint)
     }
 
+    suspend fun getDuplicateImportDetail(fingerprint: String): com.example.data.database.ImportHistoryRecord? =
+        withContext(Dispatchers.IO) {
+            dao.getDuplicateImportDetail(fingerprint)
+        }
+
     suspend fun importBankTransaction(
         type: TransactionType,
         amountPaisa: Long,
         accountId: Long,
         note: String,
         dateEpochMs: Long,
-        fingerprint: String
+        fingerprint: String,
+        categoryId: Long? = null,
+        allowDuplicate: Boolean = false
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Imported amount must be greater than zero" }
         db.withTransaction {
-            dao.getTransactionIdByFingerprint(fingerprint)?.let { existingTxId ->
+            val existingTxId = dao.getTransactionIdByFingerprint(fingerprint)
+            if (existingTxId != null && !allowDuplicate) {
                 return@withTransaction existingTxId
             }
             val tx = if (type == TransactionType.INCOME) {
@@ -1351,7 +1699,7 @@ class HisaabRepository(
                     amountPaisa = amountPaisa,
                     fromAccountId = null,
                     toAccountId = accountId,
-                    categoryId = null,
+                    categoryId = categoryId,
                     note = note.trim(),
                     dateEpochMs = dateEpochMs
                 )
@@ -1361,15 +1709,20 @@ class HisaabRepository(
                     amountPaisa = amountPaisa,
                     fromAccountId = accountId,
                     toAccountId = null,
-                    categoryId = null,
+                    categoryId = categoryId,
                     note = note.trim(),
                     dateEpochMs = dateEpochMs
                 )
             }
             val txId = dao.insertTransaction(tx)
+            val storedFingerprint = if (existingTxId != null) {
+                "${fingerprint}_dup_${System.currentTimeMillis()}"
+            } else {
+                fingerprint
+            }
             dao.insertFingerprint(
                 com.example.data.model.ImportFingerprintEntity(
-                    fingerprint = fingerprint,
+                    fingerprint = storedFingerprint,
                     transactionId = txId
                 )
             )
@@ -1420,6 +1773,8 @@ class HisaabRepository(
     )
 
     companion object {
+        const val MAX_RECEIPTS_PER_TRANSACTION = 5
+
         @SuppressLint("StaticFieldLeak")
         @Volatile
         private var INSTANCE: HisaabRepository? = null

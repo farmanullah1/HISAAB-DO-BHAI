@@ -7,7 +7,7 @@
 - **One-Line Description:** A 100% offline-first Android personal finance, informal debt (*Karz*), rotating committee (*Kameti*), Zakat/charity, savings jar, dues calendar, and Islamic prayer/Salah companion built for Pakistani Rupee (PKR) paisa accounting.
 - **Long Description:** Hisaab Do Bhai combines multi-wallet expense/income/transfer tracking with Pakistan-specific financial and religious workflows: bidirectional personal loan ledgers (*Karz* — money or items/services with installment schedules and shareable slip previews), rotating savings committees (*Kameti* — contribution cycles and payout logging), Zakat Nisab calculation and payment progress tracking, savings jars with optional wallet auto-deduction, a unified upcoming dues calendar, Pakistani bank/wallet SMS text parsing (`Easypaisa`, `JazzCash`, `SadaPay`, `NayaPay`, `Meezan`, `HBL`, `UBL`, `MCB`, etc.), PDF/CSV statement export, AES-256-GCM encrypted backups, 6 Glance home-screen widgets, and offline astronomical prayer times with mosque jamaat schedules, Qibla bearing, and daily Salah habit streaks.
 - **Problem It Solves & Target Users:** Addresses household and individual money management in Pakistan where users juggle cash wallets + bank/mobile wallets, informal interpersonal loans (*Karz*), committee pools (*Kameti*), Zakat obligations, and daily prayer timings without wanting cloud accounts or internet permissions.
-- **Current Stage:** Feature-complete MVP / pre-release production candidate (`versionCode = 1`, `versionName = "1.0"`, `isMinifyEnabled = false` in `app/build.gradle.kts`) with **Phase 1 (Security, Privacy & Vault Hardening)**, **Phase 2 (Financial Correctness, Atomicity & Migration Safety)**, and **Phase 3 (Architecture Cleanup & Technical Debt Reduction)** completed. Builds cleanly with **31 test suites / 157 unit & Robolectric tests**, salted PBKDF2 Vault PIN lock, full 26-table AES-256-GCM encrypted backups, atomic ledger transactions, modularized domain repositories/screens, and custom manifest permission guardrails. Visual evolution toward **Frosted Emerald Glass** begins in Phase 4.
+- **Current Stage:** Feature-complete MVP / pre-release production candidate (`versionCode = 1`, `versionName = "1.0"`, `isMinifyEnabled = false` in `app/build.gradle.kts`) with **Phases 1–5** completed (Security/Vault, Financial Integrity, Architecture Cleanup, Frosted Emerald Glass Design System, and Core UI/UX Redesign). Builds cleanly with **33 test suites / 169 unit & Robolectric tests**, salted PBKDF2 Vault PIN lock, full 26-table AES-256-GCM encrypted backups, atomic ledger transactions, modularized domain repositories/screens, and custom manifest permission guardrails. Entering **Phase 6 (Existing Finance Feature Enhancements)**.
 
 ### Repo Layout at a Glance
 
@@ -38,7 +38,7 @@
 │       │       ├── domain/                 # Legacy/UI-compat Money formatting & keypad helpers
 │       │       ├── ui/                     # Theme, NavHost, ViewModels, screens, components, charts, security
 │       │       └── widget/                 # 6 Jetpack Glance widgets & WidgetRefreshWorker
-│       └── test/java/com/example/          # 31 JUnit + Robolectric test suites (157 @Test methods)
+│       └── test/java/com/example/          # 33 JUnit + Robolectric test suites (169 @Test methods)
 ├── docs/                                   # Engineering roadmap, security/privacy, financial invariants & migration docs
 ├── prompt/                                 # Historical prompt artifacts
 ├── public/                                 # Static assets (if any; unused by Android APK)
@@ -405,7 +405,7 @@ gradle assembleDebug
 # Verify zero forbidden permissions in merged manifests
 gradle verifyManifestPermissions
 
-# Run Android Lint checks (Phase 4 verified: 0 errors, 200 warnings, 1 hint)
+# Run Android Lint checks (Phase 5 verified: BUILD SUCCESSFUL)
 gradle lintDebug
 ```
 
@@ -414,7 +414,7 @@ gradle lintDebug
 # Run pure-JVM unit tests
 gradle :app:testDebugUnitTest --tests "com.example.core.*" --tests "com.example.MoneyTest" --tests "com.example.DesignSystemContrastTest" --tests "com.example.PrayerEngineTest" --tests "com.example.DueRepositoryDateTest"
 
-# Run full unit + Robolectric suite (Phase 4 verified: 32 suites, 162 tests passed offline)
+# Run full unit + Robolectric suite (Phase 5 verified: 33 suites, 169 tests passed offline)
 gradle :app:testDebugUnitTest
 ```
 
@@ -452,7 +452,7 @@ gradle :app:testDebugUnitTest
 - **Thin Wrapper `domain/Money.kt` vs `core/money/Money.kt`:** `domain.Money` delegates normalization, paisa scaling, and overflow-checked math to `core.money.Money`, while preserving distinct formatting (`"Rs. 1,234.56"` vs `PkrFormatter`'s `"₨ 12,34,567"`).
 - **Larger Files Worth Optional Future Splits:** `HisaabRepository.kt` (facade `1,427` lines delegating to 4 extracted domain stores/repos), `HisaabViewModel.kt` (`1,314` lines), `AddTransactionScreen.kt` (`1,171` lines), and `LedgerScreen.kt` (`1,112` lines).
 - **Outdated Historical Docs:** `Up_Until_Now.md`, `brain.md`, `newUpdate.md`, `Hisaab_Do_Bhai_Master_Specification*.md`, and `docs/QA_DEFECTS.md` describe older schemas/designs. Use `README.md`, `docs/IMPROVEMENT_ROADMAP.md`, `docs/SECURITY_AND_PRIVACY.md`, `docs/FINANCIAL_INVARIANTS.md`, `docs/DATABASE_AND_MIGRATIONS.md`, and `CHANGELOG.md` as current engineering references.
-- **Robolectric Offline Status:** All 32 test suites (162 tests, including `@Config(sdk = [36])` Robolectric suites) run and pass offline with cached dependencies (`-Drobolectric` uses `~/.m2` symlinked to `/home/appuser/.m2` in container).
+- **Robolectric Offline Status:** All 33 test suites (169 tests, including `@Config(sdk = [36])` Robolectric suites) run and pass offline with cached dependencies (`-Drobolectric` uses `~/.m2` symlinked to `/home/appuser/.m2` in container).
 
 ---
 
@@ -466,16 +466,14 @@ gradle :app:testDebugUnitTest
 ### ✨ Existing-Feature Enhancements
 4. **Unify `Money` Formatting Across Ledger & Calculators:** Consolidate `com.example.domain.Money` and `com.example.core.money.Money` / `PkrFormatter` so users can toggle `CurrencyStyle` (`₨` vs `Rs` vs `PKR`) and South Asian lakh/crore grouping consistently across every screen.
 5. **Interactive Zakat Asset Snapshot Breakdown:** Allow tapping saved `ZakatCalculationEntity` rows in `ZakatScreen` to inspect the deserialized `assumptionsJson` asset/liability lines and clone last year's calculation as a starting template.
-6. **Item/Service Karz Slip & Partial Return Quantity Tracking:** Enhance `KarzSlipGenerator` and `DebtDetailScreen` so `DebtKind.ITEM_SERVICE` records show unit/quantity remaining rather than defaulting to PKR-only layouts.
+6. **Item/Service Karz Partial Return Quantity Tracking & Wallet/Import Polish:** Expand Phase 6 finance capabilities across Wallets, bank SMS import previews, partial item-return quantities & event receipts, Kameti member ledgers, and Insights chart drill-downs.
 
 ### 🎨 UI Polish Opportunities
-7. **Visual Evolution Toward Frosted Emerald Glass (Phase 4+):** Evolve Clay Noor surfaces, top bars, navigation chrome, and cards into Frosted Emerald Glass with performant opaque fallback (`reduceTransparency` / AMOLED / high contrast) and verified WCAG contrast.
-8. **Adaptive `ListDetailPane` Adoption:** Leverage `ProvideContainerWindowDimensions` (`WindowClass.kt`) on `KarzScreen` -> `DebtDetailScreen` and `LedgerScreen` -> `TransactionDetailScreen` for tablets/foldables.
-9. **Extract String Resources for Localization (Urdu + English):** Migrate hardcoded Compose UI strings in finance screens into `res/values/strings.xml` so future Urdu (`values-ur`) translation becomes straightforward.
+7. **Adaptive `ListDetailPane` Expansion:** Extend container-aware split layouts (`ProvideContainerWindowDimensions`) beyond Ledger to additional secondary destinations on tablets/foldables.
+8. **Extract String Resources for Localization (Urdu + English):** Migrate remaining hardcoded Compose UI strings in finance screens into `res/values/strings.xml` so future Urdu (`values-ur`) translation becomes straightforward.
 
 ### 🧭 UX Flow Improvements
-10. **First-Launch Privacy Mode & Vault Onboarding Prompt:** Surface optional Vault PIN creation during final onboarding step alongside currency/city setup.
-11. **Direct Quick-Nav from `PlansHubScreen` Pinning:** Allow users to pin 1–2 favorite `Plans` sub-screens (e.g., `Prayer`, `Kameti`, or `Zakat`) to the Home `QuickActionsRow` or `HomeCustomizeSheet`.
+9. **First-Launch Privacy Mode & Vault Onboarding Prompt:** Surface optional Vault PIN creation during final onboarding step alongside currency/city setup.
 
 ### 🐛 Performance & Code-Quality Wins
 12. **Split `HisaabViewModel`, `AddTransactionScreen`, and `LedgerScreen`:** Extract feature ViewModels (`LedgerViewModel`, `KarzViewModel`) and modularize `AddTransactionScreen.kt` / `LedgerScreen.kt` / `WidgetsSettingsScreen.kt` following the Phase 3 sub-package pattern.

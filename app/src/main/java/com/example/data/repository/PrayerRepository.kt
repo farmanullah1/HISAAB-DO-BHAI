@@ -122,11 +122,13 @@ class PrayerRepository(
     }
 
     private fun enqueueReschedule() {
-        val req = OneTimeWorkRequestBuilder<PrayerRescheduleWorker>().build()
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            PrayerAlarmReceiver.WORK_NAME_RESCHEDULE,
-            ExistingWorkPolicy.REPLACE,
-            req
-        )
+        runCatching {
+            val req = OneTimeWorkRequestBuilder<PrayerRescheduleWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                PrayerAlarmReceiver.WORK_NAME_RESCHEDULE,
+                ExistingWorkPolicy.REPLACE,
+                req
+            )
+        }
     }
 }
