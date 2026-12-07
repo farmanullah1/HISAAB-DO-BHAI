@@ -59,7 +59,7 @@ fun HomeTopBar(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(top = Space.s, bottom = Space.xs),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -90,7 +90,7 @@ fun HomeTopBar(
                     text = if (hijriDate.isNotBlank()) "$gregorianDate · $hijriDate" else gregorianDate,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

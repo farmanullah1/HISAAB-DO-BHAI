@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -180,9 +179,10 @@ fun GlassNavigationBar(
         modifier = modifier
             .navigationBarsPadding()
             .padding(horizontal = Space.l, vertical = Space.s)
-            .fillMaxWidth()
             .widthIn(max = 520.dp)
-            .defaultMinSize(minHeight = 64.dp),
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .testTag("glass_navigation_bar"),
         shape = RoundedCornerShape(Radius.pill),
         color = glass.chromeFill,
         border = BorderStroke(1.dp, rimBrush),
@@ -190,8 +190,9 @@ fun GlassNavigationBar(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = Space.s),
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(horizontal = Space.s, vertical = Space.xs),
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {

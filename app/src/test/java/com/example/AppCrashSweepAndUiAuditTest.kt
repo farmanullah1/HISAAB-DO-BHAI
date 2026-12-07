@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.prayer.EventKind
@@ -202,6 +204,39 @@ class AppCrashSweepAndUiAuditTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Loans & Debts").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h892dp-xxhdpi")
+    fun hisaabApp_bottomNavigationPillStaysCompactAndDoesNotOverlapFab() {
+        val viewModel = ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+            .create(HisaabViewModel::class.java)
+        runBlocking {
+            viewModel.securityManager.setLockConfigured(false)
+            viewModel.securityManager.unlock()
+        }
+
+        composeRule.setContent {
+            HisaabTheme(reduceMotion = true) {
+                HisaabApp(viewModel = viewModel)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val navBarNode = composeRule.onNodeWithTag("glass_navigation_bar").assertIsDisplayed()
+        val fabNode = composeRule.onNodeWithTag("home_fab").assertIsDisplayed()
+
+        val navBounds = navBarNode.getUnclippedBoundsInRoot()
+        val fabBounds = fabNode.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected bottom nav pill height to be compact (~64-120dp), was ${navBounds.height}",
+            navBounds.height in 60.dp..120.dp
+        )
+        assertTrue(
+            "Expected bottom nav pill (${navBounds.top}) to sit completely below home FAB (${fabBounds.bottom})",
+            fabBounds.bottom <= navBounds.top
+        )
     }
 
     @Test
