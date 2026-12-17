@@ -62,9 +62,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
 
-private val STATEMENT_DATE_FMT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
-
 private enum class ExportPeriod(val label: String) {
     THIS_MONTH("This Month"),
     LAST_30_DAYS("Last 30 Days"),
@@ -95,6 +92,10 @@ fun StatementExportDialog(
     val context = LocalContext.current
     val colors = HisaabTheme.colors
     val scope = rememberCoroutineScope()
+    val locale = Locale.getDefault()
+    val dateFormatter = remember(locale) {
+        DateTimeFormatter.ofPattern("d MMM yyyy", locale)
+    }
 
     var selectedPeriod by remember { mutableStateOf(ExportPeriod.THIS_MONTH) }
     var customStartDate by remember { mutableStateOf(LocalDate.now().minusDays(30)) }
@@ -163,9 +164,15 @@ fun StatementExportDialog(
     val selectedAccountName = remember(accounts, selectedAccountId) {
         accounts.firstOrNull { it.id == selectedAccountId }?.name
     }
-    val effectivePeriodLabel = remember(selectedPeriod, customStartDate, customEndDate, selectedAccountName) {
+    val effectivePeriodLabel = remember(
+        selectedPeriod,
+        customStartDate,
+        customEndDate,
+        selectedAccountName,
+        dateFormatter
+    ) {
         val baseLabel = if (selectedPeriod == ExportPeriod.CUSTOM) {
-            "${customStartDate.format(STATEMENT_DATE_FMT)} - ${customEndDate.format(STATEMENT_DATE_FMT)}"
+            "${customStartDate.format(dateFormatter)} - ${customEndDate.format(dateFormatter)}"
         } else {
             selectedPeriod.label
         }
@@ -289,7 +296,7 @@ fun StatementExportDialog(
             ) {
                 DateRangeButton(
                     label = "From",
-                    value = customStartDate.format(STATEMENT_DATE_FMT),
+                    value = customStartDate.format(dateFormatter),
                     onClick = {
                         openStatementDatePicker(context, customStartDate) { picked ->
                             customStartDate = picked
@@ -302,7 +309,7 @@ fun StatementExportDialog(
                 )
                 DateRangeButton(
                     label = "To",
-                    value = customEndDate.format(STATEMENT_DATE_FMT),
+                    value = customEndDate.format(dateFormatter),
                     onClick = {
                         openStatementDatePicker(context, customEndDate) { picked ->
                             customEndDate = picked

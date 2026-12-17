@@ -68,10 +68,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.AccountEntity
 import com.example.data.model.NeedEntity
 import com.example.domain.Money
 import com.example.ui.components.AddNeedDialog
+import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.BuyNeedDialog
 import com.example.ui.components.ClayEmptyState
 import com.example.ui.components.GlassCard
@@ -183,8 +185,9 @@ fun NeedsScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        Text(
-                            text = Money.formatPkr(totalExpectedPaisa),
+                        AnimatedAmountText(
+                            paisa = totalExpectedPaisa,
+                            hidden = false,
                             style = AmountStyle.hero,
                             color = colors.ink
                         )
@@ -215,6 +218,8 @@ fun NeedsScreen(
                             title = "Nothing on your wishlist yet",
                             description = "Track planned purchases with estimated prices without affecting your real balances.",
                             actionTitle = "+ Add Item",
+                            illustrationRes = R.drawable.img_empty_goals_1797418232835,
+                            actionTestTag = "empty_add_need_button",
                             onAction = { showAddDialog = true }
                         )
                     }

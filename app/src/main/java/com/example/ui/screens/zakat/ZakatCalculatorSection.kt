@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -39,9 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +55,7 @@ import com.example.core.zakat.ZakatProgressCalculator
 import com.example.core.zakat.ZakatProgressSnapshot
 import com.example.data.model.ZakatCalculationEntity
 import com.example.domain.Money
+import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.GlassProgress
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
@@ -75,6 +80,7 @@ fun ZakatCalculatorContent(
     onSaveSnapshot: (ZakatCalculationEntity) -> Unit,
     onPayZakatNow: ((Long, Long?) -> Unit)? = null
 ) {
+    val focusManager = LocalFocusManager.current
     var isSilverStandard by remember { mutableStateOf(true) }
     var silverRateGramInput by remember { mutableStateOf("320") }
     var goldRateGramInput by remember { mutableStateOf("26000") }
@@ -196,7 +202,13 @@ fun ZakatCalculatorContent(
                             if (isSilverStandard) silverRateGramInput = sanitized else goldRateGramInput = sanitized
                         },
                         label = { Text(if (isSilverStandard) "Silver Rate per Gram (PKR) · User-entered" else "Gold Rate per Gram (PKR) · User-entered") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                        ),
                         singleLine = true,
                         isError = rateError != null,
                         colors = hisaabOutlinedTextFieldColors(),
@@ -215,7 +227,13 @@ fun ZakatCalculatorContent(
                     },
                     label = { Text("Gold / Jewelry / Merchandise Value (Optional)") },
                     placeholder = { Text("0.00") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { focusManager.clearFocus() }
+                    ),
                     singleLine = true,
                     colors = hisaabOutlinedTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
@@ -355,11 +373,12 @@ fun ZakatCalculatorContent(
                         )
 
                         if (isNisabReached) {
-                            Text(
-                                text = "2.5% of net eligible wealth: ${if (privacyMode) "Rs. ••••••" else PkrFormatter.format(zakatPayablePaisa)}",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = textColor
+                            AnimatedAmountText(
+                                paisa = zakatPayablePaisa,
+                                hidden = privacyMode,
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                color = textColor,
+                                format = { "2.5% of net eligible wealth: ${PkrFormatter.format(it)}" }
                             )
 
                             Row(

@@ -1,6 +1,8 @@
 package com.example.ui.prayer
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -78,16 +81,37 @@ fun NextPrayerCard(
         )
     }
 
+    val cardScrim = Brush.horizontalGradient(
+        listOf(
+            c.heroBottom.copy(alpha = if (c.isDark) 0.86f else 0.80f),
+            c.prayer.copy(alpha = if (c.isDark) 0.50f else 0.45f),
+            Color.Transparent
+        )
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clay(shape = shape, elevation = Elev.card, color = Color.Transparent)
             .clip(shape)
             .background(cardBrush)
+            .border(1.dp, c.onHero.copy(alpha = 0.20f), shape)
             .clickable(onClick = if (ui == null) onSetup else onOpen)
-            .padding(Space.l)
     ) {
-        if (ui == null) {
+        Image(
+            painter = painterResource(id = R.drawable.img_prayer_sanctuary_hero_1797419572144),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = if (c.isDark) 0.36f else 0.48f,
+            modifier = Modifier.matchParentSize()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(cardScrim)
+        )
+        Box(modifier = Modifier.padding(Space.l)) {
+            if (ui == null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.m)
@@ -191,6 +215,7 @@ fun NextPrayerCard(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.finance.SpendingInsightsCalculator
 import com.example.core.finance.SpendingPeriod
 import com.example.data.model.AccountEntity
@@ -58,6 +59,7 @@ import com.example.ui.charts.BarGroup
 import com.example.ui.charts.ChartSlice
 import com.example.ui.charts.ClayBarChart
 import com.example.ui.charts.ClayDonutChart
+import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.ClayButton
 import com.example.ui.components.ClayButtonStyle
 import com.example.ui.components.ClayCard
@@ -206,6 +208,8 @@ fun SpendingInsightsScreen(
                             "Log income or expenses in your ledger to unlock category trends, burn rate projections, and tag summaries."
                         },
                         actionLabel = if (selectedWalletName != null) "Show All Wallets" else "Open Ledger",
+                        illustrationRes = R.drawable.img_empty_ledger_1797418231367,
+                        actionTestTag = "insights_empty_action_button",
                         onAction = {
                             if (selectedWalletName != null) {
                                 selectedAccountId = null
@@ -244,11 +248,12 @@ fun SpendingInsightsScreen(
                                         color = colors.inkSecondary
                                     )
                                     Spacer(Modifier.height(Space.xs))
-                                    Text(
-                                        text = formatMoney(snapshot.netPaisa),
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (snapshot.netPaisa >= 0L) colors.income else colors.expense
+                                    AnimatedAmountText(
+                                        paisa = snapshot.netPaisa,
+                                        hidden = privacyMode,
+                                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (snapshot.netPaisa >= 0L) colors.income else colors.expense,
+                                        format = { Money.formatPkr(it) }
                                     )
                                 }
 

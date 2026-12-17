@@ -110,9 +110,9 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?, priva
             val isCurrent = row.state == RowState.CURRENT
             val isNext = row.state == RowState.NEXT
 
-            var rowModifier = GlanceModifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = rowVerticalPad)
+            var rowModifier = GlanceModifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = rowVerticalPad)
             if (isCurrent) {
-                rowModifier = rowModifier.background(palette.rowHighlight).cornerRadius(10.dp)
+                rowModifier = rowModifier.background(palette.rowHighlight).cornerRadius(12.dp)
             }
 
             val pName = context.getString(row.displayPrayer.enRes())
@@ -134,7 +134,7 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?, priva
                 Text(
                     text = prefix + pName,
                     style = TextStyle(
-                        color = if (isCurrent) palette.primary else palette.ink,
+                        color = if (isCurrent) palette.onPrimaryContainer else palette.ink,
                         fontSize = 13.sp,
                         fontWeight = if (isCurrent || isNext) FontWeight.Bold else FontWeight.Normal
                     ),

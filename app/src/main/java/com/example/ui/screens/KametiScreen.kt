@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.core.finance.KametiCalculator
 import com.example.core.money.PkrFormatter
 import com.example.data.model.AccountEntity
@@ -173,6 +174,8 @@ fun KametiScreen(
                     title = "No Committees Registered",
                     body = "Track monthly, weekly, or irregular committees, member turns, payout variance, and receipts.",
                     actionLabel = "Create Committee",
+                    illustrationRes = R.drawable.img_empty_kameti_prayer_1797418231726,
+                    actionTestTag = "empty_create_kameti_button",
                     onAction = { showAddSheet = true }
                 )
             }

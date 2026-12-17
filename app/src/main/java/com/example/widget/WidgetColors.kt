@@ -1,6 +1,5 @@
 package com.example.widget
 
-import androidx.compose.ui.graphics.Color
 import androidx.glance.color.ColorProvider
 import androidx.glance.unit.ColorProvider
 import com.example.ui.theme.HisaabAmoled
@@ -8,7 +7,10 @@ import com.example.ui.theme.HisaabLight
 
 data class WidgetPalette(
     val canvas: ColorProvider,
+    val surfaceSunken: ColorProvider,
     val rowHighlight: ColorProvider,
+    val onPrimaryContainer: ColorProvider,
+    val outline: ColorProvider,
     val ink: ColorProvider,
     val inkSecondary: ColorProvider,
     val prayer: ColorProvider,
@@ -23,7 +25,10 @@ data class WidgetPalette(
 
 object WidgetColors {
     val canvas = ColorProvider(day = HisaabLight.surface, night = HisaabAmoled.surfaceRaised)
+    val surfaceSunken = ColorProvider(day = HisaabLight.surfaceSunken, night = HisaabAmoled.surface)
     val rowHighlight = ColorProvider(day = HisaabLight.primaryContainer, night = HisaabAmoled.primaryContainer)
+    val onPrimaryContainer = ColorProvider(day = HisaabLight.onPrimaryContainer, night = HisaabAmoled.onPrimaryContainer)
+    val outline = ColorProvider(day = HisaabLight.outline, night = HisaabAmoled.outline)
     val ink = ColorProvider(day = HisaabLight.ink, night = HisaabAmoled.ink)
     val inkSecondary = ColorProvider(day = HisaabLight.inkSecondary, night = HisaabAmoled.inkSecondary)
     val prayer = ColorProvider(day = HisaabLight.prayer, night = HisaabAmoled.prayer)
@@ -33,11 +38,14 @@ object WidgetColors {
     val income = ColorProvider(day = HisaabLight.income, night = HisaabAmoled.income)
     val transfer = ColorProvider(day = HisaabLight.transfer, night = HisaabAmoled.transfer)
     val debt = ColorProvider(day = HisaabLight.debt, night = HisaabAmoled.debt)
-    val onTile = ColorProvider(day = Color.White, night = HisaabAmoled.canvas)
+    val onTile = ColorProvider(day = HisaabLight.onPrimary, night = HisaabAmoled.canvas)
 
     private val autoPalette = WidgetPalette(
         canvas = canvas,
+        surfaceSunken = surfaceSunken,
         rowHighlight = rowHighlight,
+        onPrimaryContainer = onPrimaryContainer,
+        outline = outline,
         ink = ink,
         inkSecondary = inkSecondary,
         prayer = prayer,
@@ -52,7 +60,10 @@ object WidgetColors {
 
     private val lightPalette = WidgetPalette(
         canvas = ColorProvider(day = HisaabLight.surface, night = HisaabLight.surface),
+        surfaceSunken = ColorProvider(day = HisaabLight.surfaceSunken, night = HisaabLight.surfaceSunken),
         rowHighlight = ColorProvider(day = HisaabLight.primaryContainer, night = HisaabLight.primaryContainer),
+        onPrimaryContainer = ColorProvider(day = HisaabLight.onPrimaryContainer, night = HisaabLight.onPrimaryContainer),
+        outline = ColorProvider(day = HisaabLight.outline, night = HisaabLight.outline),
         ink = ColorProvider(day = HisaabLight.ink, night = HisaabLight.ink),
         inkSecondary = ColorProvider(day = HisaabLight.inkSecondary, night = HisaabLight.inkSecondary),
         prayer = ColorProvider(day = HisaabLight.prayer, night = HisaabLight.prayer),
@@ -62,12 +73,15 @@ object WidgetColors {
         income = ColorProvider(day = HisaabLight.income, night = HisaabLight.income),
         transfer = ColorProvider(day = HisaabLight.transfer, night = HisaabLight.transfer),
         debt = ColorProvider(day = HisaabLight.debt, night = HisaabLight.debt),
-        onTile = ColorProvider(day = Color.White, night = Color.White)
+        onTile = ColorProvider(day = HisaabLight.onPrimary, night = HisaabLight.onPrimary)
     )
 
     private val amoledPalette = WidgetPalette(
         canvas = ColorProvider(day = HisaabAmoled.surfaceRaised, night = HisaabAmoled.surfaceRaised),
+        surfaceSunken = ColorProvider(day = HisaabAmoled.surface, night = HisaabAmoled.surface),
         rowHighlight = ColorProvider(day = HisaabAmoled.primaryContainer, night = HisaabAmoled.primaryContainer),
+        onPrimaryContainer = ColorProvider(day = HisaabAmoled.onPrimaryContainer, night = HisaabAmoled.onPrimaryContainer),
+        outline = ColorProvider(day = HisaabAmoled.outline, night = HisaabAmoled.outline),
         ink = ColorProvider(day = HisaabAmoled.ink, night = HisaabAmoled.ink),
         inkSecondary = ColorProvider(day = HisaabAmoled.inkSecondary, night = HisaabAmoled.inkSecondary),
         prayer = ColorProvider(day = HisaabAmoled.prayer, night = HisaabAmoled.prayer),

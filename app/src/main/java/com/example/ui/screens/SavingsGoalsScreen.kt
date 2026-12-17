@@ -66,12 +66,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.core.money.PkrFormatter
 import com.example.data.model.AccountEntity
 import com.example.data.model.GoalEntryEntity
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.repository.HisaabRepository
 import com.example.domain.Money
+import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.ClayCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassButton
@@ -173,8 +175,9 @@ fun SavingsGoalsScreen(
                                     color = colors.inkSecondary
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = if (privacyMode) "Rs. •••••" else PkrFormatter.format(totalSavedPaisa),
+                                AnimatedAmountText(
+                                    paisa = totalSavedPaisa,
+                                    hidden = privacyMode,
                                     style = AmountStyle.large,
                                     color = colors.primary
                                 )
@@ -221,6 +224,8 @@ fun SavingsGoalsScreen(
                         title = "No savings jars yet",
                         body = "Create your first money jar for an emergency fund, family event, or planned purchase.",
                         actionLabel = "Create savings jar",
+                        illustrationRes = R.drawable.img_empty_goals_1797418232835,
+                        actionTestTag = "empty_create_savings_jar_button",
                         onAction = { showCreateDialog = true }
                     )
                 }

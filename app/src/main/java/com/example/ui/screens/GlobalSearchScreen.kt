@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Clear
@@ -47,10 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.finance.TransactionTagCodec
 import com.example.core.money.PkrFormatter
 import com.example.data.model.DebtDirection
@@ -120,6 +125,7 @@ fun GlobalSearchScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val focusManager = LocalFocusManager.current
     var query by remember { mutableStateOf("") }
     var debouncedQuery by remember { mutableStateOf("") }
     LaunchedEffect(query) {
@@ -289,6 +295,10 @@ fun GlobalSearchScreen(
                         }
                     }
                 },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = { focusManager.clearFocus() }
+                ),
                 singleLine = true,
                 shape = RoundedCornerShape(Radius.m),
                 colors = hisaabOutlinedTextFieldColors(),
@@ -384,6 +394,8 @@ fun GlobalSearchScreen(
                     title = "No matching records",
                     body = "Try another keyword or reset your active filters.",
                     actionLabel = if (hasActiveFilters) "Reset filters" else null,
+                    illustrationRes = if (!hasActiveFilters) R.drawable.img_empty_ledger_1797418231367 else null,
+                    actionTestTag = "search_reset_filters_button",
                     onAction = if (hasActiveFilters) {
                         {
                             query = ""

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -146,6 +148,7 @@ fun GlassCard(
  * Frosted Emerald Glass modal dialog with restrained width, crisp border highlight,
  * and automatic opaque fallback for high legibility.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GlassDialog(
     onDismissRequest: () -> Unit,
@@ -208,13 +211,13 @@ fun GlassDialog(
                     )
 
                     if (actions != null) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = Space.xs),
                             horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically,
-                            content = actions
+                            verticalArrangement = Arrangement.spacedBy(Space.xs),
+                            content = { actions() }
                         )
                     }
                 }

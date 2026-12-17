@@ -430,6 +430,11 @@ fun KarzScreen(
                                         } else {
                                             onNavigateToAddGave()
                                         }
+                                    },
+                                    illustrationRes = if (searchQuery.isEmpty() && selectedKindFilter == KarzKindFilter.ALL) {
+                                        com.example.R.drawable.img_empty_karz_emerald_1797419572586
+                                    } else {
+                                        null
                                     }
                                 )
                             }
@@ -469,7 +474,7 @@ fun KarzScreen(
                                     }
                                 },
                                 illustrationRes = if (searchQuery.isEmpty() && selectedKindFilter == KarzKindFilter.ALL) {
-                                    com.example.R.drawable.img_clay_karz_art
+                                    com.example.R.drawable.img_empty_karz_emerald_1797419572586
                                 } else {
                                     null
                                 }

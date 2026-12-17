@@ -57,19 +57,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Image
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
@@ -304,19 +308,25 @@ fun BiometricLockScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(76.dp)
+                                .size(88.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(glass.cardFill)
-                                .border(1.5.dp, glass.borderEdge, RoundedCornerShape(24.dp)),
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (isLockedOut) colors.error else colors.accent.copy(alpha = 0.60f),
+                                    shape = RoundedCornerShape(24.dp)
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Vault Locked",
-                            tint = if (isLockedOut) colors.error else colors.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
-                    }
+                            Image(
+                                painter = painterResource(id = R.drawable.img_vault_shield_seal_1797419573046),
+                                contentDescription = "Vault Locked",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(24.dp))
+                            )
+                        }
 
                     Spacer(modifier = Modifier.height(14.dp))
 

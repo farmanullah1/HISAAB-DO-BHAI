@@ -19,10 +19,12 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -117,12 +119,20 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?, privacy
             )
             // MOSQUE NAME ALWAYS SHOWN WITH A JAMAAT TIME (D-07)
             val mosque = next.mosque?.mosqueName
+            Spacer(GlanceModifier.height(3.dp))
             if (mosque != null) {
-                Text(
-                    text = mosque,
-                    style = TextStyle(color = palette.prayer, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                    maxLines = 1
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .background(palette.rowHighlight)
+                        .cornerRadius(10.dp)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = mosque,
+                        style = TextStyle(color = palette.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        maxLines = 1
+                    )
+                }
             } else if (next.kind == EventKind.START) {
                 val row = data.snapshot.rows.firstOrNull { it.prayer == next.prayer }
                 val j = row?.jamaats?.firstOrNull()
@@ -140,7 +150,13 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?, privacy
 
         if (wide) {
             data.snapshot.following?.let { f ->
-                Column(GlanceModifier.padding(start = 12.dp)) {
+                Spacer(GlanceModifier.width(10.dp))
+                Column(
+                    modifier = GlanceModifier
+                        .background(palette.surfaceSunken)
+                        .cornerRadius(14.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
                     Text(
                         text = context.getString(R.string.widget_then),
                         style = TextStyle(color = palette.inkSecondary, fontSize = 11.sp)

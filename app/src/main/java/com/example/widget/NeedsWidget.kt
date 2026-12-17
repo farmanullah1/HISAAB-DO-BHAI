@@ -16,6 +16,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -76,10 +77,17 @@ private fun NeedsContent(context: Context, data: NeedsWidgetData, privacy: Widge
                 style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                 modifier = GlanceModifier.defaultWeight()
             )
-            Text(
-                text = data.totalOpen.toString(),
-                style = TextStyle(color = palette.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            )
+            Box(
+                modifier = GlanceModifier
+                    .background(palette.rowHighlight)
+                    .cornerRadius(10.dp)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = data.totalOpen.toString(),
+                    style = TextStyle(color = palette.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                )
+            }
         }
 
         Spacer(GlanceModifier.height(if (privacy.compactMode) 4.dp else 6.dp))

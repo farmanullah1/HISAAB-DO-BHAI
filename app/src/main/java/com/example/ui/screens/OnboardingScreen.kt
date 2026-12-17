@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,20 +20,20 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocationCity
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -47,13 +49,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.prayer.City
 import com.example.core.prayer.PrayerCities
 import com.example.data.model.AccountType
@@ -66,6 +76,8 @@ import com.example.ui.components.GlassFilterChip
 import com.example.ui.components.GlassFilterRow
 import com.example.ui.components.GlassSurface
 import com.example.ui.components.InlineErrorText
+import com.example.ui.components.LocalHaptics
+import com.example.ui.components.SuccessCheck
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.GlassAtmosphereBackdrop
 import com.example.ui.theme.GlassVariant
@@ -94,6 +106,7 @@ fun OnboardingScreen(
 ) {
     val colors = HisaabTheme.colors
     val context = LocalContext.current
+    val haptics = LocalHaptics.current
     var currentStep by remember { mutableIntStateOf(1) }
 
     var accountName by remember { mutableStateOf("Cash Wallet") }
@@ -228,16 +241,19 @@ fun OnboardingScreen(
                                 onClick = {
                                     if (currentStep == 2) {
                                         if (accountName.isBlank()) {
+                                            haptics?.reject()
                                             accountStepError = "Enter an account name or tap Skip All"
                                             return@GlassButton
                                         }
                                         val parsed = if (openingBalance.isBlank()) 0L else Money.parsePaisa(openingBalance)
                                         if (parsed == null || parsed < 0L) {
+                                            haptics?.reject()
                                             accountStepError = "Enter a valid non-negative opening balance"
                                             return@GlassButton
                                         }
                                         onCreateAccount(accountName.trim(), AccountType.CASH_WALLET, parsed)
                                     }
+                                    haptics?.confirm()
                                     currentStep++
                                 },
                                 variant = GlassButtonVariant.Primary,
@@ -247,7 +263,10 @@ fun OnboardingScreen(
                             }
                         } else {
                             GlassButton(
-                                onClick = { markDoneAndFinish() },
+                                onClick = {
+                                    haptics?.confirm()
+                                    markDoneAndFinish()
+                                },
                                 variant = GlassButtonVariant.Primary,
                                 testTag = "onboarding_finish_button"
                             ) {
@@ -295,14 +314,31 @@ private fun StepWelcome(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val glass = HisaabTheme.glass
                 Box(
                     modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .background(colors.primary.copy(alpha = 0.14f)),
+                        .width(184.dp)
+                        .height(138.dp)
+                        .clip(RoundedCornerShape(Radius.l))
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(glass.borderHighlight, glass.borderEdge, glass.borderShadow)
+                            ),
+                            RoundedCornerShape(Radius.l)
+                        )
+                        .background(colors.surface),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Shield, contentDescription = null, tint = colors.primary, modifier = Modifier.size(38.dp))
+                    Image(
+                        painter = painterResource(id = R.drawable.img_onboarding_welcome_1797418232497),
+                        contentDescription = "Hisaab Do Bhai Emerald Glass welcome illustration",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(184.dp)
+                            .height(138.dp)
+                            .clip(RoundedCornerShape(Radius.l))
+                    )
                 }
 
                 Spacer(Modifier.height(Space.l))
@@ -413,11 +449,19 @@ private fun StepWalletAndPrayerCity(
 
                 Spacer(Modifier.height(Space.l))
 
+                val focusManager = LocalFocusManager.current
                 OutlinedTextField(
                     value = accountName,
                     onValueChange = onNameChange,
                     label = { Text("Account Name") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                    ),
                     shape = RoundedCornerShape(Radius.m),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -432,7 +476,13 @@ private fun StepWalletAndPrayerCity(
                     onValueChange = onOpeningChange,
                     label = { Text("Opening Balance (Rs.)") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { focusManager.clearFocus() }
+                    ),
                     shape = RoundedCornerShape(Radius.m),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -506,15 +556,10 @@ private fun StepSecurityDone(chosenCityName: String?) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Check, contentDescription = null, tint = colors.accent, modifier = Modifier.size(38.dp))
-                }
+                SuccessCheck(
+                    modifier = Modifier.size(76.dp),
+                    color = colors.primary
+                )
 
                 Spacer(Modifier.height(Space.l))
 

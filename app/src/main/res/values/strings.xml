@@ -4,17 +4,12 @@
     <!-- Navigation Labels -->
     <string name="nav_home">Home</string>
     <string name="nav_karz">Debts</string>
-    <string name="nav_add">Add</string>
     <string name="nav_plans">Plans</string>
     <string name="nav_settings">Settings</string>
 
     <!-- Home Screen Strings -->
-    <string name="home_greeting">Welcome back</string>
-    <string name="home_subtitle">Quiet Ledger · 100% Offline</string>
     <string name="home_current_balance">Current balance</string>
     <string name="home_available_after_reserved">Available after reserved %1$s</string>
-    <string name="home_income_month">Income this month</string>
-    <string name="home_spent_month">Spent this month</string>
     <string name="home_action_expense">Expense</string>
     <string name="home_action_income">Income</string>
     <string name="home_action_transfer">Transfer</string>
@@ -28,7 +23,6 @@
     <string name="home_needs_title">What I Need</string>
     <string name="home_view_all">View all</string>
     <string name="home_recent_title">Recent Transactions</string>
-    <string name="home_budgets_title">Monthly Budgets</string>
     <string name="home_record">Record</string>
     <string name="home_privacy_toggle">Toggle amount visibility</string>
 
@@ -43,7 +37,6 @@
 
     <string name="prayer_screen_title">Prayer Times</string>
     <string name="prayer_starts">Starts</string>
-    <string name="prayer_jamaat">Jamaat</string>
     <string name="prayer_add_mosque_time">Add mosque time</string>
     <string name="prayer_now">Now</string>
     <string name="prayer_next">Next</string>
@@ -53,9 +46,6 @@
     <string name="prayer_disclaimer">Calculated estimate for %1$s using %2$s. Your mosque\'s timetable may differ — adjust minutes in Prayer settings or set your mosque\'s jamaat time.</string>
     <string name="prayer_event_starts">%1$s starts</string>
     <string name="prayer_event_jamaat">%1$s jamaat</string>
-    <string name="countdown_h_m">in %1$d h %2$d min</string>
-    <string name="countdown_m">in %1$d min</string>
-    <string name="countdown_now">now</string>
 
     <!-- Mosque Section -->
     <string name="mosque_section_title">Mosques</string>
@@ -95,7 +85,6 @@
     <string name="prayer_reminders_title">Reminders</string>
     <string name="prayer_reminders_master">Prayer reminders</string>
     <string name="prayer_remind_at_start">Remind at start</string>
-    <string name="prayer_remind_start_lead">Minutes before start</string>
     <string name="prayer_remind_jamaat">Remind before jamaat</string>
     <string name="prayer_remind_jamaat_lead">Minutes before jamaat</string>
     <string name="prayer_remind_exact">Exact reminders</string>
@@ -116,7 +105,6 @@
     <string name="save_coords_btn">Set coordinates</string>
     <string name="city_distance_note">Times for areas far from the city centre can differ by a few minutes</string>
 
-    <string name="action_back">Back</string>
     <string name="prayer_setup_cta_short">Set up prayer times</string>
 
     <!-- Widget Strings -->
@@ -180,19 +168,4 @@
     <string name="finance_reminder_time_label">Reminder time</string>
     <string name="finance_reminder_show_details">Show details in reminders</string>
     <string name="finance_reminder_show_details_sub">Include person and bill names on the lock screen</string>
-
-    <string-array name="hijri_months">
-        <item>Muharram</item>
-        <item>Safar</item>
-        <item>Rabi\' al-Awwal</item>
-        <item>Rabi\' al-Thani</item>
-        <item>Jumada al-Awwal</item>
-        <item>Jumada al-Thani</item>
-        <item>Rajab</item>
-        <item>Sha\'ban</item>
-        <item>Ramadan</item>
-        <item>Shawwal</item>
-        <item>Dhu al-Qi\'dah</item>
-        <item>Dhu al-Hijjah</item>
-    </string-array>
 </resources>

@@ -1,7 +1,9 @@
 package com.example.ui.screens.home
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,18 +25,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.LocalHaptics
+import com.example.ui.components.rememberPressScale
 import com.example.ui.theme.Elev
 import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
@@ -105,14 +112,21 @@ private fun QuickActionTile(
 ) {
     val colors = HisaabTheme.colors
     val haptics = LocalHaptics.current
+    val interaction = remember { MutableInteractionSource() }
+    val scale by rememberPressScale(interaction)
     val shape = RoundedCornerShape(Radius.m)
 
     Column(
         modifier = modifier
             .heightIn(min = 72.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .hisaabGlass(shape = shape, variant = GlassVariant.Card, elevation = Elev.card)
             .clip(shape)
-            .clickable {
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button
+            ) {
                 haptics?.tick()
                 onClick()
             }

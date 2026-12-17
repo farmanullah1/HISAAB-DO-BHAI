@@ -93,34 +93,38 @@ private fun BalanceBudgetContent(
             Box(
                 modifier = GlanceModifier
                     .background(palette.rowHighlight)
-                    .cornerRadius(10.dp)
+                    .cornerRadius(12.dp)
                     .clickable(openApp(context, "hisaab://add/expense"))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = "+ ${context.getString(R.string.action_expense)}",
-                    style = TextStyle(color = palette.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = palette.onPrimaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1
                 )
             }
         }
 
-        Spacer(GlanceModifier.height(if (privacy.compactMode) 2.dp else 4.dp))
+        Spacer(GlanceModifier.height(if (privacy.compactMode) 3.dp else 5.dp))
 
         Text(
             text = data.remainingBalanceText,
             style = TextStyle(
                 color = palette.ink,
-                fontSize = if (privacy.compactMode) 18.sp else 21.sp,
+                fontSize = if (privacy.compactMode) 18.sp else 22.sp,
                 fontWeight = FontWeight.Bold
             ),
             maxLines = 1
         )
 
-        Spacer(GlanceModifier.height(if (privacy.compactMode) 3.dp else 5.dp))
+        Spacer(GlanceModifier.height(if (privacy.compactMode) 4.dp else 6.dp))
 
         Row(
-            modifier = GlanceModifier.fillMaxWidth(),
+            modifier = GlanceModifier
+                .fillMaxWidth()
+                .background(palette.surfaceSunken)
+                .cornerRadius(12.dp)
+                .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -138,9 +142,9 @@ private fun BalanceBudgetContent(
         }
 
         if (isTall) {
-            Spacer(GlanceModifier.height(6.dp))
+            Spacer(GlanceModifier.height(7.dp))
         } else {
-            Spacer(GlanceModifier.height(3.dp))
+            Spacer(GlanceModifier.height(4.dp))
         }
 
         val budgetName = data.topBudgetName
@@ -176,15 +180,15 @@ private fun BalanceBudgetContent(
                 Box(
                     modifier = GlanceModifier
                         .fillMaxWidth()
-                        .height(5.dp)
-                        .background(palette.rowHighlight)
+                        .height(6.dp)
+                        .background(palette.surfaceSunken)
                         .cornerRadius(3.dp)
                 ) {
                     if (budgetPct > 0) {
                         Box(
                             modifier = GlanceModifier
                                 .width(fillWidth)
-                                .height(5.dp)
+                                .height(6.dp)
                                 .background(paceColor)
                                 .cornerRadius(3.dp)
                         ) {}

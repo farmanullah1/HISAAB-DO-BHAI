@@ -95,30 +95,30 @@ fun computeGlassTokens(
 
     val cardFill = when {
         !translucent -> colors.surfaceRaised
-        !colors.isDark -> Color.White.copy(alpha = 0.80f)
-        isAmoledCanvas -> colors.surfaceRaised.copy(alpha = 0.92f)
-        else -> colors.surfaceRaised.copy(alpha = 0.82f)
+        !colors.isDark -> Color.White.copy(alpha = 0.84f)
+        isAmoledCanvas -> colors.surfaceRaised.copy(alpha = 0.94f)
+        else -> colors.surfaceRaised.copy(alpha = 0.85f)
     }
 
     val subtleFill = when {
         !translucent -> colors.surface
-        !colors.isDark -> Color.White.copy(alpha = 0.68f)
-        isAmoledCanvas -> colors.surface.copy(alpha = 0.90f)
-        else -> colors.surface.copy(alpha = 0.72f)
+        !colors.isDark -> Color.White.copy(alpha = 0.72f)
+        isAmoledCanvas -> colors.surface.copy(alpha = 0.92f)
+        else -> colors.surface.copy(alpha = 0.75f)
     }
 
     val chromeFill = when {
         !translucent -> colors.surfaceRaised
-        !colors.isDark -> Color.White.copy(alpha = 0.90f)
-        isAmoledCanvas -> colors.surfaceRaised.copy(alpha = 0.95f)
-        else -> colors.surfaceRaised.copy(alpha = 0.90f)
+        !colors.isDark -> Color.White.copy(alpha = 0.92f)
+        isAmoledCanvas -> colors.surfaceRaised.copy(alpha = 0.96f)
+        else -> colors.surfaceRaised.copy(alpha = 0.92f)
     }
 
     val sheetFill = when {
         !translucent -> colors.surfaceRaised
-        !colors.isDark -> Color.White.copy(alpha = 0.95f)
+        !colors.isDark -> Color.White.copy(alpha = 0.96f)
         isAmoledCanvas -> colors.surfaceRaised
-        else -> colors.surfaceRaised.copy(alpha = 0.96f)
+        else -> colors.surfaceRaised.copy(alpha = 0.97f)
     }
 
     val heroFill = when {
@@ -130,29 +130,29 @@ fun computeGlassTokens(
 
     val inputFill = when {
         !translucent -> colors.surface
-        !colors.isDark -> Color.White.copy(alpha = 0.86f)
+        !colors.isDark -> Color.White.copy(alpha = 0.88f)
         isAmoledCanvas -> colors.surface
-        else -> colors.surface.copy(alpha = 0.86f)
+        else -> colors.surface.copy(alpha = 0.88f)
     }
 
     val borderHighlight = when {
         !translucent -> colors.outline
-        !colors.isDark -> Color.White.copy(alpha = 0.92f)
-        isAmoledCanvas -> colors.primary.copy(alpha = 0.24f)
-        else -> colors.primary.copy(alpha = 0.22f)
+        !colors.isDark -> Color.White.copy(alpha = 0.96f)
+        isAmoledCanvas -> colors.primary.copy(alpha = 0.28f)
+        else -> colors.primary.copy(alpha = 0.26f)
     }
 
     val borderEdge = when {
         !translucent -> colors.outline
-        !colors.isDark -> colors.outline.copy(alpha = 0.85f)
-        isAmoledCanvas -> colors.outlineStrong.copy(alpha = 0.78f)
-        else -> colors.outlineStrong.copy(alpha = 0.65f)
+        !colors.isDark -> colors.outline.copy(alpha = 0.92f)
+        isAmoledCanvas -> colors.outlineStrong.copy(alpha = 0.84f)
+        else -> colors.outlineStrong.copy(alpha = 0.72f)
     }
 
     val borderShadow = when {
         !translucent -> colors.outline
-        !colors.isDark -> colors.primary.copy(alpha = 0.12f)
-        else -> Color.Black.copy(alpha = 0.42f)
+        !colors.isDark -> colors.primary.copy(alpha = 0.16f)
+        else -> Color.Black.copy(alpha = 0.45f)
     }
 
     return HisaabGlassTokens(
@@ -169,16 +169,16 @@ fun computeGlassTokens(
             alpha = when {
                 !translucent -> 0f
                 isAmoledCanvas -> 0.08f
-                colors.isDark -> 0.14f
-                else -> 0.09f
+                colors.isDark -> 0.15f
+                else -> 0.11f
             }
         ),
         ambientGlowAccent = colors.accent.copy(
             alpha = when {
                 !translucent -> 0f
-                isAmoledCanvas -> 0.04f
-                colors.isDark -> 0.08f
-                else -> 0.07f
+                isAmoledCanvas -> 0.05f
+                colors.isDark -> 0.09f
+                else -> 0.09f
             }
         ),
         shadowAmbient = if (colors.isDark) Color.Black.copy(alpha = 0.28f) else colors.primary.copy(alpha = 0.08f),

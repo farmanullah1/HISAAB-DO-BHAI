@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.core.money.PkrFormatter
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.Motion
@@ -27,7 +28,14 @@ fun AnimatedAmountText(
     format: (Long) -> String = { PkrFormatter.format(it) }
 ) {
     if (hidden) {
-        Text("₨ ••••••", style = style, color = color, modifier = modifier)
+        Text(
+            text = "₨ ••••••",
+            style = style,
+            color = color,
+            modifier = modifier,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         return
     }
     val reduce = LocalReduceMotion.current
@@ -43,5 +51,12 @@ fun AnimatedAmountText(
         }
         shown = paisa
     }
-    Text(format(shown), style = style, color = color, modifier = modifier, maxLines = 1)
+    Text(
+        text = format(shown),
+        style = style,
+        color = color,
+        modifier = modifier,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }

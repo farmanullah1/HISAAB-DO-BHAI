@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,13 +19,17 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -50,6 +55,7 @@ import com.example.ui.charts.ChartSlice
 import com.example.ui.charts.ClayBarChart
 import com.example.ui.charts.ClayDonutChart
 import com.example.ui.charts.KarzLiabilityGauge
+import com.example.ui.components.GlassBottomSheet
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassDialog
@@ -60,9 +66,13 @@ import com.example.ui.prayer.QiblaCard
 import com.example.ui.prayer.TimeFormatMode
 import com.example.ui.screens.AddTransactionScreen
 import com.example.ui.screens.NeedsScreen
+import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.PlansHubScreen
 import com.example.ui.screens.QuickCalculatorScreen
 import com.example.ui.screens.debt.DebtEventRow
+import com.example.ui.screens.home.BalanceHeroCard
 import com.example.ui.screens.settings.SettingsBackupRestoreCard
+import com.example.ui.security.BiometricLockScreen
 import com.example.ui.security.SecurityManager
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.ThemeMode
@@ -458,5 +468,217 @@ class AppCrashSweepAndUiAuditTest {
         composeRule.onNodeWithTag("audit_glass_dialog_save")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun onboardingScreen_rendersWelcomeArtworkAndCompletesFlow() {
+        var finished = false
+        var createdAccountName = ""
+
+        composeRule.setContent {
+            HisaabTheme(reduceMotion = true) {
+                OnboardingScreen(
+                    onFinished = { finished = true },
+                    onCreateAccount = { name, _, _ -> createdAccountName = name }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Hisaab Do Bhai Emerald Glass welcome illustration")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Wallet & Prayer City").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("You're All Set!").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_finish_button").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Cash Wallet", createdAccountName)
+        assertTrue(finished)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun narrow320dpPolish_glassBottomSheetCloseAndMultiActionDialogWrapCleanly() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f, fontScale = 1.3f)) {
+                HisaabTheme(mode = ThemeMode.LIGHT, reduceMotion = true) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        GlassBottomSheet(
+                            title = "More Ledger Filters",
+                            subtitle = "Narrow by wallet, date, or tag",
+                            onDismiss = {}
+                        ) {
+                            androidx.compose.material3.Text("Sheet body")
+                        }
+                        GlassDialog(
+                            onDismissRequest = {},
+                            title = "Confirm Action",
+                            actions = {
+                                GlassButton(
+                                    onClick = {},
+                                    variant = GlassButtonVariant.Quiet,
+                                    testTag = "multi_action_cancel"
+                                ) {
+                                    androidx.compose.material3.Text("Cancel Action")
+                                }
+                                GlassButton(
+                                    onClick = {},
+                                    variant = GlassButtonVariant.Danger,
+                                    testTag = "multi_action_delete"
+                                ) {
+                                    androidx.compose.material3.Text("Delete Record")
+                                }
+                                GlassButton(
+                                    onClick = {},
+                                    variant = GlassButtonVariant.Primary,
+                                    testTag = "multi_action_save"
+                                ) {
+                                    androidx.compose.material3.Text("Save Changes")
+                                }
+                            }
+                        ) {
+                            androidx.compose.material3.Text("Dialog content")
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sheet_close_button")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("multi_action_cancel")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("multi_action_delete")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("multi_action_save")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun balanceHeroCard_rendersInOutPillsAndPrivacyMaskCleanly() {
+        composeRule.setContent {
+            HisaabTheme(mode = ThemeMode.LIGHT, reduceMotion = true) {
+                Column(modifier = Modifier.width(320.dp)) {
+                    BalanceHeroCard(
+                        totalBalancePaisa = 1_250_000L,
+                        remainingBalancePaisa = 1_000_000L,
+                        incomeMonthPaisa = 500_000L,
+                        spentMonthPaisa = 250_000L,
+                        privacyMode = false
+                    )
+                    BalanceHeroCard(
+                        totalBalancePaisa = 1_250_000L,
+                        remainingBalancePaisa = 1_000_000L,
+                        incomeMonthPaisa = 500_000L,
+                        spentMonthPaisa = 250_000L,
+                        privacyMode = true
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.onAllNodesWithText("In").fetchSemanticsNodes().size >= 2)
+        assertTrue(composeRule.onAllNodesWithText("Out").fetchSemanticsNodes().size >= 2)
+        assertTrue(composeRule.onAllNodesWithText("₨ ••••••").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun nanoBananaArtwork_plansHeroAndEmptyStateRenderCleanly() {
+        val viewModel = ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+            .create(HisaabViewModel::class.java)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f, fontScale = 1.3f)) {
+                HisaabTheme(mode = ThemeMode.DARK, amoled = true, reduceMotion = true) {
+                    Box(modifier = Modifier.width(320.dp).height(840.dp)) {
+                        PlansHubScreen(
+                            viewModel = viewModel,
+                            privacyMode = false,
+                            onNavigateToKameti = {},
+                            onNavigateToZakat = {},
+                            onNavigateToNeeds = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("plans_workspace_hero_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("plans_search_input").performTextInput("zzzz_no_match")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("plans_grid").performScrollToNode(hasTestTag("plans_empty_reset_button"))
+        composeRule.onNodeWithTag("plans_empty_reset_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun nanoBananaArtwork_settingsBackupVaultSealRendersCleanly() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f, fontScale = 1.3f)) {
+                HisaabTheme(mode = ThemeMode.DARK, amoled = true, reduceMotion = true) {
+                    Column(
+                        modifier = Modifier
+                            .width(320.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        SettingsBackupRestoreCard(
+                            lastBackupEpochMs = null,
+                            isExportingEncrypted = false,
+                            isExporting = false,
+                            hasStatementGenerator = false,
+                            onCreateEncryptedBackup = {},
+                            onRestoreEncryptedBackup = {},
+                            onExportPlainJson = {},
+                            onRestorePlainJson = {},
+                            onExportStatement = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Encrypted Offline Vault").assertIsDisplayed()
+        composeRule.onNodeWithText("AES-256-GCM Offline Vault").assertIsDisplayed()
+    }
+
+    @Test
+    fun nanoBananaArtwork_biometricLockScreenDisplaysVaultSealAndFits320dp() {
+        val viewModel = ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+            .create(HisaabViewModel::class.java)
+        runBlocking {
+            viewModel.securityManager.setVaultPinAsync("2580")
+            viewModel.securityManager.setLockConfigured(true)
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f, fontScale = 1.3f)) {
+                HisaabTheme(mode = ThemeMode.LIGHT, reduceMotion = true) {
+                    Box(modifier = Modifier.width(320.dp).height(640.dp)) {
+                        BiometricLockScreen(
+                            securityManager = viewModel.securityManager,
+                            onUnlocked = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Vault Locked").assertIsDisplayed()
+        composeRule.onNodeWithTag("vault_key_1").performScrollTo().assertIsDisplayed()
     }
 }

@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -70,6 +72,7 @@ import com.example.ui.components.GlassSnackbar
 import com.example.ui.components.GlassTopBar
 import com.example.ui.components.HisaabFilterChip
 import com.example.ui.components.InlineErrorText
+import com.example.ui.components.LocalHaptics
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.GlassVariant
@@ -88,8 +91,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -151,6 +157,8 @@ fun AddTransactionScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val haptics = LocalHaptics.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = HisaabTheme.colors
@@ -940,6 +948,13 @@ fun AddTransactionScreen(
                     onValueChange = { note = it },
                     label = { Text("Note (optional)") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { focusManager.clearFocus() }
+                    ),
                     shape = RoundedCornerShape(12.dp),
                     colors = hisaabOutlinedTextFieldColors(),
                     modifier = Modifier
@@ -988,6 +1003,18 @@ fun AddTransactionScreen(
                             label = { Text("Add custom tag") },
                             placeholder = { Text("e.g. groceries") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    val normalized = TransactionTagCodec.normalizeTag(customTagInput)
+                                    if (normalized.isNotEmpty()) {
+                                        haptics?.tick()
+                                        selectedTags = selectedTags + normalized
+                                        customTagInput = ""
+                                    }
+                                    focusManager.clearFocus()
+                                }
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             colors = hisaabOutlinedTextFieldColors(),
                             modifier = Modifier
@@ -998,6 +1025,7 @@ fun AddTransactionScreen(
                             onClick = {
                                 val normalized = TransactionTagCodec.normalizeTag(customTagInput)
                                 if (normalized.isNotEmpty()) {
+                                    haptics?.tick()
                                     selectedTags = selectedTags + normalized
                                     customTagInput = ""
                                 }
@@ -1068,15 +1096,20 @@ fun AddTransactionScreen(
                 Button(
                     onClick = {
                         submitAttempted = true
-                        if (!isValid || isSaving) return@Button
+                        if (!isValid || isSaving) {
+                            if (!isValid) haptics?.reject()
+                            return@Button
+                        }
                         isSaving = true
                         val finalAmount = amountPaisa
                         val encodedNote = TransactionTagCodec.encode(note, selectedTags)
                         val onSuccessCallback: () -> Unit = {
+                            haptics?.confirm()
                             isSaving = false
                             onTransactionSaved()
                         }
                         val onFailureCallback: () -> Unit = {
+                            haptics?.reject()
                             isSaving = false
                         }
 

@@ -50,15 +50,15 @@ private fun QuickAddContent(context: Context, privacy: WidgetPrivacy) {
         modifier = GlanceModifier.fillMaxSize()
             .background(palette.canvas)
             .cornerRadius(20.dp)
-            .padding(if (privacy.compactMode) 6.dp else 8.dp),
+            .padding(if (privacy.compactMode) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         QuickTile(context, R.string.action_expense, "hisaab://add/expense", palette.expense, palette.onTile)
-        Spacer(GlanceModifier.width(6.dp))
+        Spacer(GlanceModifier.width(8.dp))
         QuickTile(context, R.string.action_income, "hisaab://add/income", palette.income, palette.onTile)
-        Spacer(GlanceModifier.width(6.dp))
+        Spacer(GlanceModifier.width(8.dp))
         QuickTile(context, R.string.action_transfer, "hisaab://add/transfer", palette.transfer, palette.onTile)
-        Spacer(GlanceModifier.width(6.dp))
+        Spacer(GlanceModifier.width(8.dp))
         QuickTile(context, R.string.action_karz, "hisaab://add/karz", palette.debt, palette.onTile)
     }
 }

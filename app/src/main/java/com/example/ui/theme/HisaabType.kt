@@ -60,20 +60,23 @@ val HisaabTypography = Typography(
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
-        lineHeight = 28.sp
+        lineHeight = 28.sp,
+        letterSpacing = (-0.01).em
     ),
     titleMedium = TextStyle(
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 24.sp,
-        letterSpacing = 0.005.em
+        letterSpacing = 0.005.em,
+        fontFeatureSettings = TNUM
     ),
     titleSmall = TextStyle(
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
-        lineHeight = 20.sp
+        lineHeight = 20.sp,
+        fontFeatureSettings = TNUM
     ),
     bodyLarge = TextStyle(
         fontFamily = BodyFontFamily,

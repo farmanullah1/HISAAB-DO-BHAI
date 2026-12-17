@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -10,14 +16,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,12 +36,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Space
+import kotlin.math.roundToInt
 
 @Composable
 fun GlassEmptyState(
@@ -42,14 +55,32 @@ fun GlassEmptyState(
     actionTitle: String? = null,
     onAction: (() -> Unit)? = null,
     illustrationRes: Int? = null,
+    actionTestTag: String = "glass_empty_state_action",
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
+    val reduceMotion = LocalReduceMotion.current
+    val floatOffset = if (reduceMotion) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "glassEmptyFloat")
+        val y by transition.animateFloat(
+            initialValue = -3f,
+            targetValue = 3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "glassEmptyY"
+        )
+        y
+    }
+
     GlassCard(
         modifier = modifier.fillMaxWidth(),
         variant = GlassVariant.Card,
-        contentPadding = PaddingValues(vertical = Space.xxl, horizontal = Space.l)
+        contentPadding = PaddingValues(vertical = Space.xl, horizontal = Space.l)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -58,9 +89,17 @@ fun GlassEmptyState(
             if (illustrationRes != null) {
                 Box(
                     modifier = Modifier
-                        .size(110.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, glass.borderEdge, RoundedCornerShape(24.dp))
+                        .width(164.dp)
+                        .height(123.dp)
+                        .offset { IntOffset(0, floatOffset.roundToInt()) }
+                        .clip(RoundedCornerShape(Radius.l))
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                listOf(glass.borderHighlight, glass.borderEdge, glass.borderShadow)
+                            ),
+                            shape = RoundedCornerShape(Radius.l)
+                        )
                         .background(colors.surface),
                     contentAlignment = Alignment.Center
                 ) {
@@ -68,8 +107,9 @@ fun GlassEmptyState(
                         painter = painterResource(id = illustrationRes),
                         contentDescription = title,
                         modifier = Modifier
-                            .size(110.dp)
-                            .clip(RoundedCornerShape(24.dp)),
+                            .width(164.dp)
+                            .height(123.dp)
+                            .clip(RoundedCornerShape(Radius.l)),
                         contentScale = ContentScale.Crop
                     )
                 }
@@ -81,8 +121,9 @@ fun GlassEmptyState(
                 Box(
                     modifier = Modifier
                         .size(92.dp)
+                        .offset { IntOffset(0, floatOffset.roundToInt()) }
                         .clip(CircleShape)
-                        .background(colors.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.55f else 1f))
+                        .background(colors.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.58f else 1f))
                         .border(1.dp, glass.borderHighlight, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -98,7 +139,7 @@ fun GlassEmptyState(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     primaryGlow.copy(alpha = 0.24f),
-                                    accentColor.copy(alpha = 0.14f)
+                                    accentColor.copy(alpha = 0.16f)
                                 ),
                                 center = Offset(size.width * 0.35f, size.height * 0.3f),
                                 radius = size.width * 0.45f
@@ -117,11 +158,12 @@ fun GlassEmptyState(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(Space.l))
 
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
                 color = colors.ink,
                 textAlign = TextAlign.Center
             )
@@ -133,14 +175,15 @@ fun GlassEmptyState(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = Space.l)
+                modifier = Modifier.padding(horizontal = Space.m)
             )
 
             if (actionTitle != null && onAction != null) {
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(Space.l))
                 GlassButton(
                     onClick = onAction,
-                    variant = GlassButtonVariant.Primary
+                    variant = GlassButtonVariant.Primary,
+                    testTag = actionTestTag
                 ) {
                     Text(text = actionTitle)
                 }
@@ -157,6 +200,7 @@ fun ClayEmptyState(
     actionTitle: String? = null,
     onAction: (() -> Unit)? = null,
     illustrationRes: Int? = null,
+    actionTestTag: String = "glass_empty_state_action",
     modifier: Modifier = Modifier
 ) = GlassEmptyState(
     icon = icon,
@@ -165,5 +209,6 @@ fun ClayEmptyState(
     actionTitle = actionTitle,
     onAction = onAction,
     illustrationRes = illustrationRes,
+    actionTestTag = actionTestTag,
     modifier = modifier
 )

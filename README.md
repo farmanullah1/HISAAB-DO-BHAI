@@ -69,7 +69,7 @@ app/src/main/java/com/example/
 │   ├── prayer/                      # PrayerViewModel, PrayerScreen, PrayerSettingsScreen & components/
 │   ├── screens/                     # Home (home/), DebtDetail (debt/), Settings (settings/), Zakat (zakat/), etc.
 │   ├── security/                    # SecurityManager & BiometricLockScreen
-│   ├── components/ & charts/        # Clay Noor / Material 3 components, NumericKeypad, Donut/Bar/Gauge charts
+│   ├── components/ & charts/        # Frosted Emerald Glass / Material 3 components, NumericKeypad, Donut/Bar/Gauge charts
 │   └── theme/                       # HisaabColors, HisaabAppTheme, HisaabType, HisaabDimens, WindowClass
 └── widget/                          # 6 Glance home-screen widgets & WidgetRefreshWorker
 ```
@@ -78,26 +78,26 @@ app/src/main/java/com/example/
 
 ## Building, Testing & Verification
 
-> **Important:** This repository uses the system `gradle` CLI (`gradlew` / `./gradlew` is **not** present). Do **not** create `local.properties` when `ANDROID_SDK_ROOT` is configured in the environment.
+> **Important:** Use the bundled `./gradlew` wrapper (Gradle 9.3.1) or system `gradle` CLI. Do **not** create `local.properties` when `ANDROID_SDK_ROOT` is configured in the environment.
 
 ### Prerequisites
 - **JDK 11+** (`JavaVersion.VERSION_11`)
 - **Android SDK** (`minSdk = 24`, `targetSdk = 36`, `compileSdk = 36.1`)
-- **Gradle CLI** (`gradle` on `PATH`)
+- **Gradle Wrapper / CLI** (`./gradlew` or `gradle` on `PATH`)
 
 ### Common Commands
 ```bash
 # Verify merged manifests contain zero forbidden permissions (INTERNET, SMS, storage, location, camera, USE_EXACT_ALARM)
-gradle verifyManifestPermissions
+./gradlew verifyManifestPermissions
 
-# Run all unit & offline Robolectric tests (31 suites, 157 tests)
-gradle :app:testDebugUnitTest
+# Run all unit & offline Robolectric tests (39 suites, 212 tests)
+./gradlew :app:testDebugUnitTest
 
 # Assemble debug APK (app/build/outputs/apk/debug/app-debug.apk)
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
 
 # Run Android Lint checks
-gradle :app:lintDebug
+./gradlew :app:lintDebug
 ```
 
 ---

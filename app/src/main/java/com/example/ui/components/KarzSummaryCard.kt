@@ -158,13 +158,12 @@ fun KarzSummaryCard(
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (privacyMode) "••••••" else Money.formatPkr(summary.totalGavePaisa),
-                    style = AmountStyle.row,
-                    fontWeight = FontWeight.Bold,
+                AnimatedAmountText(
+                    paisa = summary.totalGavePaisa,
+                    hidden = privacyMode,
+                    style = AmountStyle.row.copy(fontWeight = FontWeight.Bold),
                     color = colors.income,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    format = { Money.formatPkr(it) }
                 )
                 Text(
                     text = "I gave (Receivable)",
@@ -196,13 +195,12 @@ fun KarzSummaryCard(
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (privacyMode) "••••••" else Money.formatPkr(summary.totalTookPaisa),
-                    style = AmountStyle.row,
-                    fontWeight = FontWeight.Bold,
+                AnimatedAmountText(
+                    paisa = summary.totalTookPaisa,
+                    hidden = privacyMode,
+                    style = AmountStyle.row.copy(fontWeight = FontWeight.Bold),
                     color = colors.expense,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    format = { Money.formatPkr(it) }
                 )
                 Text(
                     text = "I took (Payable)",

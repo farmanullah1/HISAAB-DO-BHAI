@@ -1,7 +1,9 @@
 package com.example.ui.screens.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,17 +25,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.money.PkrFormatter
 import com.example.data.model.TransactionType
 import com.example.data.model.TxnTemplateEntity
 import com.example.ui.components.LocalHaptics
+import com.example.ui.components.rememberPressScale
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -98,11 +104,18 @@ fun QuickPresetsRow(
                         TransactionType.TRANSFER -> colors.transfer
                         else -> colors.expense
                     }
+                    val interaction = remember { MutableInteractionSource() }
+                    val scale by rememberPressScale(interaction)
                     Surface(
                         modifier = Modifier
                             .heightIn(min = Sizes.minTouch)
+                            .graphicsLayer { scaleX = scale; scaleY = scale }
                             .clip(RoundedCornerShape(Radius.pill))
-                            .clickable {
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = LocalIndication.current,
+                                role = Role.Button
+                            ) {
                                 haptics?.tick()
                                 onUseTemplate(tpl)
                             }
@@ -135,11 +148,18 @@ fun QuickPresetsRow(
                 }
             } else {
                 items(starterPresets, key = { it.label }) { preset ->
+                    val interaction = remember { MutableInteractionSource() }
+                    val scale by rememberPressScale(interaction)
                     Surface(
                         modifier = Modifier
                             .heightIn(min = Sizes.minTouch)
+                            .graphicsLayer { scaleX = scale; scaleY = scale }
                             .clip(RoundedCornerShape(Radius.pill))
-                            .clickable {
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = LocalIndication.current,
+                                role = Role.Button
+                            ) {
                                 haptics?.tick()
                                 onStarterPresetClick(preset.label, preset.type, preset.amountPaisa)
                             }
@@ -171,11 +191,18 @@ fun QuickPresetsRow(
             }
 
             item(key = "add_preset_chip") {
+                val interaction = remember { MutableInteractionSource() }
+                val scale by rememberPressScale(interaction)
                 Surface(
                     modifier = Modifier
                         .heightIn(min = Sizes.minTouch)
+                        .graphicsLayer { scaleX = scale; scaleY = scale }
                         .clip(RoundedCornerShape(Radius.pill))
-                        .clickable {
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                            role = Role.Button
+                        ) {
                             haptics?.tick()
                             onAddNew()
                         }

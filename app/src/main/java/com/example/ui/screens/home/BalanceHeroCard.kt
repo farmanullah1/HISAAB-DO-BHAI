@@ -2,6 +2,7 @@ package com.example.ui.screens.home
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,13 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.money.PkrFormatter
 import com.example.ui.components.AnimatedAmountText
-import com.example.ui.components.clay
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.Elev
 import com.example.ui.theme.HisaabTheme
@@ -65,6 +69,7 @@ fun BalanceHeroCard(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
     val shape = RoundedCornerShape(Radius.xl)
     val reservedPaisa = if (scopeTitle == null) {
         (totalBalancePaisa - remainingBalancePaisa).coerceAtLeast(0L)
@@ -72,16 +77,39 @@ fun BalanceHeroCard(
         0L
     }
 
-    val gradient = Brush.verticalGradient(
-        listOf(colors.heroTop, colors.heroBottom)
-    )
+    val gradient = remember(colors.heroTop, colors.heroBottom) {
+        Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom))
+    }
+    val heroRim = remember(colors.onHero, colors.accent) {
+        Brush.linearGradient(
+            listOf(
+                colors.onHero.copy(alpha = 0.28f),
+                colors.accent.copy(alpha = 0.24f),
+                colors.onHero.copy(alpha = 0.08f)
+            )
+        )
+    }
+    val heroElevation = if (colors.isDark && colors.canvas == Color.Black) 0.dp else Elev.raised
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clay(shape = shape, elevation = Elev.raised, color = Color.Transparent)
+            .then(
+                if (heroElevation > 0.dp) {
+                    Modifier.shadow(
+                        elevation = heroElevation,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = glass.shadowAmbient,
+                        spotColor = glass.shadowSpot
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
             .background(gradient)
+            .border(1.dp, heroRim, shape)
             .padding(horizontal = Space.xl, vertical = Space.l)
     ) {
         Canvas(
@@ -164,6 +192,7 @@ fun BalanceHeroCard(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(Radius.pill))
                                     .background(colors.onHero.copy(alpha = 0.16f))
+                                    .border(0.75.dp, colors.onHero.copy(alpha = 0.22f), RoundedCornerShape(Radius.pill))
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -247,31 +276,38 @@ fun BalanceHeroCard(
             val incomeText = if (privacyMode) "₨ ••••" else PkrFormatter.format(incomeMonthPaisa)
             val spentText = if (privacyMode) "₨ ••••" else PkrFormatter.format(spentMonthPaisa)
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Space.s)
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.xs)
             ) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(Radius.pill))
                         .background(colors.onHero.copy(alpha = 0.14f))
+                        .border(0.75.dp, colors.onHero.copy(alpha = 0.18f), RoundedCornerShape(Radius.pill))
                         .semantics(mergeDescendants = true) {
                             contentDescription = "Income this month $incomeText"
                         }
                         .padding(horizontal = Space.m, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = "▲",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = lerp(colors.income, colors.onHero, 0.55f),
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = Icons.Default.ArrowDownward,
+                        contentDescription = null,
+                        tint = lerp(colors.income, colors.onHero, 0.55f),
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = incomeText,
-                        style = AmountStyle.small,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "In",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onHeroSecondary
+                    )
+                    AnimatedAmountText(
+                        paisa = incomeMonthPaisa,
+                        hidden = privacyMode,
+                        style = AmountStyle.small.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.onHero
                     )
                 }
@@ -280,23 +316,29 @@ fun BalanceHeroCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(Radius.pill))
                         .background(colors.onHero.copy(alpha = 0.14f))
+                        .border(0.75.dp, colors.onHero.copy(alpha = 0.18f), RoundedCornerShape(Radius.pill))
                         .semantics(mergeDescendants = true) {
                             contentDescription = "Spent this month $spentText"
                         }
                         .padding(horizontal = Space.m, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = "▼",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = lerp(colors.expense, colors.onHero, 0.55f),
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = Icons.Default.ArrowUpward,
+                        contentDescription = null,
+                        tint = lerp(colors.expense, colors.onHero, 0.55f),
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = spentText,
-                        style = AmountStyle.small,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "Out",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onHeroSecondary
+                    )
+                    AnimatedAmountText(
+                        paisa = spentMonthPaisa,
+                        hidden = privacyMode,
+                        style = AmountStyle.small.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.onHero
                     )
                 }

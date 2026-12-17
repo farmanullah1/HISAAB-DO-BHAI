@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
@@ -57,8 +58,10 @@ import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.data.model.TxnTemplateEntity
 import com.example.data.repository.HisaabRepository
+import com.example.ui.components.EntranceTracker
 import com.example.ui.components.GlobalErrorBanner
 import com.example.ui.components.LocalHisaabBanner
+import com.example.ui.components.staggeredEntrance
 import com.example.ui.prayer.NextEventUi
 import com.example.ui.prayer.NextPrayerCard
 import com.example.ui.theme.Space
@@ -128,6 +131,7 @@ fun RedesignedHomeScreen(
     modifier: Modifier = Modifier
 ) {
     val windowClass = rememberWindowClass()
+    val entranceTracker = remember { EntranceTracker() }
     var showCustomizeSheet by remember { mutableStateOf(false) }
     var inspectingWalletId by remember { mutableStateOf<Long?>(null) }
     var editingWallet by remember { mutableStateOf<com.example.data.model.AccountEntity?>(null) }
@@ -374,7 +378,8 @@ fun RedesignedHomeScreen(
                             onClearScope = { onAccountSelected(null) },
                             onOpenNetWorth = onNavigateToNetWorth,
                             virtualSavingsPaisa = if (selectedAccount == null) virtualSavingsPaisa else 0L,
-                            netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null
+                            netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null,
+                            modifier = Modifier.staggeredEntrance(0, entranceTracker)
                         )
                     }
 
@@ -387,8 +392,10 @@ fun RedesignedHomeScreen(
                         }
                     }
 
-                    items(visibleSections, key = { it.key.name }) { cfg ->
-                        RenderSection(cfg.key)
+                    itemsIndexed(visibleSections, key = { _, cfg -> cfg.key.name }) { idx, cfg ->
+                        Box(modifier = Modifier.staggeredEntrance(idx + 1, entranceTracker)) {
+                            RenderSection(cfg.key)
+                        }
                     }
                 }
             }

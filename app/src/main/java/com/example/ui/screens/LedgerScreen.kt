@@ -80,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.core.export.StatementFormat
 import com.example.core.finance.TransactionTagCodec
 import com.example.core.money.PkrFormatter
@@ -812,6 +813,8 @@ fun LedgerScreen(
                                 "Add an expense or income entry to start your ledger."
                             },
                             actionLabel = if (hasActiveFilters) "Reset filters" else "Add transaction",
+                            illustrationRes = if (!hasActiveFilters) R.drawable.img_empty_ledger_1797418231367 else null,
+                            actionTestTag = if (hasActiveFilters) "ledger_reset_filters_action" else "ledger_empty_add_action",
                             onAction = {
                                 if (hasActiveFilters) {
                                     searchQuery = ""

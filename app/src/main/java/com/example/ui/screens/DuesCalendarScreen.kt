@@ -32,6 +32,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -66,13 +68,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.core.dues.DueItem
 import com.example.core.dues.DueKind
 import com.example.core.dues.DueStatus
@@ -609,6 +614,8 @@ private fun AgendaSection(
                     "Tap + to add a reminder or select another day."
                 },
                 actionLabel = if (overdueItems.isNotEmpty()) "Jump to Overdue" else null,
+                illustrationRes = if (overdueItems.isEmpty()) R.drawable.img_empty_ledger_1797418231367 else null,
+                actionTestTag = "dues_jump_overdue_empty_action",
                 onAction = if (overdueItems.isNotEmpty()) onJumpToOverdue else null
             )
         } else {
@@ -783,6 +790,7 @@ private fun AddUserReminderDialog(
 ) {
     val colors = HisaabTheme.colors
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     var title by remember { mutableStateOf("") }
     var titleTouched by remember { mutableStateOf(false) }
     var reminderDate by remember(initialDate) { mutableStateOf(initialDate) }
@@ -817,6 +825,10 @@ private fun AddUserReminderDialog(
                     if (it.length <= 80) title = it
                 },
                 label = { Text("Reminder (e.g. Renew bike insurance)") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = { focusManager.clearFocus() }
+                ),
                 singleLine = true,
                 isError = titleError != null,
                 colors = hisaabOutlinedTextFieldColors(),

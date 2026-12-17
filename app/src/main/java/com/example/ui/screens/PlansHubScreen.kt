@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,15 +54,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.core.money.PkrFormatter
+import com.example.ui.components.ClayEmptyState
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassFilterChip
@@ -409,17 +416,60 @@ fun PlansHubScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = Space.l),
+                .padding(horizontal = Space.l)
+                .testTag("plans_grid"),
             contentPadding = PaddingValues(top = Space.s, bottom = Space.xxl),
             horizontalArrangement = Arrangement.spacedBy(Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.m)
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                GlassCard(
-                    variant = GlassVariant.Card,
-                    modifier = Modifier.fillMaxWidth()
+                val heroShape = RoundedCornerShape(Radius.xl)
+                val heroGradient = remember(colors.heroTop, colors.heroBottom) {
+                    Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom))
+                }
+                val heroRim = remember(colors.onHero, colors.accent) {
+                    Brush.linearGradient(
+                        listOf(
+                            colors.onHero.copy(alpha = 0.26f),
+                            colors.accent.copy(alpha = 0.24f),
+                            colors.onHero.copy(alpha = 0.08f)
+                        )
+                    )
+                }
+                val heroScrim = remember(colors.heroTop, colors.heroBottom) {
+                    Brush.horizontalGradient(
+                        listOf(
+                            colors.heroBottom.copy(alpha = 0.92f),
+                            colors.heroTop.copy(alpha = 0.68f),
+                            Color.Transparent
+                        )
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(heroShape)
+                        .background(heroGradient)
+                        .border(1.dp, heroRim, heroShape)
+                        .testTag("plans_workspace_hero_card")
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_plans_workspace_hero_1797419571455),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.72f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(heroScrim)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Space.l, vertical = Space.l)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -438,37 +488,37 @@ fun PlansHubScreen(
                                 Text(
                                     text = "FINANCIAL WORKSPACE",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = colors.primary,
+                                    color = colors.onHeroSecondary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             if (smartAlerts.isNotEmpty()) {
                                 Surface(
                                     shape = RoundedCornerShape(Radius.pill),
-                                    color = colors.warning.copy(alpha = 0.14f)
+                                    color = colors.onHero.copy(alpha = 0.16f)
                                 ) {
                                     Text(
                                         text = "${smartAlerts.size} Alert${if (smartAlerts.size == 1) "" else "s"}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = colors.warning,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        color = colors.onHero,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(Space.xs))
+                        Spacer(Modifier.height(Space.s))
                         Text(
                             text = "Goals, Net Worth & Shared Expenses",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = colors.ink
+                            color = colors.onHero
                         )
                         Spacer(Modifier.height(Space.xs))
                         Text(
                             text = "Pin frequent tools for quick access, search any workspace, or export offline PDF/CSV statements.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary
+                            color = colors.onHero.copy(alpha = 0.88f)
                         )
                     }
                 }
@@ -545,34 +595,25 @@ fun PlansHubScreen(
 
             if (groupedTools.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    GlassCard(
-                        variant = GlassVariant.Subtle,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = Space.m),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(Space.xs)
-                        ) {
-                            Text(
-                                text = if (pinnedOnlyFilter) "No pinned tools yet" else "No matching tools",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.ink
-                            )
-                            Text(
-                                text = if (pinnedOnlyFilter) {
-                                    "Tap the pin icon on any tool card to keep it handy here and on Home."
-                                } else {
-                                    "Try clearing your filter or search for another keyword."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.inkSecondary
-                            )
-                        }
-                    }
+                    ClayEmptyState(
+                        icon = if (pinnedOnlyFilter) Icons.Default.PushPin else Icons.Default.Search,
+                        title = if (pinnedOnlyFilter) "No pinned tools yet" else "No matching tools",
+                        description = if (pinnedOnlyFilter) {
+                            "Tap the pin icon on any tool card to keep it handy here and on Home."
+                        } else {
+                            "Try clearing your filter or search for another keyword."
+                        },
+                        actionTitle = if (pinnedOnlyFilter) "Show All Tools" else "Clear Search",
+                        onAction = {
+                            if (pinnedOnlyFilter) {
+                                pinnedOnlyFilter = false
+                            } else {
+                                searchQuery = ""
+                            }
+                        },
+                        illustrationRes = R.drawable.img_empty_ledger_1797418231367,
+                        actionTestTag = "plans_empty_reset_button"
+                    )
                 }
             } else {
                 groupedTools.forEach { (category, categoryItems) ->
