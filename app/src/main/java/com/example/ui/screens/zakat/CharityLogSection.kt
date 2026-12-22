@@ -48,7 +48,6 @@ import com.example.core.zakat.ZakatProgressSnapshot
 import com.example.data.model.AccountEntity
 import com.example.data.model.CharityCategory
 import com.example.data.model.CharityRecordEntity
-import com.example.domain.Money
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassButton
@@ -249,7 +248,7 @@ fun AddCharityPaymentDialog(
     var recordCashMovement by remember(accounts) { mutableStateOf(accounts.isNotEmpty()) }
     var note by remember(initialNote) { mutableStateOf(initialNote) }
 
-    val parsedAmount = Money.parsePaisa(amountText)
+    val parsedAmount = PkrFormatter.parsePaisa(amountText)
     val amountError = if (amountText.isNotBlank() && (parsedAmount == null || parsedAmount <= 0L)) {
         "Enter an amount greater than Rs. 0."
     } else null

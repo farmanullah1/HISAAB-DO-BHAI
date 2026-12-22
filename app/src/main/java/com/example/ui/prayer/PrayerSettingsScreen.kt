@@ -79,9 +79,9 @@ import com.example.data.model.toRule
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonVariant
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.HisaabFilterRow
 import com.example.ui.components.HisaabTopBar
@@ -151,7 +151,7 @@ fun PrayerSettingsScreen(
                 // 1. Location
                 item {
                     SectionHeader(stringResource(R.string.prayer_location_title))
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -187,7 +187,7 @@ fun PrayerSettingsScreen(
                 // 2. Calculation
                 item {
                     SectionHeader(stringResource(R.string.prayer_calc_title))
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "Calculation Method",
                             style = MaterialTheme.typography.titleSmall,
@@ -266,7 +266,7 @@ fun PrayerSettingsScreen(
                 // 3. Fine-Tune Minutes
                 item {
                     SectionHeader(stringResource(R.string.prayer_adjustments_title))
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -313,7 +313,7 @@ fun PrayerSettingsScreen(
                 // 4. Display
                 item {
                     SectionHeader(stringResource(R.string.prayer_display_title))
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "Time Format",
                             style = MaterialTheme.typography.titleSmall,
@@ -385,7 +385,7 @@ fun PrayerSettingsScreen(
                 // 5. Reminders
                 item {
                     SectionHeader(stringResource(R.string.prayer_reminders_title))
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -651,7 +651,7 @@ fun PrayerSettingsScreen(
                 // 5b. Upcoming Scheduled Alerts preview
                 item {
                     SectionHeader("Upcoming Scheduled Alerts")
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         val config = settings.toConfig()
                         val upcomingAlarms = remember(data) {
                             if (data == null || !settings.remindersEnabled || config == null) {
@@ -749,7 +749,7 @@ fun PrayerSettingsScreen(
                 // 6. "Reminders not arriving?" Helper
                 item {
                     SectionHeader(stringResource(R.string.prayer_not_arriving_title))
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = stringResource(R.string.prayer_not_arriving_body),
                             style = MaterialTheme.typography.bodyMedium,
@@ -769,7 +769,7 @@ fun PrayerSettingsScreen(
 
                         Spacer(Modifier.height(Space.m))
                         Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                            ClayButton(
+                            GlassButton(
                                 onClick = {
                                     val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -784,27 +784,27 @@ fun PrayerSettingsScreen(
                                         onError("Unable to open Notification settings.")
                                     }
                                 },
-                                variant = ClayButtonVariant.Tonal,
+                                variant = GlassButtonVariant.Tonal,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(stringResource(R.string.btn_notification_settings))
                             }
 
-                            ClayButton(
+                            GlassButton(
                                 onClick = {
                                     val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                                     startActivitySafelyCompat(context, intent) {
                                         onError("Unable to open Battery Optimization settings.")
                                     }
                                 },
-                                variant = ClayButtonVariant.Tonal,
+                                variant = GlassButtonVariant.Tonal,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(stringResource(R.string.btn_battery_settings))
                             }
 
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                ClayButton(
+                                GlassButton(
                                     onClick = {
                                         val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                                             setData(Uri.parse("package:${context.packageName}"))
@@ -813,14 +813,14 @@ fun PrayerSettingsScreen(
                                             onError("Unable to open Exact Alarm settings.")
                                         }
                                     },
-                                    variant = ClayButtonVariant.Tonal,
+                                    variant = GlassButtonVariant.Tonal,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(stringResource(R.string.btn_exact_alarms))
                                 }
                             }
 
-                            ClayButton(
+                            GlassButton(
                                 onClick = {
                                     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                         setData(Uri.parse("package:${context.packageName}"))
@@ -829,7 +829,7 @@ fun PrayerSettingsScreen(
                                         onError("Unable to open App Details settings.")
                                     }
                                 },
-                                variant = ClayButtonVariant.Tonal,
+                                variant = GlassButtonVariant.Tonal,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(stringResource(R.string.btn_app_info))

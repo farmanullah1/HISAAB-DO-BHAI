@@ -64,7 +64,6 @@ import com.example.data.model.DebtKind
 import com.example.data.model.DebtWithDetails
 import com.example.data.model.InstallmentStatus
 import com.example.data.model.KarzInstallmentEntity
-import com.example.domain.Money
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassCard
@@ -261,7 +260,7 @@ fun DebtHeroSummaryCard(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = if (privacyMode) "Est. value: ••••••" else "Est. reference value: ${Money.formatPkr(debtDetails.outstandingPaisa)} remaining of ${Money.formatPkr(debt.estimatedValuePaisa ?: debtDetails.totalPrincipalPaisa)}",
+                text = if (privacyMode) "Est. value: ••••••" else "Est. reference value: ${PkrFormatter.formatPaisa(debtDetails.outstandingPaisa)} remaining of ${PkrFormatter.formatPaisa(debt.estimatedValuePaisa ?: debtDetails.totalPrincipalPaisa)}",
                 style = AmountStyle.small,
                 color = colors.inkSecondary
             )
@@ -272,7 +271,7 @@ fun DebtHeroSummaryCard(
                 color = colors.inkSecondary
             )
             Text(
-                text = if (privacyMode) "••••••" else Money.formatPkr(debtDetails.outstandingPaisa),
+                text = if (privacyMode) "••••••" else PkrFormatter.formatPaisa(debtDetails.outstandingPaisa),
                 style = AmountStyle.hero,
                 color = if (isGave) colors.income else colors.expense,
                 fontWeight = FontWeight.Bold
@@ -295,12 +294,12 @@ fun DebtHeroSummaryCard(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = "Settled: ${if (privacyMode) "••••" else Money.formatPkr(debtDetails.totalRepaidPaisa)} (${(progress * 100).toInt()}%)",
+                text = "Settled: ${if (privacyMode) "••••" else PkrFormatter.formatPaisa(debtDetails.totalRepaidPaisa)} (${(progress * 100).toInt()}%)",
                 style = AmountStyle.small,
                 color = colors.inkSecondary
             )
             Text(
-                text = "Total: ${if (privacyMode) "••••" else Money.formatPkr(debtDetails.totalPrincipalPaisa)}",
+                text = "Total: ${if (privacyMode) "••••" else PkrFormatter.formatPaisa(debtDetails.totalPrincipalPaisa)}",
                 style = AmountStyle.small,
                 color = colors.inkSecondary
             )
@@ -844,7 +843,7 @@ fun DebtDetailsTermsCard(
                                 onDateSet = { y, m, d ->
                                     runCatching { LocalDate.of(y, m + 1, d).toEpochDay() }
                                         .onSuccess { epochDay ->
-                                            val label = "Karz follow-up: ${debt.personName} (${Money.formatPkr(debtDetails.outstandingPaisa)})"
+                                            val label = "Karz follow-up: ${debt.personName} (${PkrFormatter.formatPaisa(debtDetails.outstandingPaisa)})"
                                             onScheduleReminder(debt.id, label, epochDay)
                                         }
                                 },
@@ -1022,7 +1021,7 @@ fun DebtEventRow(
             Spacer(modifier = Modifier.width(Space.s))
 
             Text(
-                text = if (privacyMode) "••••••" else Money.formatPkr(event.amountPaisa),
+                text = if (privacyMode) "••••••" else PkrFormatter.formatPaisa(event.amountPaisa),
                 style = AmountStyle.row,
                 color = badgeColor,
                 fontWeight = FontWeight.Bold

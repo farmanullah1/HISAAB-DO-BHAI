@@ -168,4 +168,154 @@
     <string name="finance_reminder_time_label">Reminder time</string>
     <string name="finance_reminder_show_details">Show details in reminders</string>
     <string name="finance_reminder_show_details_sub">Include person and bill names on the lock screen</string>
+
+    <!-- Language & Localization -->
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_subtitle" formatted="false">Switch instantly between English, Urdu (RTL), and Roman Urdu — 100% offline.</string>
+    <string name="settings_appearance_section">APPEARANCE &amp; THEME</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_recurring_rules">Recurring Bills &amp; Income</string>
+    <string name="settings_recurring_rules_sub">Manage scheduled rent, salary, and utility templates</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_greeting">Assalam-o-Alaikum</string>
+    <string name="onboarding_welcome">Welcome to Hisaab Do Bhai</string>
+    <string name="onboarding_body" formatted="false">A calm, 100% offline-first ledger, Karz &amp; Kameti manager, and prayer timetable built for Pakistan. No internet permission, no cloud accounts, and no tracking.</string>
+    <string name="onboarding_choose_theme">Choose Theme Style</string>
+    <string name="onboarding_choose_language">Choose Language</string>
+    <string name="onboarding_skip_all">Skip All</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_get_started">Get Started</string>
+
+    <!-- Budgets & Envelopes -->
+    <string name="budget_section_title">Monthly Budgets</string>
+    <string name="budget_edit_title">Edit Monthly Budget</string>
+    <string name="budget_rollover_label">Roll over unused balance</string>
+    <string name="budget_rollover_sub">Carry leftover funds into next month\'s envelope</string>
+    <string name="budget_carryover_chip">+%1$s rolled over</string>
+    <string name="budget_override_chip">This month override</string>
+
+    <!-- Backup Reminder -->
+    <string name="backup_reminder_action">Back Up Now</string>
+    <string name="backup_reminder_snooze">Remind Next Month</string>
+    <string name="backup_passphrase_strength">Passphrase strength: %1$s</string>
+
+    <!-- Recurring Rules -->
+    <string name="recurring_screen_title">Recurring Rules</string>
+    <string name="recurring_add_rule">Add Rule</string>
+    <string name="recurring_empty_title">No recurring rules yet</string>
+    <string name="recurring_empty_body">Automate monthly rent, salaries, internet, or school fees with offline reminders.</string>
+    <string name="recurring_pause">Pause</string>
+    <string name="recurring_resume">Resume</string>
+    <string name="recurring_log_now">Log Now</string>
+
+    <!-- Date Range & Reserved -->
+    <string name="filter_custom_range">Custom</string>
+    <string name="reserved_scope_all">All wallets</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+
+    <!-- Room v9 Features & Customizations -->
+    <string name="action_done">Done</string>
+    <string name="action_share">Share</string>
+    <string name="settings_edit_action">Edit</string>
+
+    <string name="home_action_import">Import</string>
+    <string name="home_action_split">Split Bill</string>
+    <string name="home_action_receipts">Receipts</string>
+    <string name="home_action_forecast">Forecast</string>
+
+    <string name="settings_formats_section">Formats &amp; Budget Cycle</string>
+    <string name="settings_sample_preview">Sample preview</string>
+    <string name="settings_currency_symbol">Currency symbol</string>
+    <string name="settings_grouping_lakh">Lakh / Crore</string>
+    <string name="settings_grouping_intl">International</string>
+    <string name="settings_show_decimals_title">Show paisa decimals</string>
+    <string name="settings_show_decimals_sub">Display .00 on money amounts across the app</string>
+    <string name="settings_hijri_everywhere_title">Show Hijri date everywhere</string>
+    <string name="settings_hijri_everywhere_sub">Pair lunar Islamic dates alongside Gregorian dates</string>
+    <string name="settings_week_start">Week starts on</string>
+    <string name="settings_cycle_start_title">Salary cycle starts on day %1$d</string>
+    <string name="settings_keypad_preset">Keypad quick-add presets</string>
+    <string name="settings_quick_actions_title">Home quick actions</string>
+    <string name="settings_quick_actions_pick_4">Pick 4 shortcuts for Home (%1$d/4 selected)</string>
+
+    <string name="settings_glass_intensity">Glass intensity</string>
+    <string name="settings_layout_density">Layout density</string>
+    <string name="settings_text_size">Text size</string>
+
+    <string name="settings_privacy_alerts_section">Privacy &amp; Quiet Hours</string>
+    <string name="settings_masked_wallets_title">Masked wallets</string>
+    <string name="settings_masked_wallets_none">All wallet balances visible</string>
+    <string name="settings_masked_wallets_count">%1$d wallet(s) hidden behind ••••</string>
+    <string name="settings_masked_wallets_dialog_sub">Selected wallets stay hidden on Home until unlocked or toggled.</string>
+    <string name="settings_quiet_hours">Quiet hours</string>
+    <string name="settings_quiet_bypass_prayer_title">Allow prayer alerts in quiet hours</string>
+    <string name="settings_quiet_bypass_prayer_sub">Keep Adhan and Jamaat reminders active while finance alerts pause</string>
+    <string name="settings_lock_timeout">Vault auto-lock timeout</string>
+
+    <string name="ledger_books_title">Ledger Books</string>
+    <string name="ledger_books_subtitle">Switch or create separate books for Personal, Household, or Shop.</string>
+    <string name="ledger_books_add_new">Create new book</string>
+    <string name="ledger_books_name_hint">Book name</string>
+
+    <string name="forecast_title">Cashflow Forecast</string>
+    <string name="forecast_subtitle">Offline runway &amp; payday planner</string>
+    <string name="forecast_projected_ending">Projected ending</string>
+    <string name="forecast_lowest_day">Lowest point</string>
+    <string name="forecast_deficit_warning">Projected balance dips below zero around %1$s. Review upcoming bills or reserves.</string>
+    <string name="forecast_upcoming_events">Upcoming events (%1$d)</string>
+
+    <string name="payday_planner_title">Payday Split Planner</string>
+    <string name="payday_add_rule">Add Payday Rule</string>
+    <string name="payday_empty">No payday rules yet. Split salary into envelopes automatically when you tap Run Now.</string>
+    <string name="payday_run_now">Run Now</string>
+
+    <string name="csv_import_title">Import Bank CSV</string>
+    <string name="csv_import_subtitle">Zero-permission offline import with duplicate detection.</string>
+    <string name="csv_pick_file">Choose CSV file</string>
+    <string name="csv_preview_summary">%1$d new · %2$d duplicates · %3$d skipped</string>
+    <string name="csv_duplicate_badge">Duplicate</string>
+    <string name="csv_import_commit">Import %1$d</string>
+
+    <string name="receipt_vault_title">Receipt Vault</string>
+    <string name="receipt_vault_subtitle">Offline receipts &amp; warranty expiry alerts</string>
+    <string name="receipt_vault_search">Search receipts or notes</string>
+    <string name="receipt_vault_empty_title">No receipts found</string>
+    <string name="receipt_vault_empty_body">Attach receipt photos to transactions to track warranties and reminders here.</string>
+    <string name="warranty_edit_title">Edit Warranty</string>
+    <string name="warranty_none">No warranty date</string>
+    <string name="warranty_expired">Warranty expired</string>
+    <string name="warranty_expiring_days">Expires in %1$d day(s)</string>
+    <string name="warranty_until">Valid until %1$s</string>
+
+    <string name="ramadan_title">Ramadan &amp; Qada</string>
+    <string name="ramadan_subtitle">Hijri year %1$d planner</string>
+    <string name="ramadan_active_now">Ramadan Mubarak! Track giving and prayers.</string>
+    <string name="ramadan_days_left">%1$d days until Ramadan</string>
+    <string name="fitrana_calculator_title">Fitrana Calculator</string>
+    <string name="fitrana_household_count">Household members</string>
+    <string name="fitrana_rate_label">Rate per person (PKR)</string>
+    <string name="ramadan_charity_goal_label">Charity goal (PKR)</string>
+    <string name="fitrana_total_label">Total Fitrana due</string>
+    <string name="qada_tracker_title">Qada Prayer Log</string>
+    <string name="qada_tracker_subtitle">Keep a private offline tally of missed prayers</string>
+
+    <string name="share_summary_card_title">Share Summary Card</string>
+    <string name="share_summary_hide_amounts">Hide exact amounts</string>
+
+    <string name="widget_salah_streak_name">Salah &amp; Ramadan</string>
+    <string name="widget_salah_streak_desc">Shows next prayer, Hijri date, Ramadan countdown, and Qada count.</string>
+    <string name="widget_qada_summary">Qada owed: %1$d</string>
+
+    <string name="shortcut_expense_short">Expense</string>
+    <string name="shortcut_expense_long">Add Expense</string>
+    <string name="shortcut_income_short">Income</string>
+    <string name="shortcut_income_long">Add Income</string>
+    <string name="shortcut_forecast_short">Forecast</string>
+    <string name="shortcut_forecast_long">Cashflow Forecast</string>
+    <string name="shortcut_prayer_short">Prayer</string>
+    <string name="shortcut_prayer_long">Prayer Times</string>
 </resources>

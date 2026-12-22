@@ -53,16 +53,16 @@ import com.example.R
 import com.example.core.finance.SpendingInsightsCalculator
 import com.example.core.finance.SpendingPeriod
 import com.example.data.model.AccountEntity
+import com.example.core.money.PkrFormatter
 import com.example.data.model.TransactionItem
-import com.example.domain.Money
 import com.example.ui.charts.BarGroup
 import com.example.ui.charts.ChartSlice
 import com.example.ui.charts.ClayBarChart
 import com.example.ui.charts.ClayDonutChart
 import com.example.ui.components.AnimatedAmountText
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonStyle
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassProgress
@@ -72,6 +72,7 @@ import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+import com.example.ui.util.showDatePickerSafely
 import java.util.Locale
 import kotlin.math.abs
 
@@ -89,18 +90,31 @@ fun SpendingInsightsScreen(
     val colors = HisaabTheme.colors
     var selectedPeriod by remember { mutableStateOf(SpendingPeriod.THIS_MONTH) }
     var selectedAccountId by remember { mutableStateOf<Long?>(null) }
+    val today = remember { java.time.LocalDate.now() }
+    var customStartDate by remember { mutableStateOf(today.minusDays(29)) }
+    var customEndDate by remember { mutableStateOf(today) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val customFmt = remember { java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy") }
 
     val snapshot by produceState(
-        initialValue = SpendingInsightsCalculator.calculate(emptyList(), selectedPeriod, accountId = selectedAccountId),
+        initialValue = SpendingInsightsCalculator.calculate(
+            emptyList(),
+            selectedPeriod,
+            accountId = selectedAccountId,
+            customStartDate = customStartDate,
+            customEndDate = customEndDate
+        ),
         key1 = transactions,
         key2 = selectedPeriod,
-        key3 = selectedAccountId
+        key3 = Triple(selectedAccountId, customStartDate, customEndDate)
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             SpendingInsightsCalculator.calculate(
                 transactions = transactions,
                 period = selectedPeriod,
-                accountId = selectedAccountId
+                accountId = selectedAccountId,
+                customStartDate = customStartDate,
+                customEndDate = customEndDate
             )
         }
     }
@@ -147,7 +161,7 @@ fun SpendingInsightsScreen(
     }
 
     fun formatMoney(paisa: Long): String =
-        if (privacyMode) "Rs. •••••" else Money.formatPkr(paisa)
+        if (privacyMode) "Rs. •••••" else PkrFormatter.formatPaisa(paisa)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -176,6 +190,53 @@ fun SpendingInsightsScreen(
                     .widthIn(max = Sizes.maxFormWidth)
                     .padding(vertical = Space.xs)
             )
+
+            if (selectedPeriod == SpendingPeriod.CUSTOM) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = Sizes.maxFormWidth)
+                        .padding(horizontal = Space.l, vertical = Space.xs),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s)
+                ) {
+                    GlassButton(
+                        onClick = {
+                            context.showDatePickerSafely(
+                                year = customStartDate.year,
+                                monthZeroIndexed = customStartDate.monthValue - 1,
+                                dayOfMonth = customStartDate.dayOfMonth,
+                                onDateSet = { y, m, d ->
+                                    val picked = java.time.LocalDate.of(y, m + 1, d)
+                                    customStartDate = if (picked.isAfter(customEndDate)) customEndDate else picked
+                                }
+                            )
+                        },
+                        variant = GlassButtonVariant.Tonal,
+                        testTag = "insights_custom_start_button",
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("From: ${customStartDate.format(customFmt)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    GlassButton(
+                        onClick = {
+                            context.showDatePickerSafely(
+                                year = customEndDate.year,
+                                monthZeroIndexed = customEndDate.monthValue - 1,
+                                dayOfMonth = customEndDate.dayOfMonth,
+                                onDateSet = { y, m, d ->
+                                    val picked = java.time.LocalDate.of(y, m + 1, d)
+                                    customEndDate = if (picked.isBefore(customStartDate)) customStartDate else picked
+                                }
+                            )
+                        },
+                        variant = GlassButtonVariant.Tonal,
+                        testTag = "insights_custom_end_button",
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("To: ${customEndDate.format(customFmt)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
 
             if (accounts.size > 1) {
                 HisaabFilterRow(
@@ -235,7 +296,7 @@ fun SpendingInsightsScreen(
                 ) {
                     // 1. Cashflow Hero Card
                     item(key = "hero_cashflow") {
-                        ClayCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(Space.s),
@@ -253,7 +314,7 @@ fun SpendingInsightsScreen(
                                         hidden = privacyMode,
                                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                         color = if (snapshot.netPaisa >= 0L) colors.income else colors.expense,
-                                        format = { Money.formatPkr(it) }
+                                        format = { PkrFormatter.formatPaisa(it) }
                                     )
                                 }
 
@@ -328,7 +389,7 @@ fun SpendingInsightsScreen(
 
                     // 2. Daily Burn & Pace Card
                     item(key = "burn_pace") {
-                        ClayCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Spending Pace & Forecast",
                                 style = MaterialTheme.typography.titleMedium,
@@ -478,7 +539,7 @@ fun SpendingInsightsScreen(
                                 }
                             }
 
-                            ClayCard(modifier = Modifier.fillMaxWidth()) {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = "Category Breakdown",
                                     style = MaterialTheme.typography.titleMedium,
@@ -566,7 +627,7 @@ fun SpendingInsightsScreen(
                     // 3b. Account Breakdown Card
                     if (selectedAccountId == null && snapshot.accountShares.isNotEmpty()) {
                         item(key = "account_breakdown") {
-                            ClayCard(modifier = Modifier.fillMaxWidth()) {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(Space.s)
@@ -629,7 +690,7 @@ fun SpendingInsightsScreen(
                     // 4. Cashflow Trend Card
                     if (snapshot.weeklyBuckets.isNotEmpty()) {
                         item(key = "cashflow_trend") {
-                            ClayCard(modifier = Modifier.fillMaxWidth()) {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = when (selectedPeriod) {
                                         SpendingPeriod.THREE_MONTHS -> "3-Month Cashflow"
@@ -688,7 +749,7 @@ fun SpendingInsightsScreen(
                     // 5. Top Tags Card
                     if (snapshot.topTags.isNotEmpty()) {
                         item(key = "top_tags") {
-                            ClayCard(modifier = Modifier.fillMaxWidth()) {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(Space.s)
@@ -763,9 +824,9 @@ fun SpendingInsightsScreen(
                     }
 
                     item(key = "open_ledger_cta") {
-                        ClayButton(
+                        GlassButton(
                             onClick = onOpenLedger,
-                            style = ClayButtonStyle.Tonal,
+                            variant = GlassButtonVariant.Tonal,
                             testTag = "insights_open_ledger_button",
                             modifier = Modifier.fillMaxWidth()
                         ) {

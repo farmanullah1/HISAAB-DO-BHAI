@@ -70,12 +70,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.AccountEntity
+import com.example.core.money.PkrFormatter
 import com.example.data.model.NeedEntity
-import com.example.domain.Money
 import com.example.ui.components.AddNeedDialog
 import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.BuyNeedDialog
-import com.example.ui.components.ClayEmptyState
+import com.example.ui.components.GlassEmptyState
 import com.example.ui.components.GlassCard
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.theme.AmountStyle
@@ -213,7 +213,7 @@ fun NeedsScreen(
 
                 if (activeNeeds.isEmpty()) {
                     item {
-                        ClayEmptyState(
+                        GlassEmptyState(
                             icon = Icons.Default.Checklist,
                             title = "Nothing on your wishlist yet",
                             description = "Track planned purchases with estimated prices without affecting your real balances.",
@@ -475,7 +475,7 @@ private fun NeedItemRow(
                 if (need.expectedPricePaisa != null) {
                     Spacer(modifier = Modifier.width(Space.s))
                     Text(
-                        text = Money.formatPkr(need.expectedPricePaisa),
+                        text = PkrFormatter.formatPaisa(need.expectedPricePaisa),
                         style = AmountStyle.row,
                         fontWeight = FontWeight.SemiBold,
                         color = if (need.isDone) colors.inkSecondary else colors.ink

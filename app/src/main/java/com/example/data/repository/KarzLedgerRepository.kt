@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import androidx.room.withTransaction
+import com.example.core.accounting.LedgerInvariantChecker
 import com.example.core.finance.KarzCalculator
 import com.example.core.money.InstallmentSplitter
 import com.example.data.database.HisaabDao
@@ -27,12 +28,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-internal class KarzLedgerRepository(
+class KarzLedgerRepository(
     private val dao: HisaabDao,
     private val dbProvider: () -> HisaabDatabase
-) {
+) : DebtRepository {
 
-    val allDebtsWithDetails: Flow<List<DebtWithDetails>> = combine(
+    override val allDebtsWithDetails: Flow<List<DebtWithDetails>> = combine(
         dao.getAllDebtsFlow(),
         dao.getAllDebtEventsFlow(),
         dao.getAllAccountsFlow()
@@ -50,7 +51,7 @@ internal class KarzLedgerRepository(
         }
     }.flowOn(Dispatchers.IO)
 
-    val karzSummary: Flow<KarzSummary> = allDebtsWithDetails.map { debtsWithDetails ->
+    override val karzSummary: Flow<KarzSummary> = allDebtsWithDetails.map { debtsWithDetails ->
         var totalGave = 0L
         var totalTook = 0L
         var dueSoonCount = 0
@@ -85,7 +86,7 @@ internal class KarzLedgerRepository(
         )
     }.flowOn(Dispatchers.IO)
 
-    fun getDebtDetailsFlow(debtId: Long): Flow<DebtWithDetails?> = combine(
+    override fun getDebtDetailsFlow(debtId: Long): Flow<DebtWithDetails?> = combine(
         dao.getAllDebtsFlow(),
         dao.getDebtEventsForDebtFlow(debtId),
         dao.getAllAccountsFlow()
@@ -99,25 +100,25 @@ internal class KarzLedgerRepository(
         )
     }.flowOn(Dispatchers.IO)
 
-    suspend fun createDebt(
+    override suspend fun createDebt(
         personName: String,
         direction: DebtDirection,
         amountPaisa: Long,
         dateEpochMs: Long,
-        dueDateEpochMs: Long? = null,
-        description: String = "",
-        phoneNumber: String = "",
-        notes: String = "",
-        accountId: Long? = null,
-        recordCashMovement: Boolean = false,
-        isInterestEnabled: Boolean = false,
-        interestRatePercent: Double = 0.0,
-        kind: DebtKind = DebtKind.MONEY,
-        itemDescription: String = "",
-        itemQuantity: Double? = null,
-        itemUnit: String = "",
-        estimatedValuePaisa: Long? = null,
-        receiptPath: String? = null
+        dueDateEpochMs: Long?,
+        description: String,
+        phoneNumber: String,
+        notes: String,
+        accountId: Long?,
+        recordCashMovement: Boolean,
+        isInterestEnabled: Boolean,
+        interestRatePercent: Double,
+        kind: DebtKind,
+        itemDescription: String,
+        itemQuantity: Double?,
+        itemUnit: String,
+        estimatedValuePaisa: Long?,
+        receiptPath: String?
     ): Long = withContext(Dispatchers.IO) {
         require(personName.isNotBlank()) { "Person name is required" }
         require(amountPaisa > 0L) { "Amount must be greater than zero" }
@@ -183,22 +184,25 @@ internal class KarzLedgerRepository(
                 note = "Original amount" + if (description.isNotBlank()) ": $description" else "",
                 accountId = if (effectiveRecordCash) accountId else null,
                 transactionId = createdTxId,
-                receiptPath = receiptPath?.takeIf { it.isNotBlank() }
+                receiptPath = receiptPath?.takeIf { it.isNotBlank() },
+                itemQuantity = itemQuantity?.let { KarzCalculator.roundQuantity(it) },
+                itemUnit = itemUnit.trim()
             )
             dao.insertDebtEvent(event)
+            LedgerInvariantChecker.verify(dao)
             debtId
         }
     }
 
-    suspend fun recordDebtRepayment(
+    override suspend fun recordDebtRepayment(
         debtId: Long,
         amountPaisa: Long,
         dateEpochMs: Long,
-        accountId: Long? = null,
-        recordCashMovement: Boolean = false,
-        note: String = "",
-        returnedItemQuantity: Double? = null,
-        receiptPath: String? = null
+        accountId: Long?,
+        recordCashMovement: Boolean,
+        note: String,
+        returnedItemQuantity: Double?,
+        receiptPath: String?
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Repayment amount must be positive" }
         dbProvider().withTransaction {
@@ -250,10 +254,10 @@ internal class KarzLedgerRepository(
                 createdTxId = dao.insertTransaction(tx)
             }
 
-            val encodedNote = if (normalizedReturnQty != null) {
-                KarzCalculator.encodeQuantityNote(note, normalizedReturnQty, debt.itemUnit, isReturn = true)
+            val humanNote = if (normalizedReturnQty != null) {
+                KarzCalculator.formatHumanQuantityNote(note, normalizedReturnQty, debt.itemUnit, isReturn = true)
             } else {
-                note.trim().ifEmpty { "Repayment" }
+                KarzCalculator.displayNote(note).ifEmpty { "Repayment" }
             }
 
             val event = DebtEventEntity(
@@ -261,10 +265,12 @@ internal class KarzLedgerRepository(
                 type = DebtEventType.REPAYMENT,
                 amountPaisa = amountPaisa,
                 dateEpochMs = dateEpochMs,
-                note = encodedNote,
+                note = humanNote,
                 accountId = if (recordCashMovement) accountId else null,
                 transactionId = createdTxId,
-                receiptPath = receiptPath?.takeIf { it.isNotBlank() }
+                receiptPath = receiptPath?.takeIf { it.isNotBlank() },
+                itemQuantity = normalizedReturnQty?.let { KarzCalculator.roundQuantity(it) },
+                itemUnit = if (normalizedReturnQty != null) debt.itemUnit.trim() else ""
             )
             val eventId = dao.insertDebtEvent(event)
 
@@ -284,19 +290,20 @@ internal class KarzLedgerRepository(
                     updatedAtEpochMs = now
                 )
             )
+            LedgerInvariantChecker.verify(dao)
             eventId
         }
     }
 
-    suspend fun recordAdditionalAdvance(
+    override suspend fun recordAdditionalAdvance(
         debtId: Long,
         amountPaisa: Long,
         dateEpochMs: Long,
-        accountId: Long? = null,
-        recordCashMovement: Boolean = false,
-        note: String = "",
-        additionalItemQuantity: Double? = null,
-        receiptPath: String? = null
+        accountId: Long?,
+        recordCashMovement: Boolean,
+        note: String,
+        additionalItemQuantity: Double?,
+        receiptPath: String?
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Advance amount must be greater than zero" }
         dbProvider().withTransaction {
@@ -334,10 +341,10 @@ internal class KarzLedgerRepository(
                 createdTxId = dao.insertTransaction(tx)
             }
 
-            val encodedNote = if (normalizedAddQty != null) {
-                KarzCalculator.encodeQuantityNote(note, normalizedAddQty, debt.itemUnit, isReturn = false)
+            val humanNote = if (normalizedAddQty != null) {
+                KarzCalculator.formatHumanQuantityNote(note, normalizedAddQty, debt.itemUnit, isReturn = false)
             } else {
-                note.trim().ifEmpty { "Additional Advance" }
+                KarzCalculator.displayNote(note).ifEmpty { "Additional Advance" }
             }
 
             val event = DebtEventEntity(
@@ -345,10 +352,12 @@ internal class KarzLedgerRepository(
                 type = DebtEventType.ADDITIONAL_ADVANCE,
                 amountPaisa = amountPaisa,
                 dateEpochMs = dateEpochMs,
-                note = encodedNote,
+                note = humanNote,
                 accountId = if (recordCashMovement) accountId else null,
                 transactionId = createdTxId,
-                receiptPath = receiptPath?.takeIf { it.isNotBlank() }
+                receiptPath = receiptPath?.takeIf { it.isNotBlank() },
+                itemQuantity = normalizedAddQty,
+                itemUnit = if (normalizedAddQty != null) debt.itemUnit.trim() else ""
             )
             val eventId = dao.insertDebtEvent(event)
 
@@ -365,11 +374,12 @@ internal class KarzLedgerRepository(
                     updatedAtEpochMs = System.currentTimeMillis()
                 )
             )
+            LedgerInvariantChecker.verify(dao)
             eventId
         }
     }
 
-    suspend fun settleDebtWithAdjustment(
+    override suspend fun settleDebtWithAdjustment(
         debtId: Long,
         reason: String
     ) = withContext(Dispatchers.IO) {
@@ -404,15 +414,16 @@ internal class KarzLedgerRepository(
                     updatedAtEpochMs = now
                 )
             )
+            LedgerInvariantChecker.verify(dao)
         }
     }
 
-    suspend fun updateDebtDueDate(debtId: Long, newDueDateEpochMs: Long?) = withContext(Dispatchers.IO) {
+    override suspend fun updateDebtDueDate(debtId: Long, newDueDateEpochMs: Long?) = withContext(Dispatchers.IO) {
         val debt = dao.getDebtById(debtId) ?: return@withContext
         dao.updateDebt(debt.copy(dueDateEpochMs = newDueDateEpochMs, updatedAtEpochMs = System.currentTimeMillis()))
     }
 
-    suspend fun updateDebtDetails(
+    override suspend fun updateDebtDetails(
         debtId: Long,
         personName: String,
         notes: String,
@@ -429,81 +440,84 @@ internal class KarzLedgerRepository(
         )
     }
 
-    suspend fun deleteDebt(debtId: Long) = withContext(Dispatchers.IO) {
+    override suspend fun deleteDebt(debtId: Long) = withContext(Dispatchers.IO) {
         dbProvider().withTransaction {
             dao.unlinkTransactionsFromDebt(debtId)
             dao.clearInstallmentsForDebt(debtId)
             dao.deleteDebtEventsForDebt(debtId)
             dao.deleteDebtById(debtId)
+            LedgerInvariantChecker.verify(dao)
         }
     }
 
-    fun getInstallmentsForDebtFlow(debtId: Long): Flow<List<KarzInstallmentEntity>> =
+    override fun getInstallmentsForDebtFlow(debtId: Long): Flow<List<KarzInstallmentEntity>> =
         dao.getInstallmentsForDebtFlow(debtId)
 
-    suspend fun splitDebtIntoInstallments(
+    override suspend fun splitDebtIntoInstallments(
         debtId: Long,
         count: Int,
         isWeekly: Boolean,
         firstDueDateEpochDay: Long
-    ) = withContext(Dispatchers.IO) {
-        require(count in 2..120) { "Installment count must be between 2 and 120" }
-        dbProvider().withTransaction {
-            val debt = dao.getDebtById(debtId) ?: throw IllegalArgumentException("Debt not found")
-            require(debt.kind == DebtKind.MONEY) { "Installments only available for money debts" }
-            require(dao.getInstallmentsCountForDebt(debtId) == 0) { "Installment plan already exists for this debt" }
+    ) {
+        withContext(Dispatchers.IO) {
+            require(count in 2..120) { "Installment count must be between 2 and 120" }
+            dbProvider().withTransaction {
+                val debt = dao.getDebtById(debtId) ?: throw IllegalArgumentException("Debt not found")
+                require(debt.kind == DebtKind.MONEY) { "Installments only available for money debts" }
+                require(dao.getInstallmentsCountForDebt(debtId) == 0) { "Installment plan already exists for this debt" }
 
-            val events = dao.getDebtEventsForDebt(debtId)
-            val totalPrincipal = debt.originalPrincipalPaisa + events.filter { it.type == DebtEventType.ADDITIONAL_ADVANCE }.sumOf { it.amountPaisa }
-            val currentRepaid = events.filter { it.type == DebtEventType.REPAYMENT }.sumOf { it.amountPaisa }
-            val currentAdjustments = events.filter { it.type == DebtEventType.ADJUSTMENT }.sumOf { it.amountPaisa }
-            val outstandingPaisa = (totalPrincipal - currentRepaid + currentAdjustments).coerceAtLeast(0L)
-            require(outstandingPaisa > 0L) { "Debt is already settled or has no outstanding balance" }
+                val events = dao.getDebtEventsForDebt(debtId)
+                val totalPrincipal = debt.originalPrincipalPaisa + events.filter { it.type == DebtEventType.ADDITIONAL_ADVANCE }.sumOf { it.amountPaisa }
+                val currentRepaid = events.filter { it.type == DebtEventType.REPAYMENT }.sumOf { it.amountPaisa }
+                val currentAdjustments = events.filter { it.type == DebtEventType.ADJUSTMENT }.sumOf { it.amountPaisa }
+                val outstandingPaisa = (totalPrincipal - currentRepaid + currentAdjustments).coerceAtLeast(0L)
+                require(outstandingPaisa > 0L) { "Debt is already settled or has no outstanding balance" }
 
-            val splitAmounts = InstallmentSplitter.split(outstandingPaisa, count)
-            val anchorDate = runCatching { LocalDate.ofEpochDay(firstDueDateEpochDay) }
-                .getOrElse { throw IllegalArgumentException("Invalid installment due date") }
-            val dueDates = runCatching {
-                if (isWeekly) {
-                    InstallmentSplitter.weeklyDates(anchorDate, count)
-                } else {
-                    InstallmentSplitter.monthlyDates(anchorDate, count)
+                val splitAmounts = InstallmentSplitter.split(outstandingPaisa, count)
+                val anchorDate = runCatching { LocalDate.ofEpochDay(firstDueDateEpochDay) }
+                    .getOrElse { throw IllegalArgumentException("Invalid installment due date") }
+                val dueDates = runCatching {
+                    if (isWeekly) {
+                        InstallmentSplitter.weeklyDates(anchorDate, count)
+                    } else {
+                        InstallmentSplitter.monthlyDates(anchorDate, count)
+                    }
+                }.getOrElse { throw IllegalArgumentException("Invalid installment schedule date") }
+
+                val installments = splitAmounts.mapIndexed { index, amount ->
+                    KarzInstallmentEntity(
+                        debtId = debtId,
+                        number = index + 1,
+                        totalCount = count,
+                        dueDateEpochDay = dueDates[index].toEpochDay(),
+                        scheduledPaisa = amount,
+                        paidPaisa = 0L,
+                        status = InstallmentStatus.SCHEDULED,
+                        note = "Installment ${index + 1} of $count"
+                    )
                 }
-            }.getOrElse { throw IllegalArgumentException("Invalid installment schedule date") }
-
-            val installments = splitAmounts.mapIndexed { index, amount ->
-                KarzInstallmentEntity(
-                    debtId = debtId,
-                    number = index + 1,
-                    totalCount = count,
-                    dueDateEpochDay = dueDates[index].toEpochDay(),
-                    scheduledPaisa = amount,
-                    paidPaisa = 0L,
-                    status = InstallmentStatus.SCHEDULED,
-                    note = "Installment ${index + 1} of $count"
+                dao.insertInstallments(installments)
+                dao.insertAuditLog(
+                    AuditLogEntity(
+                        createdAtEpochMs = System.currentTimeMillis(),
+                        entityType = "KARZ_INSTALLMENTS",
+                        entityId = debtId,
+                        action = "SPLIT",
+                        amountPaisa = outstandingPaisa
+                    )
                 )
             }
-            dao.insertInstallments(installments)
-            dao.insertAuditLog(
-                AuditLogEntity(
-                    createdAtEpochMs = System.currentTimeMillis(),
-                    entityType = "KARZ_INSTALLMENTS",
-                    entityId = debtId,
-                    action = "SPLIT",
-                    amountPaisa = outstandingPaisa
-                )
-            )
         }
     }
 
-    suspend fun recordKarzInstallmentPayment(
+    override suspend fun recordKarzInstallmentPayment(
         installment: KarzInstallmentEntity,
         amountPaisa: Long,
         accountId: Long?,
         recordCashMovement: Boolean,
         dateEpochMs: Long,
         note: String,
-        receiptPath: String? = null
+        receiptPath: String?
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Payment amount must be positive" }
         dbProvider().withTransaction {
@@ -541,41 +555,44 @@ internal class KarzLedgerRepository(
                     amountPaisa = amountPaisa
                 )
             )
+            LedgerInvariantChecker.verify(dao)
             eventId
         }
     }
 
-    suspend fun rescheduleInstallment(
+    override suspend fun rescheduleInstallment(
         installment: KarzInstallmentEntity,
         newDueDateEpochDay: Long
-    ) = withContext(Dispatchers.IO) {
-        runCatching { LocalDate.ofEpochDay(newDueDateEpochDay) }
-            .getOrElse { throw IllegalArgumentException("Invalid installment due date") }
-        dbProvider().withTransaction {
-            val fresh = dao.getInstallmentById(installment.id) ?: installment
-            dao.updateInstallment(
-                fresh.copy(
-                    dueDateEpochDay = newDueDateEpochDay,
-                    status = InstallmentStatus.RESCHEDULED
+    ) {
+        withContext(Dispatchers.IO) {
+            runCatching { LocalDate.ofEpochDay(newDueDateEpochDay) }
+                .getOrElse { throw IllegalArgumentException("Invalid installment due date") }
+            dbProvider().withTransaction {
+                val fresh = dao.getInstallmentById(installment.id) ?: installment
+                dao.updateInstallment(
+                    fresh.copy(
+                        dueDateEpochDay = newDueDateEpochDay,
+                        status = InstallmentStatus.RESCHEDULED
+                    )
                 )
-            )
-            dao.insertAuditLog(
-                AuditLogEntity(
-                    createdAtEpochMs = System.currentTimeMillis(),
-                    entityType = "KARZ_INSTALLMENT",
-                    entityId = fresh.id,
-                    action = "RESCHEDULED"
+                dao.insertAuditLog(
+                    AuditLogEntity(
+                        createdAtEpochMs = System.currentTimeMillis(),
+                        entityType = "KARZ_INSTALLMENT",
+                        entityId = fresh.id,
+                        action = "RESCHEDULED"
+                    )
                 )
-            )
+            }
         }
     }
 
-    suspend fun attachReceiptToDebtEvent(eventId: Long, receiptPath: String?) = withContext(Dispatchers.IO) {
+    override suspend fun attachReceiptToDebtEvent(eventId: Long, receiptPath: String?) = withContext(Dispatchers.IO) {
         val event = dao.getDebtEventById(eventId) ?: throw IllegalArgumentException("Karz event not found")
         dao.updateDebtEvent(event.copy(receiptPath = receiptPath?.takeIf { it.isNotBlank() }))
     }
 
-    suspend fun scheduleKarzReminder(
+    override suspend fun scheduleKarzReminder(
         debtId: Long,
         title: String,
         dateEpochDay: Long

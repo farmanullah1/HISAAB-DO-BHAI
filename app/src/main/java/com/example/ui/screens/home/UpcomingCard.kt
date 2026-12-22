@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.money.PkrFormatter
 import com.example.data.model.PendingRecurringItem
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.theme.AmountStyle
@@ -58,7 +58,7 @@ fun UpcomingCard(
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
 
-    ClayCard(modifier = modifier.fillMaxWidth()) {
+    GlassCard(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

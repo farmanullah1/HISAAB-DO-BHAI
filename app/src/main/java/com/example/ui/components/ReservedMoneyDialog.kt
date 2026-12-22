@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,29 +38,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.core.money.PkrFormatter
+import com.example.data.model.AccountEntity
 import com.example.data.model.ReservedAmountEntity
-import com.example.domain.Money
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReservedMoneyDialog(
     reservedAmounts: List<ReservedAmountEntity>,
     onAddReserve: (title: String, amountPaisa: Long, note: String) -> Unit,
     onToggleActive: (ReservedAmountEntity) -> Unit,
     onDelete: (ReservedAmountEntity) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    accounts: List<AccountEntity> = emptyList(),
+    onAddReserveScoped: ((title: String, amountPaisa: Long, note: String, accountId: Long?) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     var showAddForm by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var selectedAccountId by remember { mutableStateOf<Long?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val accountNameMap = remember(accounts) { accounts.associate { it.id to it.name } }
 
     GlassDialog(
         onDismissRequest = onDismiss,
@@ -130,7 +142,7 @@ fun ReservedMoneyDialog(
                         label = { Text("Amount (PKR) *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        isError = errorText != null && (Money.parsePaisa(amountText) ?: 0L) <= 0L,
+                        isError = errorText != null && (PkrFormatter.parsePaisa(amountText) ?: 0L) <= 0L,
                         colors = hisaabOutlinedTextFieldColors(),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
@@ -147,6 +159,31 @@ fun ReservedMoneyDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    if (accounts.isNotEmpty()) {
+                        Text(
+                            text = "Wallet scope",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                            verticalArrangement = Arrangement.spacedBy(Space.xs)
+                        ) {
+                            GlassFilterChip(
+                                label = stringResource(R.string.reserved_scope_all),
+                                selected = selectedAccountId == null,
+                                onClick = { selectedAccountId = null }
+                            )
+                            accounts.forEach { acc ->
+                                GlassFilterChip(
+                                    label = acc.name,
+                                    selected = selectedAccountId == acc.id,
+                                    onClick = { selectedAccountId = acc.id }
+                                )
+                            }
+                        }
+                    }
 
                     InlineErrorText(error = errorText)
 
@@ -169,15 +206,20 @@ fun ReservedMoneyDialog(
                                     errorText = "Purpose title is required"
                                     return@Button
                                 }
-                                val paisa = Money.parsePaisa(amountText)
+                                val paisa = PkrFormatter.parsePaisa(amountText)
                                 if (paisa == null || paisa <= 0L) {
                                     errorText = "Enter a valid amount greater than 0"
                                     return@Button
                                 }
-                                onAddReserve(title.trim(), paisa, note.trim())
+                                if (onAddReserveScoped != null) {
+                                    onAddReserveScoped(title.trim(), paisa, note.trim(), selectedAccountId)
+                                } else {
+                                    onAddReserve(title.trim(), paisa, note.trim())
+                                }
                                 title = ""
                                 amountText = ""
                                 note = ""
+                                selectedAccountId = null
                                 errorText = null
                                 showAddForm = false
                             },
@@ -224,11 +266,24 @@ fun ReservedMoneyDialog(
                                 color = if (item.isActive) colors.ink else colors.inkSecondary
                             )
                             Text(
-                                text = Money.formatPkr(item.amountPaisa),
+                                text = PkrFormatter.formatPaisa(item.amountPaisa),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.primary
                             )
+                            val scopeLabel = item.accountId?.let { accountNameMap[it] } ?: stringResource(R.string.reserved_scope_all)
+                            Surface(
+                                shape = RoundedCornerShape(Radius.pill),
+                                color = colors.primaryContainer.copy(alpha = 0.65f),
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
+                                Text(
+                                    text = scopeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                             if (item.note.isNotBlank()) {
                                 Text(
                                     text = item.note,

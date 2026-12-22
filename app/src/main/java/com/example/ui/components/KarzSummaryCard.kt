@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.KarzSummary
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
@@ -163,7 +163,7 @@ fun KarzSummaryCard(
                     hidden = privacyMode,
                     style = AmountStyle.row.copy(fontWeight = FontWeight.Bold),
                     color = colors.income,
-                    format = { Money.formatPkr(it) }
+                    format = { PkrFormatter.formatPaisa(it) }
                 )
                 Text(
                     text = "I gave (Receivable)",
@@ -200,7 +200,7 @@ fun KarzSummaryCard(
                     hidden = privacyMode,
                     style = AmountStyle.row.copy(fontWeight = FontWeight.Bold),
                     color = colors.expense,
-                    format = { Money.formatPkr(it) }
+                    format = { PkrFormatter.formatPaisa(it) }
                 )
                 Text(
                     text = "I took (Payable)",
@@ -229,7 +229,7 @@ fun KarzSummaryCard(
                     color = colors.inkSecondary
                 )
                 Text(
-                    text = if (privacyMode) "••••••" else Money.formatPkr(summary.netKarzPaisa),
+                    text = if (privacyMode) "••••••" else PkrFormatter.formatPaisa(summary.netKarzPaisa),
                     style = AmountStyle.small,
                     fontWeight = FontWeight.Bold,
                     color = if (summary.netKarzPaisa >= 0) colors.income else colors.expense

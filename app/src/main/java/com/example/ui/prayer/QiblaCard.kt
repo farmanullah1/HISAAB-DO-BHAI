@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.prayer.Qibla
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Space
@@ -43,7 +43,7 @@ fun QiblaCard(
 
     val colors = HisaabTheme.colors
 
-    ClayCard(modifier = modifier.fillMaxWidth()) {
+    GlassCard(modifier = modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.qibla_title),
             style = MaterialTheme.typography.titleMedium,

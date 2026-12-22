@@ -42,7 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.Motion
@@ -180,7 +180,7 @@ fun ClayDonutChart(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = Money.formatPkr(sel.valuePaisa),
+                        text = PkrFormatter.formatPaisa(sel.valuePaisa),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.ink
@@ -198,7 +198,7 @@ fun ClayDonutChart(
                         color = colors.inkSecondary
                     )
                     Text(
-                        text = Money.formatPkr(totalExpensePaisa),
+                        text = PkrFormatter.formatPaisa(totalExpensePaisa),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.ink

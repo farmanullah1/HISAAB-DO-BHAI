@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.core.money.PkrFormatter
+import com.example.ui.theme.LocalMoneyFormat
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.Motion
 
@@ -25,11 +26,13 @@ fun AnimatedAmountText(
     style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
-    format: (Long) -> String = { PkrFormatter.format(it) }
+    format: ((Long) -> String)? = null
 ) {
+    val moneyFormat = LocalMoneyFormat.current
+    val resolvedFormat = format ?: { amount -> moneyFormat.format(amount) }
     if (hidden) {
         Text(
-            text = "₨ ••••••",
+            text = "${moneyFormat.style.prefix}••••••",
             style = style,
             color = color,
             modifier = modifier,
@@ -52,7 +55,7 @@ fun AnimatedAmountText(
         shown = paisa
     }
     Text(
-        text = format(shown),
+        text = resolvedFormat(shown),
         style = style,
         color = color,
         modifier = modifier,

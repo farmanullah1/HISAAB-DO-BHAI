@@ -7,7 +7,9 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -387,4 +390,25 @@ fun GlassChartContainer(
             content = content
         )
     }
+}
+
+/** Tonal surface for nested list rows (no shadow). */
+@Composable
+fun Modifier.flatSurface(
+    shape: Shape = RoundedCornerShape(Radius.m),
+    color: Color = HisaabTheme.glass.subtleFill
+): Modifier = this.clip(shape).background(color)
+
+@Composable
+fun rememberPressScale(
+    source: InteractionSource,
+    pressedScale: Float = 0.97f
+): State<Float> {
+    val pressed by source.collectIsPressedAsState()
+    val reduce = LocalReduceMotion.current
+    return animateFloatAsState(
+        if (pressed && !reduce) pressedScale else 1f,
+        Motion.pressSpring(),
+        label = "pressScale"
+    )
 }

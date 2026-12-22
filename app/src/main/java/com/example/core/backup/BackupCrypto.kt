@@ -2,8 +2,9 @@ package com.example.core.backup
 
 object BackupCrypto {
     private const val MAGIC = "HSBK"
-    private const val VERSION: Byte = 1
-    private const val ITER = 310_000
+    private const val VERSION_V1: Byte = 1
+    private const val VERSION_V2: Byte = 2
+    private const val ITER = 600_000
 
     class BackupException(msg: String) : Exception(msg)
 
@@ -13,7 +14,7 @@ object BackupCrypto {
         val iv = ByteArray(12).also(rnd::nextBytes)
         val header = java.nio.ByteBuffer.allocate(37)
             .put(MAGIC.toByteArray(Charsets.US_ASCII))
-            .put(VERSION)
+            .put(VERSION_V2)
             .putInt(ITER)
             .put(salt)
             .put(iv)
@@ -33,7 +34,10 @@ object BackupCrypto {
         val bb = java.nio.ByteBuffer.wrap(file)
         val magic = ByteArray(4).also(bb::get)
         if (String(magic, Charsets.US_ASCII) != MAGIC) throw BackupException("Not a Hisaab backup")
-        if (bb.get() != VERSION) throw BackupException("Unsupported backup version")
+        val version = bb.get()
+        if (version != VERSION_V1 && version != VERSION_V2) {
+            throw BackupException("Unsupported backup version")
+        }
         val iter = bb.int
         if (iter !in 100_000..5_000_000) throw BackupException("Bad header")
         val salt = ByteArray(16).also(bb::get)

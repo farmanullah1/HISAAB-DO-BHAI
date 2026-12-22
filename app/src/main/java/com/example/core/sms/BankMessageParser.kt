@@ -1,5 +1,8 @@
 package com.example.core.sms
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -8,6 +11,11 @@ import java.time.format.DateTimeFormatterBuilder
 import java.util.Base64
 import java.util.Locale
 import java.util.regex.Pattern
+
+sealed class RegexValidationResult {
+    data object Valid : RegexValidationResult()
+    data class Invalid(val reason: String) : RegexValidationResult()
+}
 
 enum class Confidence {
     FOUND,
@@ -146,6 +154,211 @@ object BankMessageParser {
         "balance", "bal ", "bal:", "avail", "fee", "charges", "tax", "fed", "wht", "limit"
     )
 
+    private class RegexTimeoutException : RuntimeException("Custom regex exceeded step/time budget")
+
+    private class BoundedCharSequence(
+        private val delegate: CharSequence,
+        private val maxOps: Int = 80_000,
+        private val deadlineNs: Long = System.nanoTime() + 150_000_000L
+    ) : CharSequence {
+        private var ops = 0
+        override val length: Int get() = delegate.length
+
+        override fun get(index: Int): Char {
+            ops++
+            if (ops > maxOps || (ops and 255) == 0 && System.nanoTime() > deadlineNs) {
+                throw RegexTimeoutException()
+            }
+            return delegate[index]
+        }
+
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+            BoundedCharSequence(delegate.subSequence(startIndex, endIndex), maxOps - ops, deadlineNs)
+
+        override fun toString(): String = delegate.toString()
+    }
+
+    /**
+     * Validates user-supplied regex patterns to prevent catastrophic backtracking (ReDoS).
+     * Rejects nested quantifiers like `(.*)+`, `(.+)*`, `(a+)+`, backreferences,
+     * excessive nesting depth, or syntax errors.
+     */
+    fun validateCustomRegex(patternRaw: String): RegexValidationResult {
+        val pattern = patternRaw.trim()
+        if (pattern.isEmpty()) return RegexValidationResult.Valid
+        if (pattern.length > 160) {
+            return RegexValidationResult.Invalid("Regex pattern must be 160 characters or fewer")
+        }
+        if (Regex("""\\[1-9]""").containsMatchIn(pattern)) {
+            return RegexValidationResult.Invalid("Backreferences (\\1..\\9) are not allowed")
+        }
+        if (Regex("""\.\s*[*+]\s*\.\s*[*+]""").containsMatchIn(pattern)) {
+            return RegexValidationResult.Invalid("Repeated wildcard quantifiers are unsafe")
+        }
+
+        data class GroupFrame(
+            var hasQuantifier: Boolean = false,
+            var hasUnboundedQuantifier: Boolean = false,
+            var hasAlternation: Boolean = false
+        )
+
+        val stack = ArrayDeque<GroupFrame>()
+        var inCharClass = false
+        var escaped = false
+        var totalQuantifiers = 0
+        var i = 0
+
+        fun readQuantifierAt(pos: Int): Pair<Boolean, Int>? {
+            if (pos >= pattern.length) return null
+            val ch = pattern[pos]
+            return when (ch) {
+                '+', '*' -> {
+                    var next = pos + 1
+                    if (next < pattern.length && (pattern[next] == '?' || pattern[next] == '+')) next++
+                    true to next
+                }
+                '?' -> {
+                    var next = pos + 1
+                    if (next < pattern.length && (pattern[next] == '?' || pattern[next] == '+')) next++
+                    false to next
+                }
+                '{' -> {
+                    val close = pattern.indexOf('}', pos + 1)
+                    if (close <= pos + 1) return null
+                    val body = pattern.substring(pos + 1, close)
+                    if (!Regex("""^\d+(?:,\d*)?$""").matches(body)) return null
+                    val isUnbounded = if (body.contains(',')) {
+                        val upper = body.substringAfter(',').trim()
+                        upper.isEmpty() || (upper.toIntOrNull() ?: Int.MAX_VALUE) > 16
+                    } else {
+                        (body.toIntOrNull() ?: Int.MAX_VALUE) > 16
+                    }
+                    var next = close + 1
+                    if (next < pattern.length && (pattern[next] == '?' || pattern[next] == '+')) next++
+                    isUnbounded to next
+                }
+                else -> null
+            }
+        }
+
+        while (i < pattern.length) {
+            val c = pattern[i]
+            if (escaped) {
+                escaped = false
+                i++
+                continue
+            }
+            if (c == '\\') {
+                escaped = true
+                i++
+                continue
+            }
+            if (inCharClass) {
+                if (c == ']') inCharClass = false
+                i++
+                continue
+            }
+            when (c) {
+                '[' -> {
+                    inCharClass = true
+                    i++
+                }
+                '(' -> {
+                    if (stack.size >= 4) {
+                        return RegexValidationResult.Invalid("Group nesting depth cannot exceed 4")
+                    }
+                    stack.addLast(GroupFrame())
+                    i++
+                }
+                '|' -> {
+                    stack.lastOrNull()?.hasAlternation = true
+                    i++
+                }
+                ')' -> {
+                    val closed = if (stack.isNotEmpty()) stack.removeLast() else null
+                    val qInfo = readQuantifierAt(i + 1)
+                    if (qInfo != null) {
+                        totalQuantifiers++
+                        val outerUnbounded = qInfo.first
+                        if (outerUnbounded && closed != null && (closed.hasUnboundedQuantifier || closed.hasAlternation)) {
+                            return RegexValidationResult.Invalid("Nested quantifiers can cause slow backtracking (ReDoS)")
+                        }
+                        stack.lastOrNull()?.let { parent ->
+                            parent.hasQuantifier = true
+                            if (outerUnbounded || closed?.hasUnboundedQuantifier == true) {
+                                parent.hasUnboundedQuantifier = true
+                            }
+                            if (closed?.hasAlternation == true) {
+                                parent.hasAlternation = true
+                            }
+                        }
+                        i = qInfo.second
+                    } else {
+                        if (closed != null) {
+                            stack.lastOrNull()?.let { parent ->
+                                if (closed.hasQuantifier) parent.hasQuantifier = true
+                                if (closed.hasUnboundedQuantifier) parent.hasUnboundedQuantifier = true
+                                if (closed.hasAlternation) parent.hasAlternation = true
+                            }
+                        }
+                        i++
+                    }
+                }
+                '+', '*', '?', '{' -> {
+                    val qInfo = readQuantifierAt(i)
+                    if (qInfo != null) {
+                        totalQuantifiers++
+                        if (totalQuantifiers > 10) {
+                            return RegexValidationResult.Invalid("Pattern has too many quantifiers (max 10)")
+                        }
+                        stack.lastOrNull()?.let { parent ->
+                            parent.hasQuantifier = true
+                            if (qInfo.first) parent.hasUnboundedQuantifier = true
+                        }
+                        // Reject immediate double quantifier such as `a++` or `.*+` only when unsafe (actually Java possessive `++` is safe, but `a+*` fails compile)
+                        i = qInfo.second
+                    } else {
+                        i++
+                    }
+                }
+                else -> i++
+            }
+        }
+
+        return runCatching {
+            Pattern.compile(pattern, Pattern.CASE_INSENSITIVE)
+            RegexValidationResult.Valid
+        }.getOrElse { err ->
+            RegexValidationResult.Invalid(err.message?.lineSequence()?.firstOrNull() ?: "Invalid regex syntax")
+        }
+    }
+
+    private fun safeCustomMatch(patternRaw: String, text: String): String? {
+        val pattern = patternRaw.trim()
+        if (pattern.isEmpty()) return null
+        if (validateCustomRegex(pattern) !is RegexValidationResult.Valid) return null
+        return runCatching {
+            val compiled = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE)
+            val bounded = BoundedCharSequence(text.take(4096))
+            val matcher = compiled.matcher(bounded)
+            if (matcher.find()) {
+                if (matcher.groupCount() >= 1) matcher.group(1) else matcher.group(0)
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    suspend fun parseAsync(
+        rawText: String,
+        customRules: List<CustomBankRule> = emptyList(),
+        timeoutMs: Long = 350L
+    ): ParsedBankMessage = withContext(Dispatchers.Default) {
+        withTimeoutOrNull(timeoutMs) {
+            parse(rawText, customRules)
+        } ?: parse(rawText, emptyList())
+    }
+
     fun parse(
         rawText: String,
         customRules: List<CustomBankRule> = emptyList()
@@ -274,17 +487,8 @@ object BankMessageParser {
 
     private fun extractAmount(text: String, customRule: CustomBankRule?): ParsedField<Long> {
         val customRegex = customRule?.amountRegex?.trim().orEmpty()
-        if (customRegex.isNotEmpty() && customRegex.length <= 160) {
-            val customMatch = runCatching {
-                val p = Pattern.compile(customRegex, Pattern.CASE_INSENSITIVE)
-                val m = p.matcher(text)
-                if (m.find()) {
-                    val captured = if (m.groupCount() >= 1) m.group(1) else m.group(0)
-                    captured?.let { parseRupeeStringToPaisa(it) }
-                } else {
-                    null
-                }
-            }.getOrNull()
+        if (customRegex.isNotEmpty()) {
+            val customMatch = safeCustomMatch(customRegex, text)?.let { parseRupeeStringToPaisa(it) }
             if (customMatch != null && customMatch > 0L) {
                 return ParsedField(
                     customMatch,
@@ -354,17 +558,10 @@ object BankMessageParser {
         customRule: CustomBankRule?
     ): ParsedField<String> {
         val customRegex = customRule?.merchantRegex?.trim().orEmpty()
-        if (customRegex.isNotEmpty() && customRegex.length <= 160) {
-            val customMerchant = runCatching {
-                val p = Pattern.compile(customRegex, Pattern.CASE_INSENSITIVE)
-                val m = p.matcher(text)
-                if (m.find()) {
-                    val captured = if (m.groupCount() >= 1) m.group(1) else m.group(0)
-                    captured?.trim()?.trimEnd('.', ',', ';', ':')
-                } else {
-                    null
-                }
-            }.getOrNull()
+        if (customRegex.isNotEmpty()) {
+            val customMerchant = safeCustomMatch(customRegex, text)
+                ?.trim()
+                ?.trimEnd('.', ',', ';', ':')
             if (!customMerchant.isNullOrBlank()) {
                 return ParsedField(
                     customMerchant,

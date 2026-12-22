@@ -28,7 +28,8 @@ enum class DebtKind {
         Index("status"),
         Index("kind"),
         Index("dateEpochMs"),
-        Index("dueDateEpochMs")
+        Index("dueDateEpochMs"),
+        Index("ledgerId")
     ]
 )
 data class DebtEntity(
@@ -54,5 +55,6 @@ data class DebtEntity(
     val settledAtEpochMs: Long? = null,
     val writtenOffReason: String? = null,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
-    val updatedAtEpochMs: Long = System.currentTimeMillis()
+    val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    val ledgerId: Long = 1L
 )

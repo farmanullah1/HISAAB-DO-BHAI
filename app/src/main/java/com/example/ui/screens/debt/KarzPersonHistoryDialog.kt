@@ -54,7 +54,7 @@ import com.example.core.finance.KarzPersonSummary
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtEventType
 import com.example.data.model.DebtStatus
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.InlineErrorText
@@ -188,7 +188,7 @@ fun KarzPersonHistoryDialog(
                         Column {
                             Text("Owes You", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                             Text(
-                                text = if (privacyMode) "••••" else Money.formatPkr(person.totalReceivablePaisa),
+                                text = if (privacyMode) "••••" else PkrFormatter.formatPaisa(person.totalReceivablePaisa),
                                 style = AmountStyle.row,
                                 color = colors.income,
                                 fontWeight = FontWeight.Bold
@@ -197,7 +197,7 @@ fun KarzPersonHistoryDialog(
                         Column(horizontalAlignment = Alignment.End) {
                             Text("You Owe", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                             Text(
-                                text = if (privacyMode) "••••" else Money.formatPkr(person.totalPayablePaisa),
+                                text = if (privacyMode) "••••" else PkrFormatter.formatPaisa(person.totalPayablePaisa),
                                 style = AmountStyle.row,
                                 color = colors.expense,
                                 fontWeight = FontWeight.Bold
@@ -212,8 +212,8 @@ fun KarzPersonHistoryDialog(
                     }
                     val netText = when {
                         privacyMode -> "Net Position: ••••••"
-                        person.netBalancePaisa > 0L -> "Net Position: ${Money.formatPkr(person.netBalancePaisa)} owed to you"
-                        person.netBalancePaisa < 0L -> "Net Position: ${Money.formatPkr(-person.netBalancePaisa)} owed by you"
+                        person.netBalancePaisa > 0L -> "Net Position: ${PkrFormatter.formatPaisa(person.netBalancePaisa)} owed to you"
+                        person.netBalancePaisa < 0L -> "Net Position: ${PkrFormatter.formatPaisa(-person.netBalancePaisa)} owed by you"
                         else -> "Net Position: Balanced (Rs. 0)"
                     }
                     Text(
@@ -353,7 +353,7 @@ fun KarzPersonHistoryDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = if (privacyMode) "••••" else Money.formatPkr(item.outstandingPaisa),
+                                    text = if (privacyMode) "••••" else PkrFormatter.formatPaisa(item.outstandingPaisa),
                                     style = AmountStyle.row,
                                     color = if (item.debt.status == DebtStatus.SETTLED) colors.income else if (isGave) colors.income else colors.expense,
                                     fontWeight = FontWeight.Bold
@@ -414,7 +414,7 @@ fun KarzPersonHistoryDialog(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (privacyMode) "••••" else Money.formatPkr(ev.amountPaisa),
+                                text = if (privacyMode) "••••" else PkrFormatter.formatPaisa(ev.amountPaisa),
                                 style = AmountStyle.small,
                                 fontWeight = FontWeight.Bold,
                                 color = if (ev.type == DebtEventType.REPAYMENT) colors.income else colors.ink

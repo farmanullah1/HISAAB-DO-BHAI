@@ -37,7 +37,7 @@ import com.example.core.finance.TransactionTagCodec
 import com.example.core.money.PkrFormatter
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
@@ -64,7 +64,7 @@ fun RecentTransactionsCard(
     val dateFormatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
     val recent = transactions.take(5)
 
-    ClayCard(modifier = modifier.fillMaxWidth()) {
+    GlassCard(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

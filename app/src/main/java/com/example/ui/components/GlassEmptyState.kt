@@ -191,24 +191,3 @@ fun GlassEmptyState(
         }
     }
 }
-
-@Composable
-fun ClayEmptyState(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    actionTitle: String? = null,
-    onAction: (() -> Unit)? = null,
-    illustrationRes: Int? = null,
-    actionTestTag: String = "glass_empty_state_action",
-    modifier: Modifier = Modifier
-) = GlassEmptyState(
-    icon = icon,
-    title = title,
-    description = description,
-    actionTitle = actionTitle,
-    onAction = onAction,
-    illustrationRes = illustrationRes,
-    actionTestTag = actionTestTag,
-    modifier = modifier
-)

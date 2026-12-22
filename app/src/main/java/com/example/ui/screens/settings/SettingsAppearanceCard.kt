@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SlowMotionVideo
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,16 +40,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.core.i18n.AppLanguage
 import com.example.ui.components.hisaabSwitchColors
 import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.AmountStyle
+import com.example.ui.theme.FontScalePreset
+import com.example.ui.theme.GlassIntensityPreset
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.UiDensityPreset
 
 @Composable
 fun SettingsAppearanceSectionCard(
@@ -58,17 +65,90 @@ fun SettingsAppearanceSectionCard(
     useWallpaperColors: Boolean,
     reduceMotion: Boolean,
     reduceTransparency: Boolean = false,
+    appLanguage: AppLanguage = AppLanguage.ENGLISH,
+    glassIntensity: GlassIntensityPreset = if (reduceTransparency) GlassIntensityPreset.SOLID else GlassIntensityPreset.RICH,
+    uiDensity: UiDensityPreset = UiDensityPreset.DEFAULT,
+    fontScalePreset: FontScalePreset = FontScalePreset.DEFAULT,
     onThemeModeChange: (ThemeMode) -> Unit,
     onAmoledModeChange: (Boolean) -> Unit,
     onAccentPresetChange: (AccentPreset) -> Unit,
     onUseWallpaperColorsChange: (Boolean) -> Unit,
     onReduceMotionChange: (Boolean) -> Unit,
-    onReduceTransparencyChange: (Boolean) -> Unit = {}
+    onReduceTransparencyChange: (Boolean) -> Unit = {},
+    onAppLanguageChange: (AppLanguage) -> Unit = {},
+    onGlassIntensityChange: (GlassIntensityPreset) -> Unit = {
+        onReduceTransparencyChange(it == GlassIntensityPreset.SOLID)
+    },
+    onUiDensityChange: (UiDensityPreset) -> Unit = {},
+    onFontScalePresetChange: (FontScalePreset) -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
-    ClaySectionCard(title = "APPEARANCE & THEME") {
+    GlassSectionCard(title = stringResource(R.string.settings_appearance_section)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Translate, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = stringResource(R.string.settings_language_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.settings_language_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val isSelected = lang == appLanguage
+                        Surface(
+                            shape = RoundedCornerShape(Radius.m),
+                            color = if (isSelected) colors.primaryContainer else glass.subtleFill,
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) colors.primary else glass.borderEdge
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = Sizes.minTouch)
+                                .clip(RoundedCornerShape(Radius.m))
+                                .clickable { onAppLanguageChange(lang) }
+                                .testTag("language_option_${lang.name.lowercase()}")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = lang.nativeLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) colors.onPrimaryContainer else colors.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (lang.isRtl) "RTL" else "LTR",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) colors.primary else colors.inkSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             Text(
                 text = "Choose Light, Dark, or System mode, switch Pure Black AMOLED for OLED battery savings, and customize your accent palette.",
                 style = MaterialTheme.typography.bodySmall,
@@ -376,48 +456,76 @@ fun SettingsAppearanceSectionCard(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = Sizes.minTouch)
-                    .clip(RoundedCornerShape(Radius.m))
-                    .background(glass.subtleFill)
-                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_glass_intensity),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
+                )
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.LayersClear,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "Solid Surfaces (Reduce Transparency)",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.ink
-                        )
-                        Text(
-                            text = "Use crisp opaque cards instead of frosted glass translucency",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.inkSecondary
+                    GlassIntensityPreset.entries.forEach { preset ->
+                        PresetChip(
+                            label = preset.label,
+                            selected = glassIntensity == preset,
+                            onClick = { onGlassIntensityChange(preset) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("glass_intensity_${preset.name.lowercase()}")
                         )
                     }
                 }
-                Switch(
-                    checked = reduceTransparency,
-                    onCheckedChange = { onReduceTransparencyChange(it) },
-                    colors = hisaabSwitchColors(),
-                    modifier = Modifier.testTag("reduce_transparency_switch")
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_layout_density),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    UiDensityPreset.entries.forEach { preset ->
+                        PresetChip(
+                            label = preset.label,
+                            selected = uiDensity == preset,
+                            onClick = { onUiDensityChange(preset) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("ui_density_${preset.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_text_size),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FontScalePreset.entries.forEach { preset ->
+                        PresetChip(
+                            label = preset.label,
+                            selected = fontScalePreset == preset,
+                            onClick = { onFontScalePresetChange(preset) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("font_scale_${preset.name.lowercase()}")
+                        )
+                    }
+                }
             }
 
             if (Build.VERSION.SDK_INT >= 31) {

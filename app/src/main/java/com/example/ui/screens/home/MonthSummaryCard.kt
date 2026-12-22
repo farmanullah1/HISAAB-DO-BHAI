@@ -29,7 +29,7 @@ import com.example.R
 import com.example.core.money.PkrFormatter
 import com.example.data.model.MonthlySummary
 import com.example.ui.components.AnimatedAmountText
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import androidx.compose.ui.platform.testTag
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
@@ -42,19 +42,20 @@ fun MonthSummaryCard(
     summary: MonthlySummary,
     privacyMode: Boolean,
     scopeLabel: String? = null,
+    windowLabel: String? = null,
     onOpenInsights: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     val netPaisa = summary.incomePaisa - summary.expensePaisa
 
-    ClayCard(modifier = modifier.fillMaxWidth()) {
+    GlassCard(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val baseTitle = stringResource(R.string.home_month_summary_title)
+            val baseTitle = windowLabel ?: stringResource(R.string.home_month_summary_title)
             Text(
                 text = if (scopeLabel != null) "$baseTitle · $scopeLabel" else baseTitle,
                 style = MaterialTheme.typography.titleMedium,

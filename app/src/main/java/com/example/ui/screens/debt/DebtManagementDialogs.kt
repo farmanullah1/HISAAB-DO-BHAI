@@ -46,7 +46,6 @@ import com.example.core.money.InstallmentSplitter
 import com.example.core.money.PkrFormatter
 import com.example.data.model.AccountEntity
 import com.example.data.model.KarzInstallmentEntity
-import com.example.domain.Money
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassDialog
@@ -70,7 +69,7 @@ fun DebtSettleWriteOffDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         title = "Settle / Write Off Debt",
-        subtitle = "Outstanding balance: ${Money.formatPkr(outstandingPaisa)}",
+        subtitle = "Outstanding balance: ${PkrFormatter.formatPaisa(outstandingPaisa)}",
         actions = {
             TextButton(
                 onClick = onDismiss,

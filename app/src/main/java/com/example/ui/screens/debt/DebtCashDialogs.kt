@@ -53,7 +53,7 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtEntity
 import com.example.data.model.DebtKind
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import kotlinx.coroutines.launch
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
@@ -91,7 +91,7 @@ fun DebtRepaymentDialog(
     val trackItemQty = isItemService && safeRemainingQty != null
 
     var amountInput by remember {
-        mutableStateOf(if (initialFullAmount) Money.toDecimalString(maxAmountPaisa) else "")
+        mutableStateOf(if (initialFullAmount) PkrFormatter.toDecimalString(maxAmountPaisa) else "")
     }
     var qtyInput by remember {
         mutableStateOf(
@@ -116,7 +116,7 @@ fun DebtRepaymentDialog(
         }
     }
 
-    val amountPaisa = Money.parsePaisa(amountInput) ?: 0L
+    val amountPaisa = PkrFormatter.parsePaisa(amountInput) ?: 0L
     val parsedQty = qtyInput.toDoubleOrNull()?.takeIf { it > 0.0 }
     val qtyError = if (attempted && safeRemainingQty != null && qtyInput.isNotBlank()) {
         when {
@@ -130,7 +130,7 @@ fun DebtRepaymentDialog(
     val isValid = isAmountValid && qtyError == null
     val amountError = if (attempted && !isAmountValid) {
         if (amountPaisa <= 0L) "Enter a settlement amount greater than 0"
-        else "Amount cannot exceed ${Money.formatPkr(maxAmountPaisa)}"
+        else "Amount cannot exceed ${PkrFormatter.formatPaisa(maxAmountPaisa)}"
     } else null
 
     val dialogTitle = when {
@@ -143,7 +143,7 @@ fun DebtRepaymentDialog(
         onDismissRequest = onDismiss,
         title = dialogTitle,
         subtitle = buildString {
-            append("Outstanding: ${Money.formatPkr(maxAmountPaisa)}")
+            append("Outstanding: ${PkrFormatter.formatPaisa(maxAmountPaisa)}")
             if (trackItemQty) {
                 append(" · ${KarzCalculator.formatQuantityWithUnit(remainingItemQuantity, debt.itemUnit)} left")
             }
@@ -202,7 +202,7 @@ fun DebtRepaymentDialog(
                         .background(glass.subtleFill)
                         .clickable {
                             qtyInput = KarzCalculator.formatQuantity(allQty)
-                            amountInput = Money.toDecimalString(maxAmountPaisa)
+                            amountInput = PkrFormatter.toDecimalString(maxAmountPaisa)
                         }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -220,7 +220,7 @@ fun DebtRepaymentDialog(
                             .clickable {
                                 qtyInput = KarzCalculator.formatQuantity(halfQty)
                                 val est = KarzCalculator.proportionalValuePaisa(maxAmountPaisa, halfQty, allQty)
-                                amountInput = Money.toDecimalString(est)
+                                amountInput = PkrFormatter.toDecimalString(est)
                             }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
@@ -238,7 +238,7 @@ fun DebtRepaymentDialog(
                         val q = input.toDoubleOrNull()
                         if (q != null && q > 0.0) {
                             val est = KarzCalculator.proportionalValuePaisa(maxAmountPaisa, q, safeRemainingQty)
-                            amountInput = Money.toDecimalString(est)
+                            amountInput = PkrFormatter.toDecimalString(est)
                         }
                     }
                 },
@@ -264,12 +264,12 @@ fun DebtRepaymentDialog(
                         .clip(RoundedCornerShape(8.dp))
                         .border(1.dp, if (amountPaisa == maxAmountPaisa) colors.primary else glass.borderEdge, RoundedCornerShape(8.dp))
                         .background(if (amountPaisa == maxAmountPaisa) colors.primaryContainer else glass.subtleFill)
-                        .clickable { amountInput = Money.toDecimalString(maxAmountPaisa) }
+                        .clickable { amountInput = PkrFormatter.toDecimalString(maxAmountPaisa) }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Full (${Money.formatPkr(maxAmountPaisa)})",
+                        text = "Full (${PkrFormatter.formatPaisa(maxAmountPaisa)})",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (amountPaisa == maxAmountPaisa) colors.onPrimaryContainer else colors.ink,
                         fontWeight = FontWeight.SemiBold
@@ -284,12 +284,12 @@ fun DebtRepaymentDialog(
                             .clip(RoundedCornerShape(8.dp))
                             .border(1.dp, if (amountPaisa == halfPaisa) colors.primary else glass.borderEdge, RoundedCornerShape(8.dp))
                             .background(if (amountPaisa == halfPaisa) colors.primaryContainer else glass.subtleFill)
-                            .clickable { amountInput = Money.toDecimalString(halfPaisa) }
+                            .clickable { amountInput = PkrFormatter.toDecimalString(halfPaisa) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "50% (${Money.formatPkr(halfPaisa)})",
+                            text = "50% (${PkrFormatter.formatPaisa(halfPaisa)})",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (amountPaisa == halfPaisa) colors.onPrimaryContainer else colors.ink
                         )
@@ -487,7 +487,7 @@ fun DebtAdvanceDialog(
         }
     }
 
-    val amountPaisa = Money.parsePaisa(amountInput) ?: 0L
+    val amountPaisa = PkrFormatter.parsePaisa(amountInput) ?: 0L
     val parsedAddedQty = addedQtyInput.toDoubleOrNull()?.takeIf { it > 0.0 }
     val isValid = amountPaisa > 0L && (!isItemService || addedQtyInput.isBlank() || parsedAddedQty != null)
 

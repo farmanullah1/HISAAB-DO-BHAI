@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import androidx.room.withTransaction
+import com.example.core.accounting.LedgerInvariantChecker
 import com.example.core.money.InstallmentSplitter
 import com.example.data.database.HisaabDao
 import com.example.data.database.HisaabDatabase
@@ -25,26 +26,26 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
-internal class KametiZakatRepository(
+class KametiZakatRepository(
     private val dao: HisaabDao,
     private val dbProvider: () -> HisaabDatabase
-) {
+) : KametiRepository {
 
     private fun safeEpochDayToMillis(dateEpochDay: Long): Long = runCatching {
         LocalDate.ofEpochDay(dateEpochDay).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }.getOrElse { System.currentTimeMillis() }
 
-    fun getAllKametisFlow(): Flow<List<KametiEntity>> = dao.getAllKametisFlow()
+    override fun getAllKametisFlow(): Flow<List<KametiEntity>> = dao.getAllKametisFlow()
 
-    suspend fun getKametiById(id: Long): KametiEntity? = dao.getKametiById(id)
+    override suspend fun getKametiById(id: Long): KametiEntity? = dao.getKametiById(id)
 
-    fun getContributionsForKametiFlow(kametiId: Long): Flow<List<KametiContributionEntity>> =
+    override fun getContributionsForKametiFlow(kametiId: Long): Flow<List<KametiContributionEntity>> =
         dao.getContributionsForKametiFlow(kametiId)
 
-    fun getPayoutForKametiFlow(kametiId: Long): Flow<KametiPayoutEntity?> =
+    override fun getPayoutForKametiFlow(kametiId: Long): Flow<KametiPayoutEntity?> =
         dao.getPayoutForKametiFlow(kametiId)
 
-    suspend fun createKameti(
+    override suspend fun createKameti(
         name: String,
         memberCount: Int,
         contributionPaisa: Long,
@@ -54,8 +55,8 @@ internal class KametiZakatRepository(
         myPayoutInstallment: Int,
         expectedPayoutPaisa: Long?,
         note: String,
-        customIntervalDays: Int? = null,
-        memberNames: List<String> = emptyList()
+        customIntervalDays: Int?,
+        memberNames: List<String>
     ): Long = withContext(Dispatchers.IO) {
         require(name.isNotBlank()) { "Committee name is required" }
         require(memberCount >= 2) { "Member count must be at least 2" }
@@ -66,11 +67,9 @@ internal class KametiZakatRepository(
             require(customIntervalDays in 1..365) { "Custom interval days must be between 1 and 365" }
         }
 
-        val encodedNote = KametiCalculator.encodeKametiNote(
-            userNote = note,
-            memberNames = memberNames,
-            customIntervalDays = customIntervalDays
-        )
+        val cleanNote = KametiCalculator.displayNote(note)
+        val memberRosterJson = KametiCalculator.serializeMemberRosterJson(memberNames)
+        val normalizedCustomDays = customIntervalDays?.takeIf { it in 1..365 }
 
         dbProvider().withTransaction {
             val kameti = KametiEntity(
@@ -83,7 +82,9 @@ internal class KametiZakatRepository(
                 myPayoutInstallment = myPayoutInstallment,
                 expectedPayoutPaisa = expectedPayoutPaisa ?: (contributionPaisa * memberCount),
                 status = KametiStatus.ACTIVE,
-                note = encodedNote
+                note = cleanNote,
+                memberRosterJson = memberRosterJson,
+                customIntervalDays = normalizedCustomDays
             )
             val kametiId = dao.insertKameti(kameti)
 
@@ -91,7 +92,7 @@ internal class KametiZakatRepository(
                 startDateEpochDay = startDateEpochDay,
                 totalInstallments = totalInstallments,
                 cadence = cadence,
-                customIntervalDays = customIntervalDays
+                customIntervalDays = normalizedCustomDays
             )
 
             val contributions = dueDates.mapIndexed { index, date ->
@@ -125,17 +126,18 @@ internal class KametiZakatRepository(
                     amountPaisa = contributionPaisa
                 )
             )
+            LedgerInvariantChecker.verify(dao)
             kametiId
         }
     }
 
-    suspend fun recordKametiContribution(
+    override suspend fun recordKametiContribution(
         contributionId: Long,
         accountId: Long,
         amountPaisa: Long,
         dateEpochDay: Long,
         note: String,
-        receiptPath: String? = null
+        receiptPath: String?
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Payment amount must be greater than zero" }
         dbProvider().withTransaction {
@@ -164,12 +166,12 @@ internal class KametiZakatRepository(
 
             val newPaid = contribution.paidPaisa + amountPaisa
             val nextStatus = if (newPaid >= contribution.expectedPaisa) ContributionStatus.PAID else ContributionStatus.PARTIAL
-            val existingReceipt = KametiCalculator.parseReceiptPath(contribution.note)
-            val mergedReceipt = receiptPath ?: existingReceipt
+            val existingReceipt = KametiCalculator.resolveReceiptPath(contribution)
+            val mergedReceipt = receiptPath?.trim()?.takeIf { it.isNotBlank() } ?: existingReceipt
             val baseUserNote = cleanNote.ifBlank { KametiCalculator.displayNote(contribution.note) }
-            val encodedNote = KametiCalculator.encodeContributionNote(
+            val preservedNote = KametiCalculator.encodeContributionNote(
                 userNote = baseUserNote,
-                receiptPath = mergedReceipt,
+                receiptPath = null,
                 isDelayed = nextStatus != ContributionStatus.PAID && KametiCalculator.isExplicitlyDelayed(contribution.note)
             )
 
@@ -178,7 +180,8 @@ internal class KametiZakatRepository(
                     paidPaisa = newPaid,
                     status = nextStatus,
                     lastPaidDateEpochDay = dateEpochDay,
-                    note = encodedNote
+                    note = preservedNote,
+                    receiptRelativePath = mergedReceipt
                 )
             )
 
@@ -191,14 +194,15 @@ internal class KametiZakatRepository(
                     amountPaisa = amountPaisa
                 )
             )
+            LedgerInvariantChecker.verify(dao)
             txId
         }
     }
 
-    suspend fun updateContributionDueDate(
+    override suspend fun updateContributionDueDate(
         contributionId: Long,
         newDueDateEpochDay: Long,
-        shiftFollowingPending: Boolean = false
+        shiftFollowingPending: Boolean
     ) = withContext(Dispatchers.IO) {
         dbProvider().withTransaction {
             val target = dao.getContributionById(contributionId)
@@ -240,14 +244,15 @@ internal class KametiZakatRepository(
                     amountPaisa = target.expectedPaisa
                 )
             )
+            LedgerInvariantChecker.verify(dao)
         }
     }
 
-    suspend fun updateContributionStatus(
+    override suspend fun updateContributionStatus(
         contributionId: Long,
         targetStatus: ContributionStatus,
-        isDelayed: Boolean = false,
-        reason: String = ""
+        isDelayed: Boolean,
+        reason: String
     ) = withContext(Dispatchers.IO) {
         dbProvider().withTransaction {
             val contribution = dao.getContributionById(contributionId)
@@ -267,12 +272,19 @@ internal class KametiZakatRepository(
             val cleanUserNote = KametiCalculator.displayNote(reason).ifBlank {
                 KametiCalculator.displayNote(contribution.note)
             }
-            val encodedNote = KametiCalculator.encodeContributionNote(
+            val existingReceipt = KametiCalculator.resolveReceiptPath(contribution)
+            val preservedNote = KametiCalculator.encodeContributionNote(
                 userNote = cleanUserNote,
-                receiptPath = KametiCalculator.parseReceiptPath(contribution.note),
+                receiptPath = null,
                 isDelayed = isDelayed
             )
-            dao.updateContribution(contribution.copy(status = finalStatus, note = encodedNote))
+            dao.updateContribution(
+                contribution.copy(
+                    status = finalStatus,
+                    note = preservedNote,
+                    receiptRelativePath = existingReceipt
+                )
+            )
             dao.insertAuditLog(
                 AuditLogEntity(
                     createdAtEpochMs = System.currentTimeMillis(),
@@ -282,35 +294,43 @@ internal class KametiZakatRepository(
                     amountPaisa = contribution.expectedPaisa
                 )
             )
+            LedgerInvariantChecker.verify(dao)
         }
     }
 
-    suspend fun attachReceiptToContribution(
+    override suspend fun attachReceiptToContribution(
         contributionId: Long,
         receiptPath: String?
     ) = withContext(Dispatchers.IO) {
         dbProvider().withTransaction {
             val contribution = dao.getContributionById(contributionId)
                 ?: throw IllegalArgumentException("Contribution not found")
-            val encodedNote = KametiCalculator.encodeContributionNote(
+            val cleanReceipt = receiptPath?.trim()?.takeIf { it.isNotBlank() }
+            val preservedNote = KametiCalculator.encodeContributionNote(
                 userNote = KametiCalculator.displayNote(contribution.note),
-                receiptPath = receiptPath,
+                receiptPath = null,
                 isDelayed = KametiCalculator.isExplicitlyDelayed(contribution.note)
             )
-            dao.updateContribution(contribution.copy(note = encodedNote))
+            dao.updateContribution(
+                contribution.copy(
+                    note = preservedNote,
+                    receiptRelativePath = cleanReceipt
+                )
+            )
             dao.insertAuditLog(
                 AuditLogEntity(
                     createdAtEpochMs = System.currentTimeMillis(),
                     entityType = "KAMETI_CONTRIBUTION",
                     entityId = contributionId,
-                    action = if (receiptPath != null) "RECEIPT_ATTACHED" else "RECEIPT_REMOVED",
+                    action = if (cleanReceipt != null) "RECEIPT_ATTACHED" else "RECEIPT_REMOVED",
                     amountPaisa = contribution.paidPaisa
                 )
             )
+            LedgerInvariantChecker.verify(dao)
         }
     }
 
-    suspend fun updateKametiSchedule(
+    override suspend fun updateKametiSchedule(
         kametiId: Long,
         name: String,
         contributionPaisa: Long,
@@ -342,11 +362,9 @@ internal class KametiZakatRepository(
                 throw IllegalArgumentException(validation.errorMessage ?: "Invalid Kameti schedule update")
             }
 
-            val encodedNote = KametiCalculator.encodeKametiNote(
-                userNote = note,
-                memberNames = memberNames,
-                customIntervalDays = customIntervalDays
-            )
+            val cleanNote = KametiCalculator.displayNote(note)
+            val memberRosterJson = KametiCalculator.serializeMemberRosterJson(memberNames)
+            val normalizedCustomDays = customIntervalDays?.takeIf { it in 1..365 }
             val resolvedExpectedPayout = expectedPayoutPaisa ?: (contributionPaisa * existing.memberCount)
             val updatedKameti = existing.copy(
                 name = name.trim(),
@@ -356,8 +374,10 @@ internal class KametiZakatRepository(
                 totalInstallments = totalInstallments,
                 myPayoutInstallment = myPayoutInstallment,
                 expectedPayoutPaisa = resolvedExpectedPayout,
-                note = encodedNote,
-                updatedAtEpochMs = System.currentTimeMillis()
+                note = cleanNote,
+                updatedAtEpochMs = System.currentTimeMillis(),
+                memberRosterJson = memberRosterJson,
+                customIntervalDays = normalizedCustomDays
             )
             dao.updateKameti(updatedKameti)
 
@@ -422,10 +442,11 @@ internal class KametiZakatRepository(
                     amountPaisa = contributionPaisa
                 )
             )
+            LedgerInvariantChecker.verify(dao)
         }
     }
 
-    suspend fun claimKametiPayout(
+    override suspend fun claimKametiPayout(
         @Suppress("UNUSED_PARAMETER") payoutId: Long,
         kametiId: Long,
         accountId: Long,
@@ -483,24 +504,25 @@ internal class KametiZakatRepository(
                     amountPaisa = receivedAmountPaisa
                 )
             )
+            LedgerInvariantChecker.verify(dao)
             txId
         }
     }
 
-    suspend fun archiveKameti(kametiId: Long) = withContext(Dispatchers.IO) {
+    override suspend fun archiveKameti(kametiId: Long) = withContext(Dispatchers.IO) {
         val kameti = dao.getKametiById(kametiId) ?: return@withContext
         dao.updateKameti(kameti.copy(archived = true, status = KametiStatus.COMPLETED, updatedAtEpochMs = System.currentTimeMillis()))
     }
 
-    fun getAllCharityRecordsFlow(): Flow<List<CharityRecordEntity>> = dao.getAllCharityRecordsFlow()
+    override fun getAllCharityRecordsFlow(): Flow<List<CharityRecordEntity>> = dao.getAllCharityRecordsFlow()
 
-    fun getAllZakatCalculationsFlow(): Flow<List<ZakatCalculationEntity>> = dao.getAllZakatCalculationsFlow()
+    override fun getAllZakatCalculationsFlow(): Flow<List<ZakatCalculationEntity>> = dao.getAllZakatCalculationsFlow()
 
-    suspend fun saveZakatCalculation(calculation: ZakatCalculationEntity): Long = withContext(Dispatchers.IO) {
+    override suspend fun saveZakatCalculation(calculation: ZakatCalculationEntity): Long = withContext(Dispatchers.IO) {
         dao.insertZakatCalculation(calculation)
     }
 
-    suspend fun recordCharityPayment(
+    override suspend fun recordCharityPayment(
         category: CharityCategory,
         recipientName: String,
         amountPaisa: Long,
@@ -508,7 +530,7 @@ internal class KametiZakatRepository(
         accountId: Long?,
         recordCashMovement: Boolean,
         note: String,
-        zakatCalculationId: Long? = null
+        zakatCalculationId: Long?
     ): Long = withContext(Dispatchers.IO) {
         require(amountPaisa > 0L) { "Charity amount must be positive" }
         dbProvider().withTransaction {
@@ -537,7 +559,9 @@ internal class KametiZakatRepository(
                 zakatCalculationId = if (category == CharityCategory.ZAKAT) zakatCalculationId else null,
                 note = note.trim()
             )
-            dao.insertCharityRecord(record)
+            val recordId = dao.insertCharityRecord(record)
+            LedgerInvariantChecker.verify(dao)
+            recordId
         }
     }
 }

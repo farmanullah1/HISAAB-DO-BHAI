@@ -16,7 +16,7 @@ import com.example.data.model.DebtDirection
 import com.example.data.model.DebtEventType
 import com.example.data.model.DebtKind
 import com.example.data.model.DebtWithDetails
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -64,9 +64,9 @@ object KarzSlipGenerator {
     ): String {
         val debt = debtDetails.debt
         val personName = debt.personName
-        val outstandingPkr = Money.formatPkr(debtDetails.outstandingPaisa)
-        val totalPkr = Money.formatPkr(debtDetails.totalPrincipalPaisa)
-        val repaidPkr = Money.formatPkr(debtDetails.totalRepaidPaisa)
+        val outstandingPkr = PkrFormatter.formatPaisa(debtDetails.outstandingPaisa)
+        val totalPkr = PkrFormatter.formatPaisa(debtDetails.totalPrincipalPaisa)
+        val repaidPkr = PkrFormatter.formatPaisa(debtDetails.totalRepaidPaisa)
         val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.US)
         val dueDateStr = debt.dueDateEpochMs?.let { dateFormatter.format(Date(it)) } ?: "Open date"
         val isGave = debt.direction == DebtDirection.I_GAVE
@@ -74,7 +74,7 @@ object KarzSlipGenerator {
         val itemLine = if (itemSummary != null) "\nItem / Service: $itemSummary" else ""
         val latestRepayment = debtDetails.events.lastOrNull { it.type == DebtEventType.REPAYMENT }
         val latestRepaymentStr = latestRepayment?.let {
-            "${Money.formatPkr(it.amountPaisa)} on ${dateFormatter.format(Date(it.dateEpochMs))}"
+            "${PkrFormatter.formatPaisa(it.amountPaisa)} on ${dateFormatter.format(Date(it.dateEpochMs))}"
         }
 
         if (mode == SlipMode.FINAL_SETTLEMENT && tone == ReminderTone.POLITE_BILINGUAL) {
@@ -199,11 +199,11 @@ Date Generated: ${dateFormatter.format(Date())}
                 sb.append("Interest/Markup: None (0% Qard Hasan)\n")
                 sb.append("Due Date: $dueDateStr\n\n")
                 sb.append("*HISTORY & REPAYMENTS:*\n")
-                sb.append("• Initial Debt (${dateFormatter.format(Date(debt.dateEpochMs))}): ${Money.formatPkr(debt.originalPrincipalPaisa)}\n")
+                sb.append("• Initial Debt (${dateFormatter.format(Date(debt.dateEpochMs))}): ${PkrFormatter.formatPaisa(debt.originalPrincipalPaisa)}\n")
 
                 debtDetails.events.forEach { event ->
                     val date = dateFormatter.format(Date(event.dateEpochMs))
-                    val amt = Money.formatPkr(event.amountPaisa)
+                    val amt = PkrFormatter.formatPaisa(event.amountPaisa)
                     val cleanNote = KarzCalculator.displayNote(event.note)
                     when (event.type) {
                         DebtEventType.REPAYMENT -> sb.append("• Repayment ($date): -$amt (${cleanNote.ifBlank { "Payment recorded" }})\n")
@@ -357,7 +357,7 @@ Date Generated: ${dateFormatter.format(Date())}
             textSize = 62f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(Money.formatPkr(debtDetails.outstandingPaisa), 130f, 605f, balanceAmountPaint)
+        canvas.drawText(PkrFormatter.formatPaisa(debtDetails.outstandingPaisa), 130f, 605f, balanceAmountPaint)
 
         // Summary Statistics Row
         val statLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -371,10 +371,10 @@ Date Generated: ${dateFormatter.format(Date())}
         }
 
         canvas.drawText("Total Principal:", 90f, 720f, statLabelPaint)
-        canvas.drawText(Money.formatPkr(debtDetails.totalPrincipalPaisa), 90f, 760f, statValPaint)
+        canvas.drawText(PkrFormatter.formatPaisa(debtDetails.totalPrincipalPaisa), 90f, 760f, statValPaint)
 
         canvas.drawText("Total Settled:", 380f, 720f, statLabelPaint)
-        canvas.drawText(Money.formatPkr(debtDetails.totalRepaidPaisa), 380f, 760f, statValPaint)
+        canvas.drawText(PkrFormatter.formatPaisa(debtDetails.totalRepaidPaisa), 380f, 760f, statValPaint)
 
         canvas.drawText("Due Date:", 650f, 720f, statLabelPaint)
         val dueDateText = debt.dueDateEpochMs?.let { dateFormatter.format(Date(it)) } ?: "Open"
@@ -526,13 +526,13 @@ Date Generated: ${dateFormatter.format(Date())}
         }
 
         canvas.drawText("TOTAL ADVANCE", 60f, 180f, statTitlePaint)
-        canvas.drawText(Money.formatPkr(debtDetails.totalPrincipalPaisa), 60f, 202f, statValuePaint)
+        canvas.drawText(PkrFormatter.formatPaisa(debtDetails.totalPrincipalPaisa), 60f, 202f, statValuePaint)
 
         canvas.drawText("TOTAL SETTLED", 220f, 180f, statTitlePaint)
-        canvas.drawText(Money.formatPkr(debtDetails.totalRepaidPaisa), 220f, 202f, statValuePaint)
+        canvas.drawText(PkrFormatter.formatPaisa(debtDetails.totalRepaidPaisa), 220f, 202f, statValuePaint)
 
         canvas.drawText("NET OUTSTANDING", 380f, 180f, statTitlePaint)
-        canvas.drawText(Money.formatPkr(debtDetails.outstandingPaisa), 380f, 202f, balanceValPaint)
+        canvas.drawText(PkrFormatter.formatPaisa(debtDetails.outstandingPaisa), 380f, 202f, balanceValPaint)
 
         canvas.drawText("TRANSACTION & REPAYMENT HISTORY", 40f, 255f, boldPaint)
         val tableHeadPaint = Paint().apply {
@@ -571,7 +571,7 @@ Date Generated: ${dateFormatter.format(Date())}
         canvas.drawText(shortDate.format(Date(debt.dateEpochMs)), 50f, curY, textPaint)
         canvas.drawText("Initial Entry", 140f, curY, boldPaint)
         canvas.drawText((itemSummary ?: debt.description).ifBlank { "Opening ledger balance" }.take(38), 260f, curY, textPaint)
-        canvas.drawText(Money.formatPkr(debt.originalPrincipalPaisa), 480f, curY, boldPaint)
+        canvas.drawText(PkrFormatter.formatPaisa(debt.originalPrincipalPaisa), 480f, curY, boldPaint)
         curY += 22f
 
         debtDetails.events.forEach { event ->
@@ -600,7 +600,7 @@ Date Generated: ${dateFormatter.format(Date())}
             val cleanNote = KarzCalculator.displayNote(event.note).ifBlank { "—" }.take(38)
             canvas.drawText(cleanNote, 260f, curY, textPaint)
             val isMinus = event.type == DebtEventType.REPAYMENT || event.type == DebtEventType.ADJUSTMENT || event.type == DebtEventType.WRITE_OFF
-            val amtStr = (if (isMinus) "- " else "+ ") + Money.formatPkr(event.amountPaisa)
+            val amtStr = (if (isMinus) "- " else "+ ") + PkrFormatter.formatPaisa(event.amountPaisa)
             canvas.drawText(amtStr, 480f, curY, textPaint)
             curY += 22f
         }

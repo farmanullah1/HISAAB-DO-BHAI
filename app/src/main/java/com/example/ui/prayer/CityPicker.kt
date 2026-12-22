@@ -32,7 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.example.R
 import com.example.core.prayer.City
 import com.example.core.prayer.PrayerCities
-import com.example.ui.components.ClayButton
+import com.example.ui.components.GlassButton
 import com.example.ui.components.HisaabSheet
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
@@ -192,7 +192,7 @@ fun CityPicker(
                         Text("Back to city list")
                     }
 
-                    ClayButton(
+                    GlassButton(
                         onClick = {
                             val lat = latVal
                             val lng = lngVal

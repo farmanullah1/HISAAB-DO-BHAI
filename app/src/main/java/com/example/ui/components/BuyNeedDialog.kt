@@ -36,7 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountEntity
 import com.example.data.model.NeedEntity
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 
@@ -56,7 +56,7 @@ fun BuyNeedDialog(
 
     val initialAmount = remember(need.expectedPricePaisa) {
         if (need.expectedPricePaisa != null && need.expectedPricePaisa > 0) {
-            Money.toDecimalString(need.expectedPricePaisa)
+            PkrFormatter.toDecimalString(need.expectedPricePaisa)
         } else {
             ""
         }
@@ -78,7 +78,7 @@ fun BuyNeedDialog(
             }
             GlassButton(
                 onClick = {
-                    val paisa = Money.parsePaisa(amountInput) ?: 0L
+                    val paisa = PkrFormatter.parsePaisa(amountInput) ?: 0L
                     if (paisa <= 0L) {
                         errorMessage = "Please enter a valid amount greater than 0"
                         return@GlassButton
@@ -113,7 +113,7 @@ fun BuyNeedDialog(
                     color = colors.inkSecondary
                 )
                 Text(
-                    text = Money.formatPkr(need.expectedPricePaisa),
+                    text = PkrFormatter.formatPaisa(need.expectedPricePaisa),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.ink

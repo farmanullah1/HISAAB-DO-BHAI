@@ -37,7 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.Motion
@@ -98,7 +98,7 @@ fun ClayBarChart(
             val currentGroup = selectedGroup
             if (currentGroup != null) {
                 Text(
-                    text = "${currentGroup.label}: In ${Money.formatPkr(currentGroup.incomePaisa)} · Ex ${Money.formatPkr(currentGroup.expensePaisa)}",
+                    text = "${currentGroup.label}: In ${PkrFormatter.formatPaisa(currentGroup.incomePaisa)} · Ex ${PkrFormatter.formatPaisa(currentGroup.expensePaisa)}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = colors.primary

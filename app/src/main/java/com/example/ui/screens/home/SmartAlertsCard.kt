@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.SmartAlertItem
 import com.example.core.finance.SmartAlertSeverity
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -53,7 +53,7 @@ fun SmartAlertsCard(
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
 
-    ClayCard(
+    GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("smart_alerts_card")

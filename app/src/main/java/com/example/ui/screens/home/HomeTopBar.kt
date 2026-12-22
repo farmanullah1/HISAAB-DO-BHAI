@@ -49,6 +49,8 @@ fun HomeTopBar(
     onOpenPrayer: () -> Unit,
     onOpenSearch: () -> Unit = {},
     onOpenCustomize: () -> Unit = {},
+    activeBookName: String? = null,
+    onOpenBooks: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -63,14 +65,26 @@ fun HomeTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Welcome back",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                if (activeBookName != null && onOpenBooks != null) {
+                    com.example.ui.components.BookSwitcherChip(
+                        activeBookName = activeBookName,
+                        onClick = onOpenBooks
+                    )
+                } else {
+                    Text(
+                        text = "Welcome back",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             Spacer(Modifier.height(3.dp))
             Row(
                 modifier = Modifier

@@ -61,8 +61,7 @@ import com.example.core.finance.SplitMode
 import com.example.core.money.PkrFormatter
 import com.example.data.model.AccountEntity
 import com.example.data.model.CategoryEntity
-import com.example.domain.Money
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.HisaabFilterChip
 import com.example.ui.components.HisaabFilterRow
@@ -127,10 +126,10 @@ fun BillSplitterScreen(
     }
     var submitAttempted by remember { mutableStateOf(false) }
 
-    val totalPaisa = Money.parsePaisa(totalText) ?: 0L
+    val totalPaisa = PkrFormatter.parsePaisa(totalText) ?: 0L
     val normalizedParticipants = remember(participants, customAmountTexts) {
         participants.map { p ->
-            val customPaisa = Money.parsePaisa(customAmountTexts[p.id].orEmpty()) ?: 0L
+            val customPaisa = PkrFormatter.parsePaisa(customAmountTexts[p.id].orEmpty()) ?: 0L
             p.copy(customAmountPaisa = customPaisa)
         }
     }
@@ -167,7 +166,7 @@ fun BillSplitterScreen(
                 verticalArrangement = Arrangement.spacedBy(Space.m)
             ) {
                 item {
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "BILL DETAILS",
                             style = MaterialTheme.typography.labelSmall,
@@ -225,7 +224,7 @@ fun BillSplitterScreen(
                 }
 
                 item {
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -439,7 +438,7 @@ fun BillSplitterScreen(
                 }
 
                 item {
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

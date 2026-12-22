@@ -19,6 +19,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.R
+import com.example.core.finance.QuietHoursPolicy
+import com.example.core.finance.QuietHoursPreset
 import com.example.core.money.PkrFormatter
 import com.example.data.database.HisaabDatabase
 import com.example.data.repository.DueRepository
@@ -110,12 +112,18 @@ class FinanceReminderWorker(
                 val repo = DueRepository(db.dao())
                 val dues = repo.upcomingOnce(fromDay = todayEpochDay, toDay = todayEpochDay, includeOverdue = true, limit = 50)
 
+                val quietPreset = QuietHoursPreset.fromNameOrDefault(
+                    context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
+                        .getString("quiet_hours_preset", null)
+                )
+                val inQuietHours = QuietHoursPolicy.isQuietNow(quietPreset)
+
                 val hasPostPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
                 val notificationsAllowed = hasPostPermission &&
                     NotificationManagerCompat.from(context).areNotificationsEnabled()
 
-                if (dues.isNotEmpty() && notificationsAllowed) {
+                if (dues.isNotEmpty() && notificationsAllowed && !inQuietHours) {
                     val pendingIntent = PendingIntent.getActivity(
                         context,
                         101,

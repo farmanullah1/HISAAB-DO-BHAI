@@ -63,7 +63,7 @@ import androidx.core.content.FileProvider
 import com.example.core.finance.TransactionTagCodec
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -178,7 +178,7 @@ fun TransactionDetailDialog(
                             onClick = {
                                 val shareText = "Hisaab Do Bhai Transaction:\n" +
                                     "Type: $typeTitle\n" +
-                                    "Amount: ${Money.formatPkr(tx.amountPaisa)}\n" +
+                                    "Amount: ${PkrFormatter.formatPaisa(tx.amountPaisa)}\n" +
                                     "Date: $formattedDate\n" +
                                     (item.categoryName?.let { "Category: $it\n" } ?: "") +
                                     (parsedNote.cleanNote.ifBlank { null }?.let { "Note: $it\n" } ?: "") +
@@ -242,7 +242,7 @@ fun TransactionDetailDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = if (privacyMode) "••••••" else Money.formatSigned(tx.amountPaisa, tx.type),
+                    text = if (privacyMode) "••••••" else PkrFormatter.formatSigned(tx.amountPaisa, tx.type),
                     style = MaterialTheme.typography.headlineLarge,
                     color = badgeTextColor,
                     fontWeight = FontWeight.Bold
@@ -597,7 +597,7 @@ fun TransactionDetailDialog(
             }
         ) {
             Text(
-                text = "Are you sure you want to delete this ${typeTitle.lowercase()} entry of ${Money.formatPkr(tx.amountPaisa)}? Account balances will adjust automatically.",
+                text = "Are you sure you want to delete this ${typeTitle.lowercase()} entry of ${PkrFormatter.formatPaisa(tx.amountPaisa)}? Account balances will adjust automatically.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkSecondary
             )

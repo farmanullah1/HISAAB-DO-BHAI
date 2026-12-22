@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.example.core.finance.TransactionTagCodec
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 import java.time.Instant
@@ -284,7 +284,7 @@ fun TransactionRow(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = if (privacyMode) "Rs ••••••" else Money.formatSigned(tx.amountPaisa, tx.type),
+                    text = if (privacyMode) "Rs ••••••" else PkrFormatter.formatSigned(tx.amountPaisa, tx.type),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = amountColor

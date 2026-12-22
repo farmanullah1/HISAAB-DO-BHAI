@@ -37,13 +37,14 @@ import com.example.core.finance.WalletActivityCalculator
 import com.example.data.model.AccountWithBalance
 import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.LocalHaptics
-import com.example.ui.components.clay
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.Elev
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+import com.example.ui.theme.hisaabGlass
 
 @Composable
 fun AccountsRow(
@@ -59,6 +60,7 @@ fun AccountsRow(
     val glass = HisaabTheme.glass
     val haptics = LocalHaptics.current
     val scrollState = rememberScrollState()
+    val maskedWalletIds = com.example.ui.theme.LocalMaskedWalletIds.current
 
     Row(
         modifier = modifier
@@ -73,10 +75,11 @@ fun AccountsRow(
         Box(
             modifier = Modifier
                 .heightIn(min = Sizes.minTouch)
-                .clay(
+                .hisaabGlass(
                     shape = allShape,
+                    variant = GlassVariant.Card,
                     elevation = if (isAllSelected) Elev.raised else Elev.card,
-                    color = if (isAllSelected) colors.primaryContainer else colors.surfaceRaised
+                    overrideColor = if (isAllSelected) colors.primaryContainer else null
                 )
                 .clip(allShape)
                 .clickable(role = Role.Tab) {
@@ -97,6 +100,8 @@ fun AccountsRow(
         accounts.forEach { accWithBal ->
             val isSelected = selectedAccountId == accWithBal.account.id
             val isPinned = accWithBal.account.id in pinnedWalletIds
+            val isMasked = privacyMode || accWithBal.account.id in maskedWalletIds
+            val isForeignCurrency = !com.example.core.money.CurrencyConverter.isBaseCurrency(accWithBal.account.currencyCode)
             val accShape = RoundedCornerShape(Radius.m)
 
             val parsedColor = try {
@@ -108,10 +113,11 @@ fun AccountsRow(
             Row(
                 modifier = Modifier
                     .heightIn(min = Sizes.minTouch)
-                    .clay(
+                    .hisaabGlass(
                         shape = accShape,
+                        variant = GlassVariant.Card,
                         elevation = if (isSelected) Elev.raised else Elev.card,
-                        color = if (isSelected) colors.primaryContainer else colors.surfaceRaised
+                        overrideColor = if (isSelected) colors.primaryContainer else null
                     )
                     .clip(accShape)
                     .clickable(role = Role.Tab) {
@@ -151,6 +157,14 @@ fun AccountsRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (isForeignCurrency) {
+                            Text(
+                                text = accWithBal.account.currencyCode,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) colors.onPrimaryContainer else colors.primary
+                            )
+                        }
                     }
 
                     Row(
@@ -159,7 +173,7 @@ fun AccountsRow(
                     ) {
                         AnimatedAmountText(
                             paisa = accWithBal.balancePaisa,
-                            hidden = privacyMode,
+                            hidden = isMasked,
                             style = AmountStyle.small,
                             color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary
                         )

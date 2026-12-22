@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -40,31 +39,6 @@ enum class GlassButtonVariant {
     Quiet,
     Danger,
     Accent
-}
-
-enum class ClayButtonVariant {
-    Primary,
-    Tonal,
-    Quiet,
-    Danger,
-    Accent;
-
-    internal fun toGlass(): GlassButtonVariant = when (this) {
-        Primary -> GlassButtonVariant.Primary
-        Tonal -> GlassButtonVariant.Tonal
-        Quiet -> GlassButtonVariant.Quiet
-        Danger -> GlassButtonVariant.Danger
-        Accent -> GlassButtonVariant.Accent
-    }
-}
-
-object ClayButtonStyle {
-    val Filled = ClayButtonVariant.Primary
-    val Primary = ClayButtonVariant.Primary
-    val Tonal = ClayButtonVariant.Tonal
-    val Quiet = ClayButtonVariant.Quiet
-    val Danger = ClayButtonVariant.Danger
-    val Accent = ClayButtonVariant.Accent
 }
 
 @Composable
@@ -225,31 +199,4 @@ fun GlassIconButton(
             }
         }
     }
-}
-
-@Composable
-fun ClayButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    variant: ClayButtonVariant = ClayButtonVariant.Primary,
-    style: ClayButtonVariant = variant,
-    enabled: Boolean = true,
-    loading: Boolean = false,
-    testTag: String = "clay_button",
-    leadingIcon: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit
-) {
-    val effectiveVariant = if (style != ClayButtonVariant.Primary) style else variant
-    GlassButton(
-        onClick = onClick,
-        modifier = modifier,
-        variant = effectiveVariant.toGlass(),
-        enabled = enabled,
-        loading = loading,
-        testTag = testTag,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        content = content
-    )
 }

@@ -10,6 +10,10 @@ import java.util.Locale
  * All amounts are stored as Long paisa (1 PKR = 100 paisa).
  * Floating-point numbers are strictly forbidden for monetary calculations.
  */
+@Deprecated(
+    message = "Use com.example.core.money.Money and com.example.core.money.PkrFormatter instead",
+    replaceWith = ReplaceWith("PkrFormatter", "com.example.core.money.PkrFormatter")
+)
 object Money {
 
     private val pkrFormat: DecimalFormat = run {

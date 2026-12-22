@@ -83,12 +83,10 @@ import com.example.core.dues.DueKind
 import com.example.core.dues.DueStatus
 import com.example.core.money.PkrFormatter
 import kotlinx.coroutines.flow.Flow
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonStyle
-import com.example.ui.components.ClayCard
-import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
+import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.components.InlineErrorText
@@ -365,7 +363,7 @@ private fun CalendarGridSection(
 ) {
     val colors = HisaabTheme.colors
 
-    ClayCard(modifier = Modifier.fillMaxWidth()) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         // Month Selector Header
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -656,7 +654,7 @@ private fun DueAgendaCard(
 ) {
     val colors = HisaabTheme.colors
 
-    ClayCard(modifier = Modifier.fillMaxWidth()) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.s),
@@ -734,9 +732,9 @@ private fun DueAgendaCard(
             }
 
             if (onConfirmRecurring != null) {
-                ClayButton(
+                GlassButton(
                     onClick = onConfirmRecurring,
-                    style = ClayButtonStyle.Primary,
+                    variant = GlassButtonVariant.Primary,
                     modifier = Modifier.testTag("dues_confirm_recurring_${item.sourceId}")
                 ) {
                     Text(text = "Confirm Paid")
@@ -759,9 +757,9 @@ private fun DueAgendaCard(
             }
 
             if (onCompleteReminder != null) {
-                ClayButton(
+                GlassButton(
                     onClick = onCompleteReminder,
-                    style = ClayButtonStyle.Primary,
+                    variant = GlassButtonVariant.Primary,
                     modifier = Modifier.testTag("dues_complete_reminder_${item.sourceId}")
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -771,9 +769,9 @@ private fun DueAgendaCard(
             }
 
             if (onOpen != null) {
-                ClayButton(
+                GlassButton(
                     onClick = onOpen,
-                    style = ClayButtonStyle.Tonal
+                    variant = GlassButtonVariant.Tonal
                 ) {
                     Text(text = "View details")
                 }

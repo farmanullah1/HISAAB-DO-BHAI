@@ -58,9 +58,9 @@ import com.example.data.model.DebtDirection
 import com.example.data.model.DebtKind
 import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
+import com.example.core.money.PkrFormatter
 import com.example.data.model.KarzSummary
-import com.example.domain.Money
-import com.example.ui.components.ClayEmptyState
+import com.example.ui.components.GlassEmptyState
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
@@ -329,7 +329,7 @@ fun KarzScreen(
                                             color = bannerColor
                                         )
                                         Text(
-                                            text = "Tap to open ${urgentDebt.debt.personName} (${if (privacyMode) "••••" else Money.formatPkr(urgentDebt.outstandingPaisa)})",
+                                            text = "Tap to open ${urgentDebt.debt.personName} (${if (privacyMode) "••••" else PkrFormatter.formatPaisa(urgentDebt.outstandingPaisa)})",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.inkSecondary,
                                             maxLines = 1,
@@ -418,7 +418,7 @@ fun KarzScreen(
                     if (filteredPeople.isEmpty()) {
                         item {
                             Box(modifier = Modifier.padding(horizontal = horizontalGutter)) {
-                                ClayEmptyState(
+                                GlassEmptyState(
                                     icon = Icons.Default.Handshake,
                                     title = "No person records yet",
                                     description = "Grouped balances across loans and items appear here once you add your first Karz entry.",
@@ -455,7 +455,7 @@ fun KarzScreen(
                 } else if (filteredDebts.isEmpty()) {
                     item {
                         Box(modifier = Modifier.padding(horizontal = horizontalGutter)) {
-                            ClayEmptyState(
+                            GlassEmptyState(
                                 icon = Icons.Default.Handshake,
                                 title = when (selectedTab) {
                                     KarzFilterTab.OWES_YOU -> "No active receivables"
@@ -609,8 +609,8 @@ private fun KarzPersonCard(
                 Text(
                     text = when {
                         privacyMode -> "Rs. ••••••"
-                        person.netBalancePaisa > 0L -> "+${Money.formatPkr(person.netBalancePaisa)} owed to you"
-                        person.netBalancePaisa < 0L -> "-${Money.formatPkr(-person.netBalancePaisa)} you owe"
+                        person.netBalancePaisa > 0L -> "+${PkrFormatter.formatPaisa(person.netBalancePaisa)} owed to you"
+                        person.netBalancePaisa < 0L -> "-${PkrFormatter.formatPaisa(-person.netBalancePaisa)} you owe"
                         else -> "Settled (Rs. 0)"
                     },
                     style = AmountStyle.row,
@@ -621,7 +621,7 @@ private fun KarzPersonCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text("Receivable / Payable", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                 Text(
-                    text = if (privacyMode) "•••• / ••••" else "${Money.formatPkr(person.totalReceivablePaisa)} / ${Money.formatPkr(person.totalPayablePaisa)}",
+                    text = if (privacyMode) "•••• / ••••" else "${PkrFormatter.formatPaisa(person.totalReceivablePaisa)} / ${PkrFormatter.formatPaisa(person.totalPayablePaisa)}",
                     style = AmountStyle.small,
                     color = colors.inkSecondary
                 )
@@ -847,7 +847,7 @@ fun DebtCard(
                             baseDesc
                         }
                     } else {
-                        Money.formatPkr(item.outstandingPaisa)
+                        PkrFormatter.formatPaisa(item.outstandingPaisa)
                     },
                     style = if (isItemService) MaterialTheme.typography.titleMedium else AmountStyle.large,
                     color = if (isGave) colors.income else colors.expense,
@@ -858,7 +858,7 @@ fun DebtCard(
                 if (isItemService && !privacyMode) {
                     val estPaisa = debt.estimatedValuePaisa ?: item.totalPrincipalPaisa
                     Text(
-                        text = "Est. value ${Money.formatPkr(estPaisa)} · Remaining ${Money.formatPkr(item.outstandingPaisa)}",
+                        text = "Est. value ${PkrFormatter.formatPaisa(estPaisa)} · Remaining ${PkrFormatter.formatPaisa(item.outstandingPaisa)}",
                         style = AmountStyle.small.copy(fontSize = 11.sp),
                         color = colors.inkSecondary
                     )
@@ -906,12 +906,12 @@ fun DebtCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (privacyMode) "Repaid: ••••••" else "Repaid: ${Money.formatPkr(item.totalRepaidPaisa)} (${(progress * 100).toInt()}%)",
+                    text = if (privacyMode) "Repaid: ••••••" else "Repaid: ${PkrFormatter.formatPaisa(item.totalRepaidPaisa)} (${(progress * 100).toInt()}%)",
                     style = AmountStyle.small.copy(fontSize = 11.sp),
                     color = colors.inkSecondary
                 )
                 Text(
-                    text = if (privacyMode) "Total: ••••••" else "Total: ${Money.formatPkr(item.totalPrincipalPaisa)}",
+                    text = if (privacyMode) "Total: ••••••" else "Total: ${PkrFormatter.formatPaisa(item.totalPrincipalPaisa)}",
                     style = AmountStyle.small.copy(fontSize = 11.sp),
                     color = colors.inkSecondary
                 )

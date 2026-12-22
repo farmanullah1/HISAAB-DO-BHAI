@@ -52,7 +52,9 @@ data class KametiEntity(
     val note: String = "",
     val archived: Boolean = false,
     val createdAtEpochMs: Long = System.currentTimeMillis(),
-    val updatedAtEpochMs: Long = System.currentTimeMillis()
+    val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    val memberRosterJson: String? = null,
+    val customIntervalDays: Int? = null
 )
 
 @Entity(
@@ -81,7 +83,8 @@ data class KametiContributionEntity(
     val paidPaisa: Long = 0,
     val status: ContributionStatus = ContributionStatus.PENDING,
     val lastPaidDateEpochDay: Long? = null,
-    val note: String = ""
+    val note: String = "",
+    val receiptRelativePath: String? = null
 )
 
 @Entity(

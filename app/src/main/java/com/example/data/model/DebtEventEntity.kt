@@ -40,5 +40,7 @@ data class DebtEventEntity(
     val accountId: Long? = null,
     val transactionId: Long? = null,
     val receiptPath: String? = null,
-    val createdAtEpochMs: Long = System.currentTimeMillis()
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val itemQuantity: Double? = null,
+    val itemUnit: String = ""
 )

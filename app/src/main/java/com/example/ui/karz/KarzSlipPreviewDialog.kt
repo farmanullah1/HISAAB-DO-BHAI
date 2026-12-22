@@ -53,7 +53,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.DebtKind
 import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
@@ -271,7 +271,7 @@ fun KarzSlipPreviewDialog(
                             color = colors.inkSecondary
                         )
                         Text(
-                            text = Money.formatPkr(debtDetails.outstandingPaisa),
+                            text = PkrFormatter.formatPaisa(debtDetails.outstandingPaisa),
                             style = AmountStyle.row,
                             fontWeight = FontWeight.Bold,
                             color = colors.ink

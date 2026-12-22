@@ -1,12 +1,25 @@
 package com.example.data.repository
 
 import android.content.Context
+import com.example.core.finance.HeroDateWindow
 import com.example.core.finance.HomeDashboardConfigCodec
+import com.example.core.finance.HomeQuickActionKey
 import com.example.core.finance.HomeSectionItemConfig
+import com.example.core.finance.KeypadIncrementPreset
+import com.example.core.finance.QuietHoursPreset
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.DateDisplayPrefs
+import com.example.core.i18n.WeekStartDay
+import com.example.core.money.CurrencyStyle
+import com.example.core.money.MoneyFormatConfig
+import com.example.core.money.NumberGrouping
 import com.example.core.sms.CustomBankRule
 import com.example.core.sms.CustomBankRuleCodec
 import com.example.ui.theme.AccentPreset
+import com.example.ui.theme.FontScalePreset
+import com.example.ui.theme.GlassIntensityPreset
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.UiDensityPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -164,6 +177,156 @@ internal class AppPreferencesStore(context: Context) {
         _customBankRules.value = updated
     }
 
+    private val _heroDateWindow = MutableStateFlow(readHeroDateWindow())
+    val heroDateWindow: Flow<HeroDateWindow> = _heroDateWindow
+
+    fun setHeroDateWindow(window: HeroDateWindow) {
+        prefs.edit().putString("hero_date_window", window.name).apply()
+        _heroDateWindow.value = window
+    }
+
+    private val _appLanguage = MutableStateFlow(readAppLanguage())
+    val appLanguage: Flow<AppLanguage> = _appLanguage
+
+    fun setAppLanguage(language: AppLanguage) {
+        prefs.edit().putString("app_language", language.name).apply()
+        _appLanguage.value = language
+    }
+
+    private val _backupReminderSnoozeUntilEpochMs = MutableStateFlow(
+        prefs.getLong("backup_reminder_snooze_until_epoch_ms", -1L).takeIf { it > 0L }
+    )
+    val backupReminderSnoozeUntilEpochMs: Flow<Long?> = _backupReminderSnoozeUntilEpochMs
+
+    fun snoozeBackupReminderUntil(epochMs: Long?) {
+        if (epochMs == null || epochMs <= 0L) {
+            prefs.edit().remove("backup_reminder_snooze_until_epoch_ms").apply()
+            _backupReminderSnoozeUntilEpochMs.value = null
+        } else {
+            prefs.edit().putLong("backup_reminder_snooze_until_epoch_ms", epochMs).apply()
+            _backupReminderSnoozeUntilEpochMs.value = epochMs
+        }
+    }
+
+    // --- Room v9 Customization Presets ---
+    private val _activeLedgerId = MutableStateFlow(prefs.getLong("active_ledger_id", 1L).coerceAtLeast(1L))
+    val activeLedgerId: Flow<Long> = _activeLedgerId
+
+    fun setActiveLedgerId(ledgerId: Long) {
+        val safe = ledgerId.coerceAtLeast(1L)
+        prefs.edit().putLong("active_ledger_id", safe).apply()
+        _activeLedgerId.value = safe
+    }
+
+    private val _moneyFormatConfig = MutableStateFlow(readMoneyFormatConfig())
+    val moneyFormatConfig: Flow<MoneyFormatConfig> = _moneyFormatConfig
+
+    fun setMoneyFormatConfig(config: MoneyFormatConfig) {
+        prefs.edit()
+            .putString("currency_style", config.style.name)
+            .putString("number_grouping", config.grouping.name)
+            .putBoolean("show_decimals", config.showDecimals)
+            .apply()
+        _moneyFormatConfig.value = config
+    }
+
+    private val _dateDisplayPrefs = MutableStateFlow(readDateDisplayPrefs())
+    val dateDisplayPrefs: Flow<DateDisplayPrefs> = _dateDisplayPrefs
+
+    fun setDateDisplayPrefs(value: DateDisplayPrefs) {
+        prefs.edit()
+            .putBoolean("show_hijri_everywhere", value.showHijriEverywhere)
+            .putString("week_start_day", value.weekStartDay.name)
+            .apply()
+        _dateDisplayPrefs.value = value
+    }
+
+    private val _budgetCycleStartDay = MutableStateFlow(prefs.getInt("budget_cycle_start_day", 1).coerceIn(1, 28))
+    val budgetCycleStartDay: Flow<Int> = _budgetCycleStartDay
+
+    fun setBudgetCycleStartDay(day: Int) {
+        val safe = day.coerceIn(1, 28)
+        prefs.edit().putInt("budget_cycle_start_day", safe).apply()
+        _budgetCycleStartDay.value = safe
+    }
+
+    private val _glassIntensity = MutableStateFlow(readGlassIntensity())
+    val glassIntensity: Flow<GlassIntensityPreset> = _glassIntensity
+
+    fun setGlassIntensity(preset: GlassIntensityPreset) {
+        prefs.edit()
+            .putString("glass_intensity", preset.name)
+            .putBoolean("reduce_transparency", preset == GlassIntensityPreset.SOLID)
+            .apply()
+        _glassIntensity.value = preset
+        _reduceTransparency.value = (preset == GlassIntensityPreset.SOLID)
+    }
+
+    private val _uiDensity = MutableStateFlow(readUiDensity())
+    val uiDensity: Flow<UiDensityPreset> = _uiDensity
+
+    fun setUiDensity(preset: UiDensityPreset) {
+        prefs.edit().putString("ui_density", preset.name).apply()
+        _uiDensity.value = preset
+    }
+
+    private val _fontScalePreset = MutableStateFlow(readFontScalePreset())
+    val fontScalePreset: Flow<FontScalePreset> = _fontScalePreset
+
+    fun setFontScalePreset(preset: FontScalePreset) {
+        prefs.edit().putString("font_scale_preset", preset.name).apply()
+        _fontScalePreset.value = preset
+    }
+
+    private val _homeQuickActions = MutableStateFlow(
+        HomeQuickActionKey.decode(prefs.getString("home_quick_actions", null))
+    )
+    val homeQuickActions: Flow<List<HomeQuickActionKey>> = _homeQuickActions
+
+    fun setHomeQuickActions(actions: List<HomeQuickActionKey>) {
+        val safe = (actions + HomeQuickActionKey.DEFAULT_SLOTS).distinct().take(4)
+        prefs.edit().putString("home_quick_actions", HomeQuickActionKey.encode(safe)).apply()
+        _homeQuickActions.value = safe
+    }
+
+    private val _keypadPreset = MutableStateFlow(
+        KeypadIncrementPreset.fromNameOrDefault(prefs.getString("keypad_preset", null))
+    )
+    val keypadPreset: Flow<KeypadIncrementPreset> = _keypadPreset
+
+    fun setKeypadPreset(preset: KeypadIncrementPreset) {
+        prefs.edit().putString("keypad_preset", preset.name).apply()
+        _keypadPreset.value = preset
+    }
+
+    private val _maskedWalletIds = MutableStateFlow(readMaskedWalletIds())
+    val maskedWalletIds: Flow<Set<Long>> = _maskedWalletIds
+
+    fun toggleMaskedWallet(accountId: Long) {
+        val current = _maskedWalletIds.value
+        val updated = if (accountId in current) current - accountId else current + accountId
+        prefs.edit().putStringSet("masked_wallet_ids", updated.map { it.toString() }.toSet()).apply()
+        _maskedWalletIds.value = updated
+    }
+
+    private val _quietHoursPreset = MutableStateFlow(
+        QuietHoursPreset.fromNameOrDefault(prefs.getString("quiet_hours_preset", null))
+    )
+    val quietHoursPreset: Flow<QuietHoursPreset> = _quietHoursPreset
+
+    fun setQuietHoursPreset(preset: QuietHoursPreset) {
+        prefs.edit().putString("quiet_hours_preset", preset.name).apply()
+        _quietHoursPreset.value = preset
+    }
+
+    private val _quietHoursBypassPrayer = MutableStateFlow(prefs.getBoolean("quiet_hours_bypass_prayer", true))
+    val quietHoursBypassPrayer: Flow<Boolean> = _quietHoursBypassPrayer
+
+    fun setQuietHoursBypassPrayer(bypass: Boolean) {
+        prefs.edit().putBoolean("quiet_hours_bypass_prayer", bypass).apply()
+        _quietHoursBypassPrayer.value = bypass
+    }
+
     fun isSeededV2(): Boolean = prefs.getBoolean("hisaab_seeded_v2", false)
 
     fun markSeededV2() {
@@ -191,7 +354,72 @@ internal class AppPreferencesStore(context: Context) {
         _recentPlanRoutes.value = readRecentPlanRoutes()
         _pinnedWalletIds.value = readPinnedWalletIds()
         _customBankRules.value = readCustomBankRules()
+        _heroDateWindow.value = readHeroDateWindow()
+        _appLanguage.value = readAppLanguage()
+        _backupReminderSnoozeUntilEpochMs.value =
+            prefs.getLong("backup_reminder_snooze_until_epoch_ms", -1L).takeIf { it > 0L }
+        _activeLedgerId.value = prefs.getLong("active_ledger_id", 1L).coerceAtLeast(1L)
+        _moneyFormatConfig.value = readMoneyFormatConfig()
+        _dateDisplayPrefs.value = readDateDisplayPrefs()
+        _budgetCycleStartDay.value = prefs.getInt("budget_cycle_start_day", 1).coerceIn(1, 28)
+        _glassIntensity.value = readGlassIntensity()
+        _uiDensity.value = readUiDensity()
+        _fontScalePreset.value = readFontScalePreset()
+        _homeQuickActions.value = HomeQuickActionKey.decode(prefs.getString("home_quick_actions", null))
+        _keypadPreset.value = KeypadIncrementPreset.fromNameOrDefault(prefs.getString("keypad_preset", null))
+        _maskedWalletIds.value = readMaskedWalletIds()
+        _quietHoursPreset.value = QuietHoursPreset.fromNameOrDefault(prefs.getString("quiet_hours_preset", null))
+        _quietHoursBypassPrayer.value = prefs.getBoolean("quiet_hours_bypass_prayer", true)
     }
+
+    private fun readMoneyFormatConfig(): MoneyFormatConfig {
+        val style = runCatching {
+            CurrencyStyle.valueOf(prefs.getString("currency_style", CurrencyStyle.SYMBOL.name) ?: CurrencyStyle.SYMBOL.name)
+        }.getOrDefault(CurrencyStyle.SYMBOL)
+        val grouping = runCatching {
+            NumberGrouping.valueOf(prefs.getString("number_grouping", NumberGrouping.LAKH_CRORE.name) ?: NumberGrouping.LAKH_CRORE.name)
+        }.getOrDefault(NumberGrouping.LAKH_CRORE)
+        val showDecimals = prefs.getBoolean("show_decimals", false)
+        return MoneyFormatConfig(style = style, grouping = grouping, showDecimals = showDecimals)
+    }
+
+    private fun readDateDisplayPrefs(): DateDisplayPrefs = DateDisplayPrefs(
+        showHijriEverywhere = prefs.getBoolean("show_hijri_everywhere", false),
+        weekStartDay = WeekStartDay.fromNameOrDefault(prefs.getString("week_start_day", null))
+    )
+
+    private fun readGlassIntensity(): GlassIntensityPreset {
+        val raw = prefs.getString("glass_intensity", null)
+        return if (raw != null) {
+            GlassIntensityPreset.fromNameOrDefault(raw)
+        } else if (prefs.getBoolean("reduce_transparency", false)) {
+            GlassIntensityPreset.SOLID
+        } else {
+            GlassIntensityPreset.RICH
+        }
+    }
+
+    private fun readUiDensity(): UiDensityPreset =
+        UiDensityPreset.fromNameOrDefault(prefs.getString("ui_density", null))
+
+    private fun readFontScalePreset(): FontScalePreset =
+        FontScalePreset.fromNameOrDefault(prefs.getString("font_scale_preset", null))
+
+    private fun readMaskedWalletIds(): Set<Long> =
+        prefs.getStringSet("masked_wallet_ids", emptySet())
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.toSet()
+            ?: emptySet()
+
+    private fun readAppLanguage(): AppLanguage =
+        AppLanguage.fromNameOrDefault(prefs.getString("app_language", AppLanguage.ENGLISH.name))
+
+    private fun readHeroDateWindow(): HeroDateWindow = runCatching {
+        HeroDateWindow.valueOf(
+            prefs.getString("hero_date_window", HeroDateWindow.CALENDAR_MONTH.name)
+                ?: HeroDateWindow.CALENDAR_MONTH.name
+        )
+    }.getOrDefault(HeroDateWindow.CALENDAR_MONTH)
 
     private fun readCustomBankRules(): List<CustomBankRule> =
         CustomBankRuleCodec.decodeList(prefs.getString("custom_bank_rules_json", null))

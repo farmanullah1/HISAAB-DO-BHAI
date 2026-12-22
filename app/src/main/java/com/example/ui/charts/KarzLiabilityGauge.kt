@@ -40,7 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.KarzSummary
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.LocalReduceMotion
@@ -197,7 +197,7 @@ fun KarzLiabilityGauge(
                         color = colors.inkSecondary
                     )
                     Text(
-                        text = Money.formatPkr(kotlin.math.abs(netBalance)),
+                        text = PkrFormatter.formatPaisa(kotlin.math.abs(netBalance)),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = when {
@@ -234,7 +234,7 @@ fun KarzLiabilityGauge(
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
                         Text("I Gave (Receivable)", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
-                        Text(Money.formatPkr(receivables), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.ink)
+                        Text(PkrFormatter.formatPaisa(receivables), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.ink)
                     }
                 }
 
@@ -253,7 +253,7 @@ fun KarzLiabilityGauge(
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
                         Text("I Took (Payable)", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
-                        Text(Money.formatPkr(payables), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.ink)
+                        Text(PkrFormatter.formatPaisa(payables), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.ink)
                     }
                 }
             }

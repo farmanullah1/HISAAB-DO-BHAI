@@ -1,5 +1,6 @@
 package com.example.core.finance
 
+import com.example.core.money.PkrFormatter
 import com.example.data.model.DebtDirection
 import com.example.data.model.DebtEntity
 import com.example.data.model.DebtEventEntity
@@ -7,7 +8,6 @@ import com.example.data.model.DebtEventType
 import com.example.data.model.DebtKind
 import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
-import com.example.domain.Money
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.SimpleDateFormat
@@ -70,11 +70,14 @@ object KarzCalculator {
         return match.groupValues.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0.0 }
     }
 
+    fun resolveEventQuantity(event: DebtEventEntity): Double? =
+        event.itemQuantity?.takeIf { it > 0.0 } ?: parseQuantityDelta(event.note)
+
     fun displayNote(note: String): String {
         return note.replace(qtyTagRegex, "").trim()
     }
 
-    fun encodeQuantityNote(
+    fun formatHumanQuantityNote(
         userNote: String,
         quantityDelta: Double?,
         unit: String,
@@ -93,7 +96,21 @@ object KarzCalculator {
                 append(unit.trim())
             }
         }
-        val body = if (cleanUserNote.isNotBlank()) "$prefix · $cleanUserNote" else prefix
+        return if (cleanUserNote.isNotBlank()) "$prefix · $cleanUserNote" else prefix
+    }
+
+    fun encodeQuantityNote(
+        userNote: String,
+        quantityDelta: Double?,
+        unit: String,
+        isReturn: Boolean
+    ): String {
+        val cleanUserNote = displayNote(userNote)
+        if (quantityDelta == null || quantityDelta <= 0.0) {
+            return cleanUserNote
+        }
+        val formattedQty = formatQuantity(quantityDelta)
+        val body = formatHumanQuantityNote(cleanUserNote, quantityDelta, unit, isReturn)
         return "$body [qty:$formattedQty]"
     }
 
@@ -122,15 +139,15 @@ object KarzCalculator {
         val initialQty = roundQuantity(debt.itemQuantity)
         val addedQty = roundQuantity(
             events.filter { it.type == DebtEventType.ADDITIONAL_ADVANCE }
-                .sumOf { parseQuantityDelta(it.note) ?: 0.0 }
+                .sumOf { resolveEventQuantity(it) ?: 0.0 }
         )
         val totalQty = roundQuantity(initialQty + addedQty)
 
         val repaymentEvents = events.filter { it.type == DebtEventType.REPAYMENT }
         val explicitReturned = roundQuantity(
-            repaymentEvents.sumOf { parseQuantityDelta(it.note) ?: 0.0 }
+            repaymentEvents.sumOf { resolveEventQuantity(it) ?: 0.0 }
         )
-        val hasUnlabeledRepayment = repaymentEvents.any { parseQuantityDelta(it.note) == null }
+        val hasUnlabeledRepayment = repaymentEvents.any { resolveEventQuantity(it) == null }
 
         val advances = events.filter { it.type == DebtEventType.ADDITIONAL_ADVANCE }.sumOf { it.amountPaisa }
         val totalPrincipal = debt.originalPrincipalPaisa + advances
@@ -140,7 +157,7 @@ object KarzCalculator {
             debt.status == DebtStatus.SETTLED || debt.status == DebtStatus.WRITTEN_OFF -> totalQty
             !hasUnlabeledRepayment -> explicitReturned.coerceAtMost(totalQty)
             totalPrincipal > 0L -> {
-                // Fallback for legacy item repayments created before explicit quantity tags
+                // Fallback for legacy item repayments created before explicit quantity columns/tags
                 val est = BigDecimal.valueOf(totalQty)
                     .multiply(BigDecimal.valueOf(totalRepaid))
                     .divide(BigDecimal.valueOf(totalPrincipal), 6, RoundingMode.HALF_UP)
@@ -263,7 +280,7 @@ object KarzCalculator {
                 kindLabel,
                 debt.status.name,
                 dateFmt.format(Date(debt.dateEpochMs)),
-                Money.toDecimalString(debtDetails.outstandingPaisa),
+                PkrFormatter.toDecimalString(debtDetails.outstandingPaisa),
                 remainingQtyStr,
                 debt.itemUnit,
                 debt.description.ifBlank { debt.itemDescription },
@@ -273,7 +290,7 @@ object KarzCalculator {
         )
 
         debtDetails.events.forEach { ev ->
-            val evQty = parseQuantityDelta(ev.note)?.let { formatQuantity(it) }.orEmpty()
+            val evQty = resolveEventQuantity(ev)?.let { formatQuantity(it) }.orEmpty()
             sb.appendLine(
                 listOf(
                     "EVENT",
@@ -282,9 +299,9 @@ object KarzCalculator {
                     kindLabel,
                     ev.type.name,
                     dateFmt.format(Date(ev.dateEpochMs)),
-                    Money.toDecimalString(ev.amountPaisa),
+                    PkrFormatter.toDecimalString(ev.amountPaisa),
                     evQty,
-                    debt.itemUnit,
+                    ev.itemUnit.ifBlank { debt.itemUnit },
                     displayNote(ev.note),
                     walletLabel,
                     interestLabel
@@ -302,12 +319,12 @@ object KarzCalculator {
         if (person.phoneNumber.isNotBlank()) {
             sb.append("Phone: ${person.phoneNumber}\n")
         }
-        sb.append("Receivable (Owes You): ${Money.formatPkr(person.totalReceivablePaisa)}\n")
-        sb.append("Payable (You Owe): ${Money.formatPkr(person.totalPayablePaisa)}\n")
+        sb.append("Receivable (Owes You): ${PkrFormatter.format(person.totalReceivablePaisa)}\n")
+        sb.append("Payable (You Owe): ${PkrFormatter.format(person.totalPayablePaisa)}\n")
         val netLabel = when {
-            person.netBalancePaisa > 0L -> "${Money.formatPkr(person.netBalancePaisa)} owed to you"
-            person.netBalancePaisa < 0L -> "${Money.formatPkr(-person.netBalancePaisa)} owed by you"
-            else -> "Balanced (Rs. 0)"
+            person.netBalancePaisa > 0L -> "${PkrFormatter.format(person.netBalancePaisa)} owed to you"
+            person.netBalancePaisa < 0L -> "${PkrFormatter.format(-person.netBalancePaisa)} owed by you"
+            else -> "Balanced (₨ 0)"
         }
         sb.append("Net Position: $netLabel\n")
         sb.append("Active Records: ${person.activeCount} · Settled: ${person.settledCount}\n")
@@ -319,7 +336,7 @@ object KarzCalculator {
             val qtySuffix = item.quantityBreakdown?.let {
                 " (${formatQuantity(it.remainingQuantity)}/${formatQuantity(it.totalQuantity)} ${it.unit} left)".trim()
             }.orEmpty()
-            sb.append("• ${dateFmt.format(Date(item.debt.dateEpochMs))} · $dir · $label$qtySuffix — Outstanding: ${Money.formatPkr(item.outstandingPaisa)} [$status]\n")
+            sb.append("• ${dateFmt.format(Date(item.debt.dateEpochMs))} · $dir · $label$qtySuffix — Outstanding: ${PkrFormatter.format(item.outstandingPaisa)} [$status]\n")
         }
         sb.append("Generated offline via Hisaab Do Bhai (${dateFmt.format(Date())})")
         return sb.toString()
@@ -341,9 +358,9 @@ object KarzCalculator {
                     dateFmt.format(Date(item.debt.dateEpochMs)),
                     item.debt.dueDateEpochMs?.let { dateFmt.format(Date(it)) }.orEmpty(),
                     item.debt.itemDescription.ifBlank { item.debt.description },
-                    Money.toDecimalString(item.totalPrincipalPaisa),
-                    Money.toDecimalString(item.totalRepaidPaisa),
-                    Money.toDecimalString(item.outstandingPaisa),
+                    PkrFormatter.toDecimalString(item.totalPrincipalPaisa),
+                    PkrFormatter.toDecimalString(item.totalRepaidPaisa),
+                    PkrFormatter.toDecimalString(item.outstandingPaisa),
                     breakdown?.let { formatQuantity(it.remainingQuantity) }.orEmpty(),
                     breakdown?.let { formatQuantity(it.totalQuantity) }.orEmpty(),
                     item.debt.itemUnit

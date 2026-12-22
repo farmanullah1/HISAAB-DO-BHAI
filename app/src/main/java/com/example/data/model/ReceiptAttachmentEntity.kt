@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "receipt_attachments",
-    indices = [Index("transactionId")]
+    indices = [Index("transactionId"), Index("warrantyExpiryEpochDay")]
 )
 data class ReceiptAttachmentEntity(
     @PrimaryKey(autoGenerate = true)
@@ -15,5 +15,10 @@ data class ReceiptAttachmentEntity(
     val localRelativePath: String,
     val mimeType: String = "image/jpeg",
     val fileSizeBytes: Long = 0L,
-    val createdAtEpochMs: Long = System.currentTimeMillis()
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val warrantyItemName: String? = null,
+    val vendorName: String? = null,
+    val warrantyExpiryEpochDay: Long? = null,
+    val warrantyReminderEnabled: Boolean = false,
+    val linkedReminderId: Long? = null
 )

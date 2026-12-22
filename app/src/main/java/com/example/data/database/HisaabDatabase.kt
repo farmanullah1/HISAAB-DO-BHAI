@@ -33,6 +33,10 @@ import com.example.data.model.AppSettingEntity
 import com.example.data.model.TxnTemplateEntity
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.model.GoalEntryEntity
+import com.example.data.model.LedgerBookEntity
+import com.example.data.model.PaydayRuleEntity
+import com.example.data.model.QadaPrayerLogEntity
+import com.example.data.model.RamadanPlanEntity
 import com.example.data.database.PrayerDao
 import com.example.data.database.SettingDao
 import com.example.data.database.TemplateDao
@@ -265,6 +269,261 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
     }
 }
 
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    private val qtyTagRegex = Regex("""\s*\[qty:(\d+(?:\.\d+)?)\]\s*$""")
+    private val membersTagRegex = Regex("""\s*\[members:([^\]]*)\]""")
+    private val intervalTagRegex = Regex("""\s*\[interval_days:(\d+)\]""")
+    private val receiptTagRegex = Regex("""\s*\[receipt:([^\]]+)\]""")
+
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Add allowOverdraft column to accounts (defaults to false / 0)
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `allowOverdraft` INTEGER NOT NULL DEFAULT 0")
+
+        // 2. Add typed itemQuantity and itemUnit columns to debt_events and backfill [qty:...] notes
+        db.execSQL("ALTER TABLE `debt_events` ADD COLUMN `itemQuantity` REAL DEFAULT NULL")
+        db.execSQL("ALTER TABLE `debt_events` ADD COLUMN `itemUnit` TEXT NOT NULL DEFAULT ''")
+
+        val debtEventUpdates = mutableListOf<Array<Any?>>()
+        db.query(
+            """
+            SELECT de.id, de.note, COALESCE(d.itemUnit, '')
+            FROM debt_events de
+            LEFT JOIN debts d ON d.id = de.debtId
+            """.trimIndent()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                val rawNote = cursor.getString(1) ?: ""
+                val parentUnit = (cursor.getString(2) ?: "").trim()
+                val qtyMatch = qtyTagRegex.find(rawNote)
+                val qty = qtyMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0.0 }
+                val cleanNote = rawNote.replace(qtyTagRegex, "").trim()
+                if (qty != null || parentUnit.isNotEmpty() || cleanNote != rawNote) {
+                    debtEventUpdates += arrayOf(qty, parentUnit, cleanNote, id)
+                }
+            }
+        }
+        debtEventUpdates.forEach { params ->
+            db.execSQL(
+                "UPDATE `debt_events` SET `itemQuantity` = ?, `itemUnit` = ?, `note` = ? WHERE `id` = ?",
+                params
+            )
+        }
+
+        // 3. Add typed memberRosterJson and customIntervalDays columns to kameti and backfill note tags
+        db.execSQL("ALTER TABLE `kameti` ADD COLUMN `memberRosterJson` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `kameti` ADD COLUMN `customIntervalDays` INTEGER DEFAULT NULL")
+
+        val kametiUpdates = mutableListOf<Array<Any?>>()
+        db.query("SELECT id, note FROM kameti").use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                val rawNote = cursor.getString(1) ?: ""
+                val membersMatch = membersTagRegex.find(rawNote)
+                val rawMembers = membersMatch?.groupValues?.getOrNull(1)
+                    ?.split("|")
+                    ?.map { it.trim() }
+                    .orEmpty()
+                val rosterJson = if (rawMembers.any { it.isNotBlank() }) {
+                    org.json.JSONArray(rawMembers).toString()
+                } else {
+                    null
+                }
+                val intervalMatch = intervalTagRegex.find(rawNote)
+                val intervalDays = intervalMatch?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..365 }
+                val cleanNote = rawNote
+                    .replace(membersTagRegex, "")
+                    .replace(intervalTagRegex, "")
+                    .trim()
+                if (rosterJson != null || intervalDays != null || cleanNote != rawNote) {
+                    kametiUpdates += arrayOf(rosterJson, intervalDays, cleanNote, id)
+                }
+            }
+        }
+        kametiUpdates.forEach { params ->
+            db.execSQL(
+                "UPDATE `kameti` SET `memberRosterJson` = ?, `customIntervalDays` = ?, `note` = ? WHERE `id` = ?",
+                params
+            )
+        }
+
+        // 4. Add typed receiptRelativePath column to kameti_contribution and backfill [receipt:...]
+        db.execSQL("ALTER TABLE `kameti_contribution` ADD COLUMN `receiptRelativePath` TEXT DEFAULT NULL")
+
+        val contribUpdates = mutableListOf<Array<Any?>>()
+        db.query("SELECT id, note FROM kameti_contribution").use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                val rawNote = cursor.getString(1) ?: ""
+                val receiptMatch = receiptTagRegex.find(rawNote)
+                val receiptPath = receiptMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+                val cleanNote = rawNote.replace(receiptTagRegex, "").trim()
+                if (receiptPath != null || cleanNote != rawNote) {
+                    contribUpdates += arrayOf(receiptPath, cleanNote, id)
+                }
+            }
+        }
+        contribUpdates.forEach { params ->
+            db.execSQL(
+                "UPDATE `kameti_contribution` SET `receiptRelativePath` = ?, `note` = ? WHERE `id` = ?",
+                params
+            )
+        }
+
+        // 5. Audit & clean any corrupt pre-v7 transactions that would violate CHECK constraints
+        val now = System.currentTimeMillis()
+        val corruptTxIds = mutableListOf<Pair<Long, Long>>()
+        db.query(
+            """
+            SELECT id, amountPaisa FROM `transactions`
+            WHERE `amountPaisa` <= 0
+               OR (`type` IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT') AND (`fromAccountId` IS NULL OR `toAccountId` IS NOT NULL))
+               OR (`type` IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN') AND (`toAccountId` IS NULL OR `fromAccountId` IS NOT NULL))
+               OR (`type` = 'TRANSFER' AND (`fromAccountId` IS NULL AND `toAccountId` IS NULL))
+               OR (`type` = 'TRANSFER' AND `fromAccountId` IS NOT NULL AND `toAccountId` IS NOT NULL AND `fromAccountId` = `toAccountId`)
+            """.trimIndent()
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                corruptTxIds += (cursor.getLong(0) to cursor.getLong(1))
+            }
+        }
+        corruptTxIds.forEach { (txId, amount) ->
+            db.execSQL(
+                "INSERT INTO `audit_log` (`createdAtEpochMs`, `entityType`, `entityId`, `action`, `amountPaisa`) VALUES (?, 'MIGRATION_6_7_QUARANTINE', ?, 'DROPPED_INVALID_TX', ?)",
+                arrayOf<Any?>(now, txId, amount)
+            )
+            db.execSQL("DELETE FROM `transactions` WHERE `id` = ?", arrayOf<Any?>(txId))
+        }
+
+        // 6. Rebuild transactions with CHECK constraints and active transfer-leg uniqueness triggers
+        HisaabDatabase.installTransactionConstraintsAndTriggers(db, preserveExistingRows = true)
+    }
+}
+
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Wallet-scoped reserved funds (NULL = global across all accounts)
+        db.execSQL("ALTER TABLE `reserved_amounts` ADD COLUMN `accountId` INTEGER DEFAULT NULL")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_reserved_amounts_accountId` ON `reserved_amounts` (`accountId`)")
+
+        // 2. Monthly category budget envelope rollover fields
+        db.execSQL("ALTER TABLE `category_budget` ADD COLUMN `rolloverEnabled` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `category_budget` ADD COLUMN `carryoverPaisa` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Multi-ledger books table with default Personal book (#1)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `ledger_books` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `iconKey` TEXT NOT NULL,
+                `colorHex` TEXT NOT NULL,
+                `sortOrder` INTEGER NOT NULL,
+                `isDefault` INTEGER NOT NULL,
+                `archived` INTEGER NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `ledger_books`
+                (`id`, `name`, `iconKey`, `colorHex`, `sortOrder`, `isDefault`, `archived`, `createdAtEpochMs`)
+            VALUES (1, 'Personal', 'wallet', '#176B4B', 0, 1, 0, ${System.currentTimeMillis()})
+            """.trimIndent()
+        )
+
+        // 2. Payday allocation rules
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `payday_rules` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `ledgerId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `expectedIncomePaisa` INTEGER NOT NULL,
+                `paydayDayOfMonth` INTEGER NOT NULL,
+                `targetAccountId` INTEGER NOT NULL,
+                `allocationsJson` TEXT NOT NULL,
+                `isActive` INTEGER NOT NULL,
+                `lastExecutedMonthKey` TEXT,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_payday_rules_ledgerId` ON `payday_rules` (`ledgerId`)")
+
+        // 3. Qada missed prayer log
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `qada_prayer_log` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `prayer` TEXT NOT NULL,
+                `delta` INTEGER NOT NULL,
+                `epochDay` INTEGER NOT NULL,
+                `note` TEXT NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_qada_prayer_log_prayer` ON `qada_prayer_log` (`prayer`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_qada_prayer_log_epochDay` ON `qada_prayer_log` (`epochDay`)")
+
+        // 4. Ramadan & Fitrana planner
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `ramadan_plan` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `hijriYear` INTEGER NOT NULL,
+                `charityGoalPaisa` INTEGER NOT NULL,
+                `fitranaHeadcount` INTEGER NOT NULL,
+                `fitranaRatePaisa` INTEGER NOT NULL,
+                `fitranaCommodity` TEXT NOT NULL,
+                `note` TEXT NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ramadan_plan_hijriYear` ON `ramadan_plan` (`hijriYear`)")
+
+        // 5. Extend accounts with ledgerId + multi-currency offline FX rate fields
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `ledgerId` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `currencyCode` TEXT NOT NULL DEFAULT 'PKR'")
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `fxRateMicros` INTEGER NOT NULL DEFAULT 1000000")
+        db.execSQL("ALTER TABLE `accounts` ADD COLUMN `rateUpdatedEpochDay` INTEGER DEFAULT NULL")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_accounts_ledgerId` ON `accounts` (`ledgerId`)")
+
+        // 6. Extend transactions with ledgerId + FX rate snapshot (preserves CHECK constraints & triggers)
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `ledgerId` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE `transactions` ADD COLUMN `fxRateMicrosSnapshot` INTEGER DEFAULT NULL")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_ledgerId` ON `transactions` (`ledgerId`)")
+
+        // 7. Extend debts, category_budget, recurring_rules, reserved_amounts with ledgerId
+        db.execSQL("ALTER TABLE `debts` ADD COLUMN `ledgerId` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_ledgerId` ON `debts` (`ledgerId`)")
+
+        db.execSQL("ALTER TABLE `category_budget` ADD COLUMN `ledgerId` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_category_budget_ledgerId` ON `category_budget` (`ledgerId`)")
+
+        db.execSQL("ALTER TABLE `recurring_rules` ADD COLUMN `ledgerId` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_rules_ledgerId` ON `recurring_rules` (`ledgerId`)")
+
+        db.execSQL("ALTER TABLE `reserved_amounts` ADD COLUMN `ledgerId` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_reserved_amounts_ledgerId` ON `reserved_amounts` (`ledgerId`)")
+
+        // 8. Extend receipt_attachments with warranty metadata
+        db.execSQL("ALTER TABLE `receipt_attachments` ADD COLUMN `warrantyItemName` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `receipt_attachments` ADD COLUMN `vendorName` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `receipt_attachments` ADD COLUMN `warrantyExpiryEpochDay` INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE `receipt_attachments` ADD COLUMN `warrantyReminderEnabled` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `receipt_attachments` ADD COLUMN `linkedReminderId` INTEGER DEFAULT NULL")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_receipt_attachments_warrantyExpiryEpochDay` ON `receipt_attachments` (`warrantyExpiryEpochDay`)")
+    }
+}
+
 @Database(
     entities = [
         AccountEntity::class,
@@ -292,9 +551,13 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         AppSettingEntity::class,
         TxnTemplateEntity::class,
         SavingsGoalEntity::class,
-        GoalEntryEntity::class
+        GoalEntryEntity::class,
+        LedgerBookEntity::class,
+        PaydayRuleEntity::class,
+        QadaPrayerLogEntity::class,
+        RamadanPlanEntity::class
     ],
-    version = 6,
+    version = 9,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -310,6 +573,169 @@ abstract class HisaabDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: HisaabDatabase? = null
 
+        fun schemaCallback(): Callback = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                super.onCreate(db)
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO `ledger_books`
+                        (`id`, `name`, `iconKey`, `colorHex`, `sortOrder`, `isDefault`, `archived`, `createdAtEpochMs`)
+                    VALUES (1, 'Personal', 'wallet', '#176B4B', 0, 1, 0, ${System.currentTimeMillis()})
+                    """.trimIndent()
+                )
+                installTransactionConstraintsAndTriggers(db, preserveExistingRows = false)
+            }
+        }
+
+        internal fun installTransactionConstraintsAndTriggers(
+            db: SupportSQLiteDatabase,
+            preserveExistingRows: Boolean,
+            includeV9Columns: Boolean = !preserveExistingRows
+        ) {
+            val v9ColsSql = if (includeV9Columns) {
+                """
+                    `ledgerId` INTEGER NOT NULL DEFAULT 1,
+                    `fxRateMicrosSnapshot` INTEGER,
+                """.trimIndent() + "\n"
+            } else {
+                ""
+            }
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `transactions_new` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `type` TEXT NOT NULL,
+                    `amountPaisa` INTEGER NOT NULL,
+                    `fromAccountId` INTEGER,
+                    `toAccountId` INTEGER,
+                    `categoryId` INTEGER,
+                    `note` TEXT NOT NULL,
+                    `receiptPath` TEXT,
+                    `recurringOccurrenceId` INTEGER,
+                    `debtId` INTEGER,
+                    `sourceType` TEXT,
+                    `sourceId` INTEGER,
+                    `transferId` TEXT,
+                    `reversalOfId` INTEGER,
+                    `voidedAtEpochMs` INTEGER,
+                    `dateEpochMs` INTEGER NOT NULL,
+                    `createdAtEpochMs` INTEGER NOT NULL,
+                    `updatedAtEpochMs` INTEGER NOT NULL,
+                    $v9ColsSql
+                    CHECK (`amountPaisa` > 0),
+                    CHECK ((`type` NOT IN ('EXPENSE', 'DEBT_LENT', 'DEBT_REPAYMENT_OUT')) OR (`fromAccountId` IS NOT NULL AND `toAccountId` IS NULL)),
+                    CHECK ((`type` NOT IN ('INCOME', 'DEBT_BORROWED', 'DEBT_REPAYMENT_IN')) OR (`toAccountId` IS NOT NULL AND `fromAccountId` IS NULL)),
+                    CHECK ((`type` != 'TRANSFER') OR (`fromAccountId` IS NOT NULL OR `toAccountId` IS NOT NULL)),
+                    CHECK ((`type` != 'TRANSFER') OR (`fromAccountId` IS NULL OR `toAccountId` IS NULL OR `fromAccountId` != `toAccountId`))
+                )
+                """.trimIndent()
+            )
+            if (preserveExistingRows) {
+                db.execSQL(
+                    """
+                    INSERT INTO `transactions_new` (
+                        `id`, `type`, `amountPaisa`, `fromAccountId`, `toAccountId`, `categoryId`,
+                        `note`, `receiptPath`, `recurringOccurrenceId`, `debtId`, `sourceType`,
+                        `sourceId`, `transferId`, `reversalOfId`, `voidedAtEpochMs`, `dateEpochMs`,
+                        `createdAtEpochMs`, `updatedAtEpochMs`
+                    )
+                    SELECT
+                        `id`, `type`, `amountPaisa`, `fromAccountId`, `toAccountId`, `categoryId`,
+                        `note`, `receiptPath`, `recurringOccurrenceId`, `debtId`, `sourceType`,
+                        `sourceId`, `transferId`, `reversalOfId`, `voidedAtEpochMs`, `dateEpochMs`,
+                        `createdAtEpochMs`, `updatedAtEpochMs`
+                    FROM `transactions`
+                    """.trimIndent()
+                )
+            }
+            db.execSQL("DROP TABLE IF EXISTS `transactions`")
+            db.execSQL("ALTER TABLE `transactions_new` RENAME TO `transactions`")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_fromAccountId` ON `transactions` (`fromAccountId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_toAccountId` ON `transactions` (`toAccountId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_categoryId` ON `transactions` (`categoryId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_dateEpochMs` ON `transactions` (`dateEpochMs`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_recurringOccurrenceId` ON `transactions` (`recurringOccurrenceId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_debtId` ON `transactions` (`debtId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_transferId` ON `transactions` (`transferId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_sourceType` ON `transactions` (`sourceType`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_voidedAtEpochMs` ON `transactions` (`voidedAtEpochMs`)")
+            if (includeV9Columns) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_ledgerId` ON `transactions` (`ledgerId`)")
+            }
+
+            // Enforce at most one active debit leg and one active credit leg per transferId
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_transactions_unique_transfer_debit_insert`
+                BEFORE INSERT ON `transactions`
+                WHEN NEW.`type` = 'TRANSFER' AND NEW.`transferId` IS NOT NULL AND NEW.`voidedAtEpochMs` IS NULL AND NEW.`fromAccountId` IS NOT NULL
+                BEGIN
+                    SELECT RAISE(ABORT, 'Duplicate active transfer debit leg')
+                    WHERE EXISTS (
+                        SELECT 1 FROM `transactions`
+                        WHERE `type` = 'TRANSFER'
+                          AND `transferId` = NEW.`transferId`
+                          AND `voidedAtEpochMs` IS NULL
+                          AND `fromAccountId` IS NOT NULL
+                    );
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_transactions_unique_transfer_credit_insert`
+                BEFORE INSERT ON `transactions`
+                WHEN NEW.`type` = 'TRANSFER' AND NEW.`transferId` IS NOT NULL AND NEW.`voidedAtEpochMs` IS NULL AND NEW.`toAccountId` IS NOT NULL
+                BEGIN
+                    SELECT RAISE(ABORT, 'Duplicate active transfer credit leg')
+                    WHERE EXISTS (
+                        SELECT 1 FROM `transactions`
+                        WHERE `type` = 'TRANSFER'
+                          AND `transferId` = NEW.`transferId`
+                          AND `voidedAtEpochMs` IS NULL
+                          AND `toAccountId` IS NOT NULL
+                    );
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_transactions_unique_transfer_debit_update`
+                BEFORE UPDATE ON `transactions`
+                WHEN NEW.`type` = 'TRANSFER' AND NEW.`transferId` IS NOT NULL AND NEW.`voidedAtEpochMs` IS NULL AND NEW.`fromAccountId` IS NOT NULL
+                BEGIN
+                    SELECT RAISE(ABORT, 'Duplicate active transfer debit leg')
+                    WHERE EXISTS (
+                        SELECT 1 FROM `transactions`
+                        WHERE `id` != NEW.`id`
+                          AND `type` = 'TRANSFER'
+                          AND `transferId` = NEW.`transferId`
+                          AND `voidedAtEpochMs` IS NULL
+                          AND `fromAccountId` IS NOT NULL
+                    );
+                END
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                CREATE TRIGGER IF NOT EXISTS `trg_transactions_unique_transfer_credit_update`
+                BEFORE UPDATE ON `transactions`
+                WHEN NEW.`type` = 'TRANSFER' AND NEW.`transferId` IS NOT NULL AND NEW.`voidedAtEpochMs` IS NULL AND NEW.`toAccountId` IS NOT NULL
+                BEGIN
+                    SELECT RAISE(ABORT, 'Duplicate active transfer credit leg')
+                    WHERE EXISTS (
+                        SELECT 1 FROM `transactions`
+                        WHERE `id` != NEW.`id`
+                          AND `type` = 'TRANSFER'
+                          AND `transferId` = NEW.`transferId`
+                          AND `voidedAtEpochMs` IS NULL
+                          AND `toAccountId` IS NOT NULL
+                    );
+                END
+                """.trimIndent()
+            )
+        }
+
         fun getInstance(context: Context): HisaabDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -317,9 +743,10 @@ abstract class HisaabDatabase : RoomDatabase() {
                     HisaabDatabase::class.java,
                     "hisaab_database.db"
                 )
-                .addMigrations(MIGRATION_4_5, MIGRATION_5_6)
-                .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)
-                .build()
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addCallback(schemaCallback())
+                    .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)
+                    .build()
                 INSTANCE = instance
                 instance
             }

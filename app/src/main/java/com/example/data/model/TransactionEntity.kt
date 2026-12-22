@@ -15,7 +15,8 @@ import androidx.room.PrimaryKey
         Index("debtId"),
         Index("transferId"),
         Index("sourceType"),
-        Index("voidedAtEpochMs")
+        Index("voidedAtEpochMs"),
+        Index("ledgerId")
     ]
 )
 data class TransactionEntity(
@@ -37,5 +38,7 @@ data class TransactionEntity(
     val voidedAtEpochMs: Long? = null,
     val dateEpochMs: Long = System.currentTimeMillis(),
     val createdAtEpochMs: Long = System.currentTimeMillis(),
-    val updatedAtEpochMs: Long = System.currentTimeMillis()
+    val updatedAtEpochMs: Long = System.currentTimeMillis(),
+    val ledgerId: Long = 1L,
+    val fxRateMicrosSnapshot: Long? = null
 )

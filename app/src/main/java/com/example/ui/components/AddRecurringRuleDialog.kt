@@ -25,7 +25,7 @@ import com.example.data.model.CategoryType
 import com.example.data.model.RecurringFrequency
 import com.example.data.model.RecurringRuleEntity
 import com.example.data.model.TransactionType
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 import java.util.Locale
@@ -92,7 +92,7 @@ fun AddRecurringRuleDialog(
     var note by remember(editingRule?.id) { mutableStateOf(editingRule?.note.orEmpty()) }
     var submitAttempted by remember { mutableStateOf(false) }
 
-    val amountPaisa = Money.parsePaisa(amountText) ?: 0L
+    val amountPaisa = PkrFormatter.parsePaisa(amountText) ?: 0L
     val titleError = if (submitAttempted && title.isBlank()) "Rule title is required" else null
     val amountError = if (submitAttempted && amountPaisa <= 0L) "Enter a valid amount greater than 0" else null
     val accountError = if (submitAttempted && selectedAccountId <= 0L) "Select an account first" else null

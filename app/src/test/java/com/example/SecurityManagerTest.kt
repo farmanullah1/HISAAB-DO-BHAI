@@ -230,4 +230,30 @@ class SecurityManagerTest {
         assertFalse(sm.hasVaultPin())
         assertEquals(1, sm.vaultResetEpoch.value)
     }
+
+    @Test
+    fun transparentPinUpgrade_rehashesLegacyIterationsAndRecordsIterationCount() {
+        assertEquals(600_000, VaultPinCodec.DEFAULT_ITERATIONS)
+        val defaultHash = VaultPinCodec.hashPin("3579")
+        assertEquals(600_000, VaultPinCodec.extractIterations(defaultHash))
+
+        // Simulate an existing install with an older lower-iteration hash (e.g. 10,000 < target 25,000)
+        val legacyHash = VaultPinCodec.hashPin("3579", iterations = 10_000)
+        val prefs = context.getSharedPreferences(SecurityManager.SECURITY_PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("vault_pin_hash", legacyHash)
+            .putInt("vault_pin_length", 4)
+            .putBoolean("lock_enabled", true)
+            .commit()
+
+        val upgradedManager = SecurityManager(context, pinIterations = 25_000)
+        assertEquals(PinVerificationResult.Success, upgradedManager.attemptPinVerification("3579"))
+
+        val rehashed = prefs.getString("vault_pin_hash", null)!!
+        assertNotEquals("Hash should be rotated with fresh salt & target iterations", legacyHash, rehashed)
+        assertEquals(25_000, VaultPinCodec.extractIterations(rehashed))
+        assertEquals(25_000, prefs.getInt("vault_pin_iterations", 0))
+        assertEquals(PinVerificationResult.Success, upgradedManager.attemptPinVerification("3579"))
+    }
 }
+

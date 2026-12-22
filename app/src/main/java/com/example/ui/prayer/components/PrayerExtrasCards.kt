@@ -50,7 +50,7 @@ import com.example.core.prayer.Prayer
 import com.example.core.prayer.PrayerRow
 import com.example.core.prayer.SalahTrackerEngine
 import com.example.core.prayer.SalahTrackerSummary
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassProgress
 import com.example.ui.prayer.PrayerScreenData
 import com.example.ui.prayer.TimeFormatMode
@@ -93,7 +93,7 @@ fun FastingWindowCard(
             "Fasting window completed today"
     }
 
-    ClayCard(modifier = Modifier.fillMaxWidth().testTag("fasting_window_card")) {
+    GlassCard(modifier = Modifier.fillMaxWidth().testTag("fasting_window_card")) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(Space.s)
@@ -229,7 +229,7 @@ fun SalahTrackerCard(
     val colors = HisaabTheme.colors
     val today = LocalDate.now()
 
-    ClayCard(modifier = Modifier.fillMaxWidth().testTag("salah_tracker_card")) {
+    GlassCard(modifier = Modifier.fillMaxWidth().testTag("salah_tracker_card")) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(Space.m)

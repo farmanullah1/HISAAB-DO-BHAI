@@ -75,9 +75,19 @@ sealed class NavScreen(
         }
     }
     object Dues : NavScreen("dues", "Dues Calendar", Icons.Default.Home)
+    object RecurringRules : NavScreen("recurring_rules", "Recurring Rules", Icons.Default.Settings) {
+        const val routePattern = "recurring_rules?ruleId={ruleId}"
+        fun createRoute(ruleId: Long? = null): String {
+            val idArg = ruleId ?: -1L
+            return "recurring_rules?ruleId=$idArg"
+        }
+    }
     object Diagnostics : NavScreen("diagnostics", "Diagnostics", Icons.Default.Settings)
     object Widgets : NavScreen("widgets", "Widgets", Icons.Default.Settings)
     object DesignCatalogue : NavScreen("design_catalogue", "Glass Catalogue", Icons.Default.Settings)
+    object Forecast : NavScreen("forecast", "Cashflow Forecast", Icons.Default.Insights)
+    object ReceiptVault : NavScreen("receipt_vault", "Receipt Vault", Icons.Default.Search)
+    object Ramadan : NavScreen("ramadan", "Ramadan & Qada", Icons.Default.VolunteerActivism)
 
     companion object {
         val items = listOf(Home, Karz, Plans, Settings)

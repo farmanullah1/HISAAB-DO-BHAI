@@ -87,59 +87,62 @@ fun computeGlassTokens(
     amoled: Boolean,
     reduceTransparency: Boolean,
     reduceMotion: Boolean,
-    sdkInt: Int = Build.VERSION.SDK_INT
+    sdkInt: Int = Build.VERSION.SDK_INT,
+    glassIntensity: GlassIntensityPreset = GlassIntensityPreset.RICH
 ): HisaabGlassTokens {
-    val translucent = !reduceTransparency
+    val effectiveIntensity = if (reduceTransparency) GlassIntensityPreset.SOLID else glassIntensity
+    val translucent = effectiveIntensity != GlassIntensityPreset.SOLID
+    val isSubtle = effectiveIntensity == GlassIntensityPreset.SUBTLE
     val isAmoledCanvas = colors.isDark && amoled && colors.canvas == Color.Black
-    val blurSupported = sdkInt >= Build.VERSION_CODES.S && translucent && !reduceMotion && !isAmoledCanvas
+    val blurSupported = sdkInt >= Build.VERSION_CODES.S && translucent && !reduceMotion && !isAmoledCanvas && !isSubtle
 
     val cardFill = when {
         !translucent -> colors.surfaceRaised
-        !colors.isDark -> Color.White.copy(alpha = 0.84f)
-        isAmoledCanvas -> colors.surfaceRaised.copy(alpha = 0.94f)
-        else -> colors.surfaceRaised.copy(alpha = 0.85f)
+        !colors.isDark -> Color.White.copy(alpha = if (isSubtle) 0.93f else 0.84f)
+        isAmoledCanvas -> colors.surfaceRaised.copy(alpha = if (isSubtle) 0.97f else 0.94f)
+        else -> colors.surfaceRaised.copy(alpha = if (isSubtle) 0.93f else 0.85f)
     }
 
     val subtleFill = when {
         !translucent -> colors.surface
-        !colors.isDark -> Color.White.copy(alpha = 0.72f)
-        isAmoledCanvas -> colors.surface.copy(alpha = 0.92f)
-        else -> colors.surface.copy(alpha = 0.75f)
+        !colors.isDark -> Color.White.copy(alpha = if (isSubtle) 0.88f else 0.72f)
+        isAmoledCanvas -> colors.surface.copy(alpha = if (isSubtle) 0.96f else 0.92f)
+        else -> colors.surface.copy(alpha = if (isSubtle) 0.88f else 0.75f)
     }
 
     val chromeFill = when {
         !translucent -> colors.surfaceRaised
-        !colors.isDark -> Color.White.copy(alpha = 0.92f)
-        isAmoledCanvas -> colors.surfaceRaised.copy(alpha = 0.96f)
-        else -> colors.surfaceRaised.copy(alpha = 0.92f)
+        !colors.isDark -> Color.White.copy(alpha = if (isSubtle) 0.97f else 0.92f)
+        isAmoledCanvas -> colors.surfaceRaised.copy(alpha = if (isSubtle) 0.98f else 0.96f)
+        else -> colors.surfaceRaised.copy(alpha = if (isSubtle) 0.97f else 0.92f)
     }
 
     val sheetFill = when {
         !translucent -> colors.surfaceRaised
-        !colors.isDark -> Color.White.copy(alpha = 0.96f)
+        !colors.isDark -> Color.White.copy(alpha = if (isSubtle) 0.98f else 0.96f)
         isAmoledCanvas -> colors.surfaceRaised
-        else -> colors.surfaceRaised.copy(alpha = 0.97f)
+        else -> colors.surfaceRaised.copy(alpha = if (isSubtle) 0.99f else 0.97f)
     }
 
     val heroFill = when {
         !translucent -> colors.surfaceRaised
-        !colors.isDark -> colors.primaryContainer.copy(alpha = 0.58f).compositeOver(cardFill)
-        isAmoledCanvas -> colors.primary.copy(alpha = 0.14f).compositeOver(colors.surfaceRaised)
-        else -> colors.primary.copy(alpha = 0.16f).compositeOver(cardFill)
+        !colors.isDark -> colors.primaryContainer.copy(alpha = if (isSubtle) 0.42f else 0.58f).compositeOver(cardFill)
+        isAmoledCanvas -> colors.primary.copy(alpha = if (isSubtle) 0.10f else 0.14f).compositeOver(colors.surfaceRaised)
+        else -> colors.primary.copy(alpha = if (isSubtle) 0.12f else 0.16f).compositeOver(cardFill)
     }
 
     val inputFill = when {
         !translucent -> colors.surface
-        !colors.isDark -> Color.White.copy(alpha = 0.88f)
+        !colors.isDark -> Color.White.copy(alpha = if (isSubtle) 0.95f else 0.88f)
         isAmoledCanvas -> colors.surface
-        else -> colors.surface.copy(alpha = 0.88f)
+        else -> colors.surface.copy(alpha = if (isSubtle) 0.95f else 0.88f)
     }
 
     val borderHighlight = when {
         !translucent -> colors.outline
-        !colors.isDark -> Color.White.copy(alpha = 0.96f)
-        isAmoledCanvas -> colors.primary.copy(alpha = 0.28f)
-        else -> colors.primary.copy(alpha = 0.26f)
+        !colors.isDark -> Color.White.copy(alpha = if (isSubtle) 0.72f else 0.96f)
+        isAmoledCanvas -> colors.primary.copy(alpha = if (isSubtle) 0.18f else 0.28f)
+        else -> colors.primary.copy(alpha = if (isSubtle) 0.18f else 0.26f)
     }
 
     val borderEdge = when {
@@ -151,9 +154,11 @@ fun computeGlassTokens(
 
     val borderShadow = when {
         !translucent -> colors.outline
-        !colors.isDark -> colors.primary.copy(alpha = 0.16f)
+        !colors.isDark -> colors.primary.copy(alpha = if (isSubtle) 0.10f else 0.16f)
         else -> Color.Black.copy(alpha = 0.45f)
     }
+
+    val glowScale = if (isSubtle) 0.5f else 1.0f
 
     return HisaabGlassTokens(
         cardFill = cardFill,
@@ -168,17 +173,17 @@ fun computeGlassTokens(
         ambientGlowPrimary = colors.primary.copy(
             alpha = when {
                 !translucent -> 0f
-                isAmoledCanvas -> 0.08f
-                colors.isDark -> 0.15f
-                else -> 0.11f
+                isAmoledCanvas -> 0.08f * glowScale
+                colors.isDark -> 0.15f * glowScale
+                else -> 0.11f * glowScale
             }
         ),
         ambientGlowAccent = colors.accent.copy(
             alpha = when {
                 !translucent -> 0f
-                isAmoledCanvas -> 0.05f
-                colors.isDark -> 0.09f
-                else -> 0.09f
+                isAmoledCanvas -> 0.05f * glowScale
+                colors.isDark -> 0.09f * glowScale
+                else -> 0.09f * glowScale
             }
         ),
         shadowAmbient = if (colors.isDark) Color.Black.copy(alpha = 0.28f) else colors.primary.copy(alpha = 0.08f),

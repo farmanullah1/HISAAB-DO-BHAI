@@ -60,8 +60,8 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
 import com.example.data.model.AccountWithBalance
 import com.example.data.model.CategoryEntity
+import com.example.core.money.PkrFormatter
 import com.example.data.model.RecurringRuleEntity
-import com.example.domain.Money
 import com.example.ui.components.CategoryIconHelper
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
@@ -90,7 +90,7 @@ fun SettingsAccountsSectionCard(
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
-    ClaySectionCard(
+    GlassSectionCard(
         title = "ACCOUNTS & WALLETS",
         actionTitle = "+ Add Account",
         onAction = onAddAccount
@@ -147,7 +147,7 @@ fun SettingsAccountsSectionCard(
                     Spacer(modifier = Modifier.width(Space.s))
 
                     Text(
-                        text = Money.formatPkr(item.balancePaisa),
+                        text = PkrFormatter.formatPaisa(item.balancePaisa),
                         style = AmountStyle.row,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.ink
@@ -166,7 +166,7 @@ fun SettingsCategoriesSectionCard(
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
-    ClaySectionCard(
+    GlassSectionCard(
         title = "CATEGORIES & BUDGET LIMITS",
         actionTitle = "+ Add Category",
         onAction = onAddCategory
@@ -226,7 +226,7 @@ fun SettingsCategoriesSectionCard(
                     cat.monthlyLimitPaisa?.let { limit ->
                         Spacer(modifier = Modifier.width(Space.s))
                         Text(
-                            text = "Limit: ${Money.formatPkr(limit)}",
+                            text = "Limit: ${PkrFormatter.formatPaisa(limit)}",
                             style = AmountStyle.small,
                             color = colors.inkSecondary
                         )
@@ -249,7 +249,7 @@ fun SettingsRecurringSectionCard(
     val glass = HisaabTheme.glass
     val locale = Locale.getDefault()
     val dateFormatter = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
-    ClaySectionCard(
+    GlassSectionCard(
         title = "RECURRING RULES & BILLS",
         actionTitle = "+ New Rule",
         onAction = onNewRule
@@ -325,9 +325,9 @@ fun SettingsRecurringSectionCard(
                                 }
                                 Text(
                                     text = if (rule.isActive) {
-                                        "$freqLabel · ${Money.formatPkr(rule.amountPaisa)} · Next $nextDueLabel"
+                                        "$freqLabel · ${PkrFormatter.formatPaisa(rule.amountPaisa)} · Next $nextDueLabel"
                                     } else {
-                                        "$freqLabel · ${Money.formatPkr(rule.amountPaisa)} · Paused"
+                                        "$freqLabel · ${PkrFormatter.formatPaisa(rule.amountPaisa)} · Paused"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.inkSecondary
@@ -383,7 +383,7 @@ fun SettingsSecurityVaultCard(
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
-    ClaySectionCard(title = "BIOMETRIC LOCK & FINANCIAL VAULT") {
+    GlassSectionCard(title = "BIOMETRIC LOCK & FINANCIAL VAULT") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier
@@ -601,7 +601,7 @@ fun SettingsBackupRestoreCard(
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
-    ClaySectionCard(title = "DATA BACKUP & RESTORE") {
+    GlassSectionCard(title = "DATA BACKUP & RESTORE") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier
@@ -665,7 +665,7 @@ fun SettingsBackupRestoreCard(
             }
 
             Text(
-                text = "Hisaab backups are 100% offline and encrypted using AES-256-GCM authenticated encryption (PBKDF2-HMAC-SHA256, 310,000 iterations). Your passphrase protects your data anywhere you store it.",
+                text = "Hisaab backups are 100% offline and encrypted using AES-256-GCM authenticated encryption (PBKDF2-HMAC-SHA256, 600,000 iterations). Your passphrase protects your data anywhere you store it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkSecondary
             )

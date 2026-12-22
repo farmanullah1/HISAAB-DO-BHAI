@@ -61,9 +61,9 @@ import com.example.core.prayer.PrayerRow
 import com.example.core.prayer.RowState
 import com.example.data.model.MosqueEntity
 import com.example.data.model.MosqueJamaatEntity
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonVariant
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
 import com.example.ui.prayer.PrayerName
 import com.example.ui.prayer.TimeFormatMode
 import com.example.ui.prayer.enRes
@@ -126,7 +126,7 @@ fun TodayPrayersCard(
 ) {
     val colors = HisaabTheme.colors
 
-    ClayCard(
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(0.dp)
     ) {
@@ -415,7 +415,7 @@ fun MosquesSection(
         }
 
         if (mosques.isEmpty()) {
-            ClayCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -440,7 +440,7 @@ fun MosquesSection(
                         color = colors.inkSecondary
                     )
                     Spacer(Modifier.height(Space.xs))
-                    ClayButton(onClick = onAddMosque, variant = ClayButtonVariant.Tonal) {
+                    GlassButton(onClick = onAddMosque, variant = GlassButtonVariant.Tonal) {
                         Text(stringResource(R.string.mosque_add))
                     }
                 }
@@ -448,7 +448,7 @@ fun MosquesSection(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 mosques.forEach { mosque ->
-                    ClayCard(
+                    GlassCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onEditMosque(mosque) }
                     ) {

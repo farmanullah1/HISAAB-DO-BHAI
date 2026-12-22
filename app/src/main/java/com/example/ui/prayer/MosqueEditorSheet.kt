@@ -48,8 +48,6 @@ import com.example.core.prayer.JamaatMode
 import com.example.core.prayer.Prayer
 import com.example.data.model.MosqueEntity
 import com.example.data.model.MosqueJamaatEntity
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonVariant
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassDialog
@@ -368,7 +366,7 @@ fun MosqueEditorSheet(
         }
 
         Spacer(Modifier.height(Space.m))
-        ClayButton(
+        GlassButton(
             onClick = {
                 val mosqueToSave = MosqueEntity(
                     id = mosque?.id ?: 0L,
@@ -401,18 +399,18 @@ fun MosqueEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(Space.m)
             ) {
                 if (onArchive != null) {
-                    ClayButton(
+                    GlassButton(
                         onClick = { onArchive(mosque.id) },
-                        variant = ClayButtonVariant.Tonal,
+                        variant = GlassButtonVariant.Tonal,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(stringResource(R.string.mosque_archive))
                     }
                 }
                 if (onDelete != null) {
-                    ClayButton(
+                    GlassButton(
                         onClick = { showDeleteConfirm = true },
-                        variant = ClayButtonVariant.Danger,
+                        variant = GlassButtonVariant.Danger,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(stringResource(R.string.mosque_delete))

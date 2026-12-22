@@ -152,6 +152,9 @@ interface HisaabDao {
     @Query("SELECT * FROM transactions ORDER BY dateEpochMs DESC, id DESC")
     fun getAllTransactionsFlow(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions ORDER BY id ASC")
+    suspend fun getAllTransactionsOnce(): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getTransactionById(id: Long): TransactionEntity?
 
@@ -267,6 +270,9 @@ interface HisaabDao {
     @Query("DELETE FROM receipt_attachments WHERE transactionId = :transactionId")
     suspend fun deleteReceiptsForTransaction(transactionId: Long)
 
+    @Query("SELECT * FROM receipt_attachments ORDER BY createdAtEpochMs DESC")
+    fun getAllReceiptsFlow(): Flow<List<ReceiptAttachmentEntity>>
+
     @Query("SELECT * FROM receipt_attachments")
     suspend fun getAllReceiptsOnce(): List<ReceiptAttachmentEntity>
 
@@ -324,6 +330,9 @@ interface HisaabDao {
     @Query("SELECT * FROM debts ORDER BY updatedAtEpochMs DESC, id DESC")
     fun getAllDebtsFlow(): Flow<List<DebtEntity>>
 
+    @Query("SELECT * FROM debts ORDER BY id ASC")
+    suspend fun getAllDebtsOnce(): List<DebtEntity>
+
     @Query("SELECT * FROM debts WHERE direction = :direction ORDER BY updatedAtEpochMs DESC, id DESC")
     fun getDebtsByDirectionFlow(direction: DebtDirection): Flow<List<DebtEntity>>
 
@@ -344,6 +353,9 @@ interface HisaabDao {
 
     @Query("SELECT * FROM debt_events ORDER BY dateEpochMs ASC, id ASC")
     fun getAllDebtEventsFlow(): Flow<List<DebtEventEntity>>
+
+    @Query("SELECT * FROM debt_events ORDER BY id ASC")
+    suspend fun getAllDebtEventsOnce(): List<DebtEventEntity>
 
     @Query("SELECT * FROM debt_events WHERE debtId = :debtId ORDER BY dateEpochMs ASC, id ASC")
     fun getDebtEventsForDebtFlow(debtId: Long): Flow<List<DebtEventEntity>>
@@ -470,6 +482,9 @@ interface HisaabDao {
     @Query("SELECT * FROM kameti ORDER BY id DESC")
     fun getAllKametisFlow(): Flow<List<com.example.data.model.KametiEntity>>
 
+    @Query("SELECT * FROM kameti ORDER BY id ASC")
+    suspend fun getAllKametisOnce(): List<com.example.data.model.KametiEntity>
+
     @Query("SELECT * FROM kameti WHERE id = :id")
     suspend fun getKametiById(id: Long): com.example.data.model.KametiEntity?
 
@@ -524,6 +539,9 @@ interface HisaabDao {
 
     @Query("SELECT * FROM karz_installment ORDER BY dueDateEpochDay ASC")
     fun getAllInstallmentsFlow(): Flow<List<com.example.data.model.KarzInstallmentEntity>>
+
+    @Query("SELECT * FROM karz_installment ORDER BY id ASC")
+    suspend fun getAllInstallmentsOnce(): List<com.example.data.model.KarzInstallmentEntity>
 
     @Query("SELECT * FROM karz_installment WHERE dueDateEpochDay BETWEEN :startEpochDay AND :endEpochDay ORDER BY dueDateEpochDay ASC")
     fun getInstallmentsDueBetweenFlow(startEpochDay: Long, endEpochDay: Long): Flow<List<com.example.data.model.KarzInstallmentEntity>>
@@ -635,6 +653,79 @@ interface HisaabDao {
         LIMIT 1
     """)
     suspend fun getDuplicateImportDetail(fingerprint: String): ImportHistoryRecord?
+
+    // --- Ledger Books (Room v9) ---
+    @Query("SELECT * FROM ledger_books WHERE archived = 0 ORDER BY sortOrder ASC, id ASC")
+    fun getActiveLedgerBooksFlow(): Flow<List<LedgerBookEntity>>
+
+    @Query("SELECT * FROM ledger_books ORDER BY archived ASC, sortOrder ASC, id ASC")
+    fun getAllLedgerBooksFlow(): Flow<List<LedgerBookEntity>>
+
+    @Query("SELECT * FROM ledger_books ORDER BY id ASC")
+    suspend fun getAllLedgerBooksOnce(): List<LedgerBookEntity>
+
+    @Query("SELECT * FROM ledger_books WHERE id = :id LIMIT 1")
+    suspend fun getLedgerBookById(id: Long): LedgerBookEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLedgerBook(book: LedgerBookEntity): Long
+
+    @Update
+    suspend fun updateLedgerBook(book: LedgerBookEntity)
+
+    @Query("DELETE FROM ledger_books")
+    suspend fun clearAllLedgerBooks()
+
+    // --- Payday Rules (Room v9) ---
+    @Query("SELECT * FROM payday_rules ORDER BY isActive DESC, id DESC")
+    fun getAllPaydayRulesFlow(): Flow<List<PaydayRuleEntity>>
+
+    @Query("SELECT * FROM payday_rules ORDER BY id ASC")
+    suspend fun getAllPaydayRulesOnce(): List<PaydayRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPaydayRule(rule: PaydayRuleEntity): Long
+
+    @Update
+    suspend fun updatePaydayRule(rule: PaydayRuleEntity)
+
+    @Delete
+    suspend fun deletePaydayRule(rule: PaydayRuleEntity)
+
+    @Query("DELETE FROM payday_rules")
+    suspend fun clearAllPaydayRules()
+
+    // --- Qada Prayer Logs (Room v9) ---
+    @Query("SELECT * FROM qada_prayer_log ORDER BY createdAtEpochMs DESC, id DESC")
+    fun getAllQadaLogsFlow(): Flow<List<QadaPrayerLogEntity>>
+
+    @Query("SELECT * FROM qada_prayer_log ORDER BY id ASC")
+    suspend fun getAllQadaLogsOnce(): List<QadaPrayerLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertQadaLog(entry: QadaPrayerLogEntity): Long
+
+    @Delete
+    suspend fun deleteQadaLog(entry: QadaPrayerLogEntity)
+
+    @Query("DELETE FROM qada_prayer_log")
+    suspend fun clearAllQadaLogs()
+
+    // --- Ramadan Plans (Room v9) ---
+    @Query("SELECT * FROM ramadan_plan ORDER BY hijriYear DESC")
+    fun getAllRamadanPlansFlow(): Flow<List<RamadanPlanEntity>>
+
+    @Query("SELECT * FROM ramadan_plan ORDER BY hijriYear ASC")
+    suspend fun getAllRamadanPlansOnce(): List<RamadanPlanEntity>
+
+    @Query("SELECT * FROM ramadan_plan WHERE hijriYear = :hijriYear LIMIT 1")
+    suspend fun getRamadanPlanForYear(hijriYear: Int): RamadanPlanEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRamadanPlan(plan: RamadanPlanEntity): Long
+
+    @Query("DELETE FROM ramadan_plan")
+    suspend fun clearAllRamadanPlans()
 }
 
 data class ImportHistoryRecord(

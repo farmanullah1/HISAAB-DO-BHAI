@@ -51,7 +51,12 @@ object DatabaseSelfCheck {
         }
 
         // 2. Orphaned Transfers
-        val transfers = allTxs.filter { it.type == TransactionType.TRANSFER && it.transferId != null && it.voidedAtEpochMs == null }
+        val transfers = allTxs.filter {
+            it.type == TransactionType.TRANSFER &&
+                it.transferId != null &&
+                it.voidedAtEpochMs == null &&
+                !it.note.contains("[Single transfer counterpart]")
+        }
         val transferCounts = transfers.groupBy { it.transferId }.mapValues { it.value.size }
         val orphanedTransferIds = transferCounts.filter { it.value != 2 }.keys
         if (orphanedTransferIds.isNotEmpty()) {
@@ -86,8 +91,8 @@ object DatabaseSelfCheck {
         // 4. Missing receipt files
         val receiptsDir = File(context.filesDir, "receipts")
         val missingReceipts = allReceipts.filter {
-            val fileName = it.localRelativePath.removePrefix("missing:")
-            !File(receiptsDir, fileName).exists()
+            !it.localRelativePath.startsWith("missing:") &&
+                !File(receiptsDir, it.localRelativePath).exists()
         }
         if (missingReceipts.isNotEmpty()) {
             findings.add(

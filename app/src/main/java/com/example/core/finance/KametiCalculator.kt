@@ -1,12 +1,14 @@
 package com.example.core.finance
 
 import com.example.core.money.InstallmentSplitter
+import com.example.core.money.PkrFormatter
 import com.example.data.model.ContributionStatus
 import com.example.data.model.KametiCadence
 import com.example.data.model.KametiContributionEntity
 import com.example.data.model.KametiEntity
 import com.example.data.model.KametiPayoutEntity
 import com.example.data.model.PayoutStatus
+import org.json.JSONArray
 import java.time.LocalDate
 
 enum class KametiEffectiveStatus(val label: String) {
@@ -82,12 +84,14 @@ object KametiCalculator {
             .trim()
     }
 
+    fun serializeMemberRosterJson(memberNames: List<String>): String? {
+        val clean = memberNames.map { it.replace("|", "/").replace("[", "").replace("]", "").trim() }
+        if (clean.none { it.isNotBlank() }) return null
+        return JSONArray(clean).toString()
+    }
+
     fun parseMemberRoster(kameti: KametiEntity): List<String> {
-        val match = membersTagRegex.find(kameti.note)
-        val rawNames = match?.groupValues?.getOrNull(1)
-            ?.split("|")
-            ?.map { it.trim() }
-            .orEmpty()
+        val rawNames = parseRawMemberInputs(kameti)
         return (1..kameti.totalInstallments.coerceAtLeast(1)).map { idx ->
             val explicit = rawNames.getOrNull(idx - 1)?.takeIf { it.isNotBlank() }
             when {
@@ -98,6 +102,17 @@ object KametiCalculator {
         }
     }
 
+    fun parseRawMemberInputs(kameti: KametiEntity): List<String> {
+        val json = kameti.memberRosterJson?.takeIf { it.isNotBlank() }
+        if (json != null) {
+            runCatching {
+                val arr = JSONArray(json)
+                return List(arr.length()) { i -> arr.optString(i, "").trim() }
+            }
+        }
+        return parseRawMemberInputs(kameti.note)
+    }
+
     fun parseRawMemberInputs(note: String): List<String> {
         val match = membersTagRegex.find(note) ?: return emptyList()
         return match.groupValues.getOrNull(1)
@@ -105,6 +120,9 @@ object KametiCalculator {
             ?.map { it.trim() }
             ?: emptyList()
     }
+
+    fun parseCustomIntervalDays(kameti: KametiEntity): Int? =
+        kameti.customIntervalDays?.takeIf { it in 1..365 } ?: parseCustomIntervalDays(kameti.note)
 
     fun parseCustomIntervalDays(note: String): Int? {
         val match = intervalTagRegex.find(note) ?: return null
@@ -128,6 +146,9 @@ object KametiCalculator {
         }
         return parts.joinToString(" ").trim()
     }
+
+    fun resolveReceiptPath(contribution: KametiContributionEntity): String? =
+        contribution.receiptRelativePath?.takeIf { it.isNotBlank() } ?: parseReceiptPath(contribution.note)
 
     fun parseReceiptPath(note: String): String? {
         val match = receiptTagRegex.find(note) ?: return null
@@ -258,7 +279,7 @@ object KametiCalculator {
     ): KametiAnalyticsSummary {
         val sorted = contributions.sortedBy { it.installmentIndex }
         val roster = parseMemberRoster(kameti)
-        val customDays = parseCustomIntervalDays(kameti.note)
+        val customDays = parseCustomIntervalDays(kameti)
 
         var paidCount = 0
         var paidLateCount = 0
@@ -289,7 +310,7 @@ object KametiCalculator {
                 isUserPayoutTurn = idx == kameti.myPayoutInstallment,
                 contribution = contrib,
                 effectiveStatus = eff,
-                receiptPath = contrib?.let { parseReceiptPath(it.note) },
+                receiptPath = contrib?.let { resolveReceiptPath(it) },
                 cleanNote = contrib?.let { displayNote(it.note) }.orEmpty()
             )
         }
@@ -315,7 +336,7 @@ object KametiCalculator {
         sorted.forEach { c ->
             val eff = effectiveStatus(c, todayEpochDay)
             val cleanNote = displayNote(c.note)
-            val receipt = parseReceiptPath(c.note)
+            val receipt = resolveReceiptPath(c)
             val memberLabel = roster.getOrNull(c.installmentIndex - 1) ?: "Turn #${c.installmentIndex}"
 
             if (c.paidPaisa > 0L) {
@@ -359,7 +380,7 @@ object KametiCalculator {
                 dateEpochDay = payout.receivedDateEpochDay ?: payout.expectedDateEpochDay,
                 title = "Committee Payout Received (Turn #${kameti.myPayoutInstallment})",
                 detail = if (payoutVariance != null && payoutVariance != 0L) {
-                    "Expected ${com.example.domain.Money.formatPkr(expectedPayout)} · Variance ${if (payoutVariance > 0) "+" else ""}${com.example.domain.Money.formatPkr(payoutVariance)}"
+                    "Expected ${PkrFormatter.format(expectedPayout)} · Variance ${if (payoutVariance > 0) "+" else ""}${PkrFormatter.format(payoutVariance)}"
                 } else {
                     "Matched expected payout"
                 },

@@ -208,7 +208,7 @@ class Phase6KarzTest {
 
         val personText = KarzCalculator.buildPersonStatementText(person)
         assertTrue(personText.contains("usman tariq"))
-        assertTrue(personText.contains("Rs. 4,000.00 owed to you"))
+        assertTrue(personText.contains("₨ 4,000 owed to you"))
 
         val personCsv = KarzCalculator.buildPersonCsvStatement(person)
         assertTrue(personCsv.contains("Olive Oil"))
@@ -380,7 +380,7 @@ class Phase6KarzTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("karz_person_history_dialog").assertIsDisplayed()
-        composeRule.onNodeWithText("Net Position: Rs. 4,000.00 owed to you").assertIsDisplayed()
+        composeRule.onNodeWithText("Net Position: ₨ 4,000 owed to you").assertIsDisplayed()
         composeRule.onNodeWithTag("share_person_summary_button").assertIsDisplayed()
         composeRule.onNodeWithTag("export_person_csv_button").assertIsDisplayed()
     }

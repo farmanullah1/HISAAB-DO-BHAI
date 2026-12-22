@@ -3,6 +3,7 @@ package com.example.core
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.backup.BackupCrypto
+import com.example.core.backup.BackupDryRunInspector
 import com.example.core.backup.BackupManager
 import com.example.data.database.HisaabDatabase
 import com.example.data.model.AccountEntity
@@ -481,6 +482,83 @@ class BackupManagerTest {
         val restoreResult = repo.restoreDataFromJson(validJson)
         assertTrue(restoreResult.isSuccess)
         assertEquals(1, dao.getAccountsCount())
+    }
+
+    @Test
+    fun verifyEncryptedBackup_andVerifyJson_produceAccurateDryRunReportWithoutMutatingDb() = runBlocking(Dispatchers.IO) {
+        val dao = db.dao()
+        dao.insertAccount(AccountEntity(name = "Live Wallet", type = AccountType.CASH_WALLET, openingBalancePaisa = 75_000L, colorHex = "#165B40"))
+        val pass = "DryRunPass#26".toCharArray()
+        val archive = BackupManager.createEncryptedBackup(context, pass)
+        val rawJson = repoExportJson()
+
+        // Mutate live DB to have 2 accounts before running dry-run verification
+        dao.insertAccount(AccountEntity(name = "Second Live", type = AccountType.BANK, openingBalancePaisa = 10_000L, colorHex = "#2563EB"))
+        assertEquals(2, dao.getAccountsCount())
+
+        val encReportResult = BackupManager.verifyEncryptedBackup(context, archive, pass)
+        assertTrue("Encrypted dry-run must succeed", encReportResult.isSuccess)
+        val encReport = encReportResult.getOrThrow()
+        assertTrue(encReport.isEncrypted)
+        assertEquals(9, encReport.schemaVersion)
+        assertEquals(1, encReport.tableCounts["accounts"])
+        assertEquals(2, encReport.existingAccountsCount)
+        assertTrue("Live DB must remain completely untouched after dry-run", dao.getAccountsCount() == 2)
+
+        val jsonWithExtra = JSONObject(rawJson).apply {
+            put("extraFutureField", "ignored")
+            remove("mosques")
+        }.toString()
+        val jsonReportResult = BackupDryRunInspector.inspectJsonString(context, jsonWithExtra)
+        assertTrue("JSON dry-run must succeed", jsonReportResult.isSuccess)
+        val jsonReport = jsonReportResult.getOrThrow()
+        assertFalse(jsonReport.isEncrypted)
+        assertTrue("mosques" in jsonReport.missingOptionalTables)
+        assertTrue("extraFutureField" in jsonReport.unexpectedTopLevelKeys)
+        assertEquals(2, jsonReport.existingAccountsCount)
+        assertEquals(2, dao.getAccountsCount())
+    }
+
+    @Test
+    fun backupCrypto_emitsV2With600kRounds_andDecryptsLegacyV1Archives() {
+        val pass = "CryptoCompat#2026".toCharArray()
+        val payload = "{\"app\":\"Hisaab Do Bhai\",\"ok\":true}".toByteArray(Charsets.UTF_8)
+
+        val v2Bytes = BackupCrypto.encrypt(payload, pass)
+        val bb = java.nio.ByteBuffer.wrap(v2Bytes)
+        val magic = ByteArray(4).also(bb::get)
+        assertEquals("HSBK", String(magic, Charsets.US_ASCII))
+        assertEquals(2.toByte(), bb.get())
+        assertEquals(600_000, bb.int)
+        assertArrayEquals(payload, BackupCrypto.decrypt(v2Bytes, pass))
+
+        // Build a synthetic v1 (310,000 iterations) archive to verify backward compatibility
+        val salt = ByteArray(16) { (it + 1).toByte() }
+        val iv = ByteArray(12) { (it + 17).toByte() }
+        val v1Header = java.nio.ByteBuffer.allocate(37)
+            .put("HSBK".toByteArray(Charsets.US_ASCII))
+            .put(1.toByte())
+            .putInt(310_000)
+            .put(salt)
+            .put(iv)
+            .array()
+        val spec = javax.crypto.spec.PBEKeySpec(pass, salt, 310_000, 256)
+        val rawKey = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        spec.clearPassword()
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            javax.crypto.Cipher.ENCRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(rawKey, "AES"),
+            javax.crypto.spec.GCMParameterSpec(128, iv)
+        )
+        cipher.updateAAD(v1Header)
+        val v1Archive = v1Header + cipher.doFinal(payload)
+
+        assertArrayEquals(payload, BackupCrypto.decrypt(v1Archive, pass))
+    }
+
+    private suspend fun repoExportJson(): String {
+        return HisaabRepository(context, db.dao()).exportDataAsJsonFile().readText()
     }
 
     private fun rewriteZipManifestHash(zipBytes: ByteArray, fakeSha: String): ByteArray {

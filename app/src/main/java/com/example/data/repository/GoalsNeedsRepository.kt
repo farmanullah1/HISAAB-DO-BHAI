@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import androidx.room.withTransaction
+import com.example.core.accounting.LedgerInvariantChecker
 import com.example.core.finance.TransactionTagCodec
 import com.example.data.database.HisaabDao
 import com.example.data.database.HisaabDatabase
@@ -185,6 +186,7 @@ internal class GoalsNeedsRepository(
                     )
                 )
             }
+            LedgerInvariantChecker.verify(dao)
         }
     }
 
@@ -196,7 +198,8 @@ internal class GoalsNeedsRepository(
         title: String,
         amountPaisa: Long,
         targetDateEpochMs: Long?,
-        note: String
+        note: String,
+        accountId: Long? = null
     ): Long = withContext(Dispatchers.IO) {
         require(title.isNotBlank()) { "Reservation title cannot be blank" }
         require(amountPaisa > 0) { "Reserved amount must be greater than zero" }
@@ -205,9 +208,14 @@ internal class GoalsNeedsRepository(
                 title = title.trim(),
                 amountPaisa = amountPaisa,
                 targetDateEpochMs = targetDateEpochMs,
+                accountId = accountId,
                 note = note.trim()
             )
         )
+    }
+
+    suspend fun updateReservedAmount(reserved: ReservedAmountEntity) = withContext(Dispatchers.IO) {
+        dao.updateReservedAmount(reserved)
     }
 
     suspend fun toggleReservedAmountActive(reserved: ReservedAmountEntity) = withContext(Dispatchers.IO) {
@@ -296,6 +304,7 @@ internal class GoalsNeedsRepository(
             )
             val txId = dao.insertTransaction(tx)
             dao.updateNeed(currentNeed.copy(isDone = true, doneAtEpochMs = now))
+            LedgerInvariantChecker.verify(dao)
             txId
         }
     }

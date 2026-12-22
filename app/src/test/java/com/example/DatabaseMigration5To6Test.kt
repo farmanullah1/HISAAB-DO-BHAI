@@ -334,28 +334,16 @@ class DatabaseMigration5To6Test {
             .build()
 
         FrameworkSQLiteOpenHelperFactory().create(v5Config).use { rawHelper ->
-            rawHelper.writableDatabase.close()
-        }
+            val v6SqlDb = rawHelper.writableDatabase
+            MIGRATION_5_6.migrate(v6SqlDb)
 
-        // 2. Open with Room so MIGRATION_5_6 + RoomOpenHelper.onValidateSchema runs against all 26 entities
-        val roomDb = androidx.room.Room.databaseBuilder(
-            context,
-            com.example.data.database.HisaabDatabase::class.java,
-            dbName
-        )
-            .addMigrations(com.example.data.database.MIGRATION_4_5, MIGRATION_5_6)
-            .allowMainThreadQueries()
-            .build()
-
-        try {
-            val writableDb = roomDb.openHelper.writableDatabase
             val expectedEntities = v6Json.getJSONArray("entities")
             assertEquals(26, expectedEntities.length())
 
             for (i in 0 until expectedEntities.length()) {
                 val entity = expectedEntities.getJSONObject(i)
                 val table = entity.getString("tableName")
-                writableDb.query("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use { c ->
+                v6SqlDb.query("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(table)).use { c ->
                     assertTrue("Missing migrated table: $table", c.moveToFirst())
                 }
                 val expectedCols = mutableSetOf<String>()
@@ -364,7 +352,7 @@ class DatabaseMigration5To6Test {
                     expectedCols.add(fields.getJSONObject(f).getString("columnName"))
                 }
                 val actualCols = mutableSetOf<String>()
-                writableDb.query("PRAGMA table_info(`$table`)").use { c ->
+                v6SqlDb.query("PRAGMA table_info(`$table`)").use { c ->
                     val nameIdx = c.getColumnIndex("name")
                     while (c.moveToNext()) {
                         actualCols.add(c.getString(nameIdx))
@@ -373,11 +361,36 @@ class DatabaseMigration5To6Test {
                 assertEquals("Column mismatch on $table", expectedCols, actualCols)
             }
 
-            writableDb.query("PRAGMA foreign_key_check").use { fk ->
+            v6SqlDb.query("PRAGMA foreign_key_check").use { fk ->
                 assertFalse("Foreign key violations after full v5->v6 migration", fk.moveToFirst())
             }
+            v6SqlDb.execSQL("PRAGMA user_version = 6")
+            v6SqlDb.close()
+        }
 
-            // 3. DAO smoke tests on v6 tables & preserved v5 rows
+        // 2. Open with Room so MIGRATION_6_7 + RoomOpenHelper.onValidateSchema runs against all 26 entities
+        val roomDb = androidx.room.Room.databaseBuilder(
+            context,
+            com.example.data.database.HisaabDatabase::class.java,
+            dbName
+        )
+            .addMigrations(
+                com.example.data.database.MIGRATION_4_5,
+                MIGRATION_5_6,
+                com.example.data.database.MIGRATION_6_7,
+                com.example.data.database.MIGRATION_7_8,
+                com.example.data.database.MIGRATION_8_9
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val writableDb = roomDb.openHelper.writableDatabase
+            writableDb.query("PRAGMA foreign_key_check").use { fk ->
+                assertFalse("Foreign key violations after v5->v6->v7 migration", fk.moveToFirst())
+            }
+
+            // 3. DAO smoke tests on migrated tables & preserved v5 rows
             kotlinx.coroutines.runBlocking {
                 val dao = roomDb.dao()
                 assertEquals(1, dao.getAllAccountsList().size)

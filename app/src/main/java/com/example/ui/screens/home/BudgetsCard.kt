@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,24 +41,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.finance.BudgetAlertStatus
+import com.example.core.finance.BudgetEnvelopeCalculator
 import com.example.core.finance.BudgetPaceCalculator
 import com.example.core.money.PkrFormatter
 import com.example.data.model.BudgetProgressItem
+import com.example.data.model.CategoryBudgetEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategorySpendingItem
-import com.example.domain.Money
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.GlassProgress
 import com.example.ui.components.InlineErrorText
 import com.example.ui.components.hisaabOutlinedTextFieldColors
+import com.example.ui.components.hisaabSwitchColors
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
@@ -75,9 +80,12 @@ fun BudgetsCard(
     budgets: List<BudgetProgressItem>,
     categorySpending: List<CategorySpendingItem> = emptyList(),
     privacyMode: Boolean,
+    categoryBudgets: List<CategoryBudgetEntity> = emptyList(),
     onUpdateBudgetCap: ((CategoryEntity, Long?) -> Unit)? = null,
+    onSaveBudgetEnvelope: ((categoryId: Long, monthKey: String, limitPaisa: Long, rolloverEnabled: Boolean, carryoverPaisa: Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val currentMonthKey = remember { BudgetEnvelopeCalculator.monthKey() }
     val colors = HisaabTheme.colors
     if (budgets.isEmpty() && categorySpending.isEmpty()) return
 
@@ -92,7 +100,7 @@ fun BudgetsCard(
             .take(3)
     }
 
-    ClayCard(modifier = modifier.fillMaxWidth()) {
+    GlassCard(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -355,6 +363,31 @@ fun BudgetsCard(
                                         modifier = Modifier.size(13.dp)
                                     )
                                 }
+                                val envelope = remember(item.category.id, categoryBudgets, item.limitPaisa, currentMonthKey) {
+                                    BudgetEnvelopeCalculator.resolveEnvelope(
+                                        categoryId = item.category.id,
+                                        fallbackCategoryLimitPaisa = item.limitPaisa,
+                                        budgets = categoryBudgets,
+                                        targetMonthKey = currentMonthKey
+                                    )
+                                }
+                                if (envelope != null && envelope.carryoverPaisa > 0L) {
+                                    Surface(
+                                        shape = RoundedCornerShape(Radius.pill),
+                                        color = colors.income.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = if (privacyMode) "Rollover" else stringResource(
+                                                R.string.budget_carryover_chip,
+                                                PkrFormatter.format(envelope.carryoverPaisa)
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.income,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
                                 if (isWarn || isOver) {
                                     Surface(
                                         shape = RoundedCornerShape(Radius.pill),
@@ -469,10 +502,24 @@ fun BudgetsCard(
 
     val activeTarget = editingTarget
     if (activeTarget != null && onUpdateBudgetCap != null) {
-        val suggestedRupees = activeTarget.currentLimitPaisa?.let { (it / 100L).toString() }
+        val existingEnvelope = remember(activeTarget.category.id, categoryBudgets, currentMonthKey) {
+            BudgetEnvelopeCalculator.resolveEnvelope(
+                categoryId = activeTarget.category.id,
+                fallbackCategoryLimitPaisa = activeTarget.currentLimitPaisa,
+                budgets = categoryBudgets,
+                targetMonthKey = currentMonthKey
+            )
+        }
+        val suggestedRupees = (existingEnvelope?.baseLimitPaisa ?: activeTarget.currentLimitPaisa)?.let { (it / 100L).toString() }
             ?: if (activeTarget.spentPaisa >= 100L) (activeTarget.spentPaisa / 100L).toString() else ""
         var amountInput by remember(activeTarget.category.id, activeTarget.currentLimitPaisa) {
             mutableStateOf(suggestedRupees)
+        }
+        var rolloverEnabled by remember(activeTarget.category.id, existingEnvelope?.rolloverEnabled) {
+            mutableStateOf(existingEnvelope?.rolloverEnabled ?: false)
+        }
+        var applyThisMonthOnly by remember(activeTarget.category.id, existingEnvelope?.isMonthOverride) {
+            mutableStateOf(existingEnvelope?.isMonthOverride ?: false)
         }
         var validationError by remember(activeTarget.category.id) { mutableStateOf<String?>(null) }
 
@@ -485,14 +532,24 @@ fun BudgetsCard(
                     onClick = { editingTarget = null },
                     modifier = Modifier.heightIn(min = Sizes.minTouch)
                 ) {
-                    Text("Cancel", color = colors.inkSecondary)
+                    Text(stringResource(R.string.action_cancel), color = colors.inkSecondary)
                 }
                 GlassButton(
                     onClick = {
-                        val parsed = Money.parsePaisa(amountInput)
+                        val parsed = PkrFormatter.parsePaisa(amountInput)
                         if (parsed == null || parsed <= 0L) {
                             validationError = "Enter a cap greater than Rs. 0"
                         } else {
+                            if (onSaveBudgetEnvelope != null) {
+                                val targetMonthKey = if (applyThisMonthOnly) currentMonthKey else "*"
+                                onSaveBudgetEnvelope(
+                                    activeTarget.category.id,
+                                    targetMonthKey,
+                                    parsed,
+                                    rolloverEnabled,
+                                    if (rolloverEnabled) (existingEnvelope?.carryoverPaisa ?: 0L) else 0L
+                                )
+                            }
                             onUpdateBudgetCap(activeTarget.category, parsed)
                             editingTarget = null
                         }
@@ -520,6 +577,62 @@ fun BudgetsCard(
                     .testTag("budget_cap_input")
             )
             validationError?.let { InlineErrorText(it) }
+            if (onSaveBudgetEnvelope != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Sizes.minTouch),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.budget_rollover_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.ink
+                        )
+                        Text(
+                            text = stringResource(R.string.budget_rollover_sub),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                    Switch(
+                        checked = rolloverEnabled,
+                        onCheckedChange = { rolloverEnabled = it },
+                        colors = hisaabSwitchColors(),
+                        modifier = Modifier.testTag("budget_rollover_switch")
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Sizes.minTouch),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.budget_override_chip),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.ink
+                        )
+                        Text(
+                            text = "Apply only to $currentMonthKey",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                    Switch(
+                        checked = applyThisMonthOnly,
+                        onCheckedChange = { applyThisMonthOnly = it },
+                        colors = hisaabSwitchColors(),
+                        modifier = Modifier.testTag("budget_month_override_switch")
+                    )
+                }
+            }
             if (activeTarget.currentLimitPaisa != null) {
                 TextButton(
                     onClick = {

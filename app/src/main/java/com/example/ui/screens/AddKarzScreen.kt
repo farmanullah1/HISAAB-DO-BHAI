@@ -65,8 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AccountEntity
 import com.example.data.model.DebtDirection
+import com.example.core.money.PkrFormatter
 import com.example.data.model.DebtKind
-import com.example.domain.Money
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassCard
@@ -181,7 +181,7 @@ fun AddKarzScreen(
     var submitAttempted by remember { mutableStateOf(false) }
 
     val isCash = considerationType == KarzConsiderationType.MONEY
-    val amountPaisa = Money.parsePaisa(amountInput) ?: 0L
+    val amountPaisa = PkrFormatter.parsePaisa(amountInput) ?: 0L
     val personError = if (submitAttempted && personName.isBlank()) "Person name is required" else null
     val amountError = if (submitAttempted && amountPaisa <= 0L) {
         if (isCash) "Enter a valid amount greater than 0" else "Enter an estimated PKR reference value greater than 0"
@@ -884,15 +884,15 @@ fun AddKarzScreen(
             Text(
                 text = if (isGave) {
                     if (isCash) {
-                        "You are recording that you gave ${Money.formatPkr(amountPaisa)} to $personName."
+                        "You are recording that you gave ${PkrFormatter.formatPaisa(amountPaisa)} to $personName."
                     } else {
-                        "You are recording $resolvedItemDesc (est. ${Money.formatPkr(amountPaisa)}) provided on credit to $personName."
+                        "You are recording $resolvedItemDesc (est. ${PkrFormatter.formatPaisa(amountPaisa)}) provided on credit to $personName."
                     }
                 } else {
                     if (isCash) {
-                        "You are recording that you borrowed ${Money.formatPkr(amountPaisa)} from $personName."
+                        "You are recording that you borrowed ${PkrFormatter.formatPaisa(amountPaisa)} from $personName."
                     } else {
-                        "You are recording $resolvedItemDesc (est. ${Money.formatPkr(amountPaisa)}) received on credit from $personName."
+                        "You are recording $resolvedItemDesc (est. ${PkrFormatter.formatPaisa(amountPaisa)}) received on credit from $personName."
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium,
@@ -917,9 +917,9 @@ fun AddKarzScreen(
                 if (effectiveCashMovement) {
                     Text(
                         text = if (isGave) {
-                            "• $selectedAccName balance will decrease by ${Money.formatPkr(amountPaisa)}.\n• Receivable asset of ${Money.formatPkr(amountPaisa)} will be created."
+                            "• $selectedAccName balance will decrease by ${PkrFormatter.formatPaisa(amountPaisa)}.\n• Receivable asset of ${PkrFormatter.formatPaisa(amountPaisa)} will be created."
                         } else {
-                            "• $selectedAccName balance will increase by ${Money.formatPkr(amountPaisa)}.\n• Payable liability of ${Money.formatPkr(amountPaisa)} will be created."
+                            "• $selectedAccName balance will increase by ${PkrFormatter.formatPaisa(amountPaisa)}.\n• Payable liability of ${PkrFormatter.formatPaisa(amountPaisa)} will be created."
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.inkSecondary
@@ -927,7 +927,7 @@ fun AddKarzScreen(
                 } else {
                     Text(
                         text = if (!isCash) {
-                            "• Non-cash credit item ($resolvedItemDesc): Cash wallet balance will NOT change.\n• Pure liability/receivable reference entry of ${Money.formatPkr(amountPaisa)}."
+                            "• Non-cash credit item ($resolvedItemDesc): Cash wallet balance will NOT change.\n• Pure liability/receivable reference entry of ${PkrFormatter.formatPaisa(amountPaisa)}."
                         } else {
                             "• Historical debt: Account balances will NOT change.\n• Only the debt tracking ledger will be updated."
                         },

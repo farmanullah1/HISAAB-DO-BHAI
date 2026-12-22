@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.money.PkrFormatter
 import com.example.data.model.NeedEntity
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
@@ -49,7 +49,7 @@ fun NeedsPreviewCard(
     val activeNeeds = needs.filter { !it.isDone }
     if (activeNeeds.isEmpty()) return
 
-    ClayCard(modifier = modifier.fillMaxWidth()) {
+    GlassCard(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

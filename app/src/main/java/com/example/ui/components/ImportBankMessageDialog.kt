@@ -66,12 +66,12 @@ import com.example.core.sms.Confidence
 import com.example.core.sms.CustomBankRule
 import com.example.core.sms.ParsedBankMessage
 import com.example.core.sms.ParsedDirection
+import com.example.core.sms.RegexValidationResult
 import com.example.data.database.ImportHistoryRecord
 import com.example.data.model.AccountEntity
 import com.example.data.model.CategoryEntity
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import com.example.domain.Money
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -170,12 +170,12 @@ fun ImportBankMessageDialog(
     LaunchedEffect(rawText, customRules) {
         validationError = null
         if (rawText.isNotBlank()) {
-            val parsed = BankMessageParser.parse(rawText, customRules)
+            val parsed = BankMessageParser.parseAsync(rawText, customRules)
             parsedResult = parsed
 
             val parsedAmount = parsed.amountPaisa.value
             if (parsedAmount != null && parsedAmount > 0L) {
-                editableAmountRupees = Money.toDecimalString(parsedAmount)
+                editableAmountRupees = PkrFormatter.toDecimalString(parsedAmount)
             }
 
             selectedDirection = if (parsed.direction.value == ParsedDirection.CREDIT) {
@@ -238,7 +238,7 @@ fun ImportBankMessageDialog(
     }
 
     val parsedPaisa = remember(editableAmountRupees) {
-        Money.parsePaisa(editableAmountRupees.replace(",", "").trim()) ?: 0L
+        PkrFormatter.parsePaisa(editableAmountRupees.replace(",", "").trim()) ?: 0L
     }
     val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy · hh:mm a", Locale.US) }
     val shortDateFmt = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.US) }
@@ -770,7 +770,59 @@ fun ImportBankMessageDialog(
                         color = colors.inkSecondary
                     )
 
+                    Text(
+                        text = "Starter Templates",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        com.example.core.sms.BankRulePresets.all.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                            ) {
+                                pair.forEach { preset ->
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(Radius.m))
+                                            .background(glass.subtleFill)
+                                            .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
+                                            .clickable {
+                                                newRuleLabel = preset.rule.label
+                                                newRuleKeyword = preset.rule.senderOrKeyword
+                                                newRuleDirection = preset.rule.directionOverride
+                                                newRuleAmountRegex = preset.rule.amountRegex
+                                                newRuleMerchantRegex = preset.rule.merchantRegex
+                                                ruleError = null
+                                            }
+                                            .padding(horizontal = Space.s, vertical = Space.xs)
+                                            .testTag("bank_preset_${preset.id}")
+                                    ) {
+                                        Text(
+                                            text = preset.title,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = preset.category + " · Tap to load",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.primary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
                     if (onSaveCustomRule != null) {
+                        var testSmsText by remember { mutableStateOf("") }
                         OutlinedTextField(
                             value = newRuleLabel,
                             onValueChange = { newRuleLabel = it; ruleError = null },
@@ -824,6 +876,60 @@ fun ImportBankMessageDialog(
                             shape = RoundedCornerShape(Radius.m),
                             colors = hisaabOutlinedTextFieldColors()
                         )
+
+                        // Interactive Test Rule Sandbox
+                        OutlinedTextField(
+                            value = testSmsText,
+                            onValueChange = { testSmsText = it },
+                            label = { Text("Test Rule with Sample SMS (optional)") },
+                            placeholder = { Text("Paste a sample alert to preview extraction") },
+                            maxLines = 3,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("bank_rule_test_sms_input"),
+                            shape = RoundedCornerShape(Radius.m),
+                            colors = hisaabOutlinedTextFieldColors()
+                        )
+                        if (testSmsText.isNotBlank() && newRuleKeyword.isNotBlank()) {
+                            val testAmountValid = BankMessageParser.validateCustomRegex(newRuleAmountRegex)
+                            val testMerchantValid = BankMessageParser.validateCustomRegex(newRuleMerchantRegex)
+                            val draftRule = CustomBankRule(
+                                id = "draft_preview",
+                                label = newRuleLabel.ifBlank { "Draft Rule" },
+                                senderOrKeyword = newRuleKeyword.trim(),
+                                directionOverride = newRuleDirection,
+                                amountRegex = if (testAmountValid is RegexValidationResult.Valid) newRuleAmountRegex.trim() else "",
+                                merchantRegex = if (testMerchantValid is RegexValidationResult.Valid) newRuleMerchantRegex.trim() else ""
+                            )
+                            val previewParsed = remember(testSmsText, draftRule) {
+                                BankMessageParser.parse(testSmsText, listOf(draftRule))
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                                verticalArrangement = Arrangement.spacedBy(Space.xs)
+                            ) {
+                                val previewAmount = previewParsed.amountPaisa.value
+                                val previewDirection = previewParsed.direction.value
+                                ParserBadge(
+                                    text = previewAmount?.let { PkrFormatter.formatPaisa(it) } ?: "No amount",
+                                    bg = if (previewAmount != null) colors.income.copy(alpha = 0.16f) else colors.warning.copy(alpha = 0.16f),
+                                    fg = if (previewAmount != null) colors.income else colors.warning
+                                )
+                                ParserBadge(
+                                    text = previewDirection?.name ?: "UNKNOWN",
+                                    bg = colors.primaryContainer,
+                                    fg = colors.onPrimaryContainer
+                                )
+                                previewParsed.merchantOrRecipient.value?.let { merchant ->
+                                    ParserBadge(
+                                        text = merchant,
+                                        bg = glass.subtleFill,
+                                        fg = colors.ink
+                                    )
+                                }
+                            }
+                        }
+
                         InlineErrorText(error = ruleError)
                         GlassButton(
                             onClick = {
@@ -831,12 +937,14 @@ fun ImportBankMessageDialog(
                                     ruleError = "Enter both a name and trigger keyword"
                                     return@GlassButton
                                 }
-                                val badAmount = newRuleAmountRegex.isNotBlank() &&
-                                    runCatching { Regex(newRuleAmountRegex) }.isFailure
-                                val badMerchant = newRuleMerchantRegex.isNotBlank() &&
-                                    runCatching { Regex(newRuleMerchantRegex) }.isFailure
-                                if (badAmount || badMerchant) {
-                                    ruleError = "Check your custom regex syntax"
+                                val amountValidation = BankMessageParser.validateCustomRegex(newRuleAmountRegex)
+                                if (amountValidation is RegexValidationResult.Invalid) {
+                                    ruleError = "Amount regex: ${amountValidation.reason}"
+                                    return@GlassButton
+                                }
+                                val merchantValidation = BankMessageParser.validateCustomRegex(newRuleMerchantRegex)
+                                if (merchantValidation is RegexValidationResult.Invalid) {
+                                    ruleError = "Merchant regex: ${merchantValidation.reason}"
                                     return@GlassButton
                                 }
                                 onSaveCustomRule(
@@ -854,6 +962,7 @@ fun ImportBankMessageDialog(
                                 newRuleDirection = null
                                 newRuleAmountRegex = ""
                                 newRuleMerchantRegex = ""
+                                testSmsText = ""
                             },
                             variant = GlassButtonVariant.Tonal,
                             modifier = Modifier.fillMaxWidth()

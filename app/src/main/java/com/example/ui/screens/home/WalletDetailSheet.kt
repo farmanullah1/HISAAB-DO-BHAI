@@ -48,7 +48,6 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.AccountWithBalance
 import com.example.data.model.AuditLogEntity
 import com.example.data.model.TransactionItem
-import com.example.domain.Money
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import com.example.ui.components.GlassButton
@@ -378,7 +377,7 @@ fun WalletDetailSheet(
                             }
                             Spacer(Modifier.size(Space.s))
                             Text(
-                                text = if (privacyMode) "••••" else Money.formatSigned(tx.amountPaisa, tx.type),
+                                text = if (privacyMode) "••••" else PkrFormatter.formatSigned(tx.amountPaisa, tx.type),
                                 style = AmountStyle.small,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.ink

@@ -10,9 +10,9 @@
 - **App Name:** Hisaab Do Bhai (`app_name` in `app/src/main/res/values/strings.xml`, `rootProject.name` in `settings.gradle.kts`, `name` in `metadata.json`)
 - **Application ID / Package:** `applicationId = "com.aistudio.hisaab.mkvxtb"`, `namespace = "com.example"` (`app/build.gradle.kts`)
 - **One-Line Description:** A 100% offline-first Pakistani personal finance ledger, Karz/Kameti/Zakat manager, and Salah & Mosque companion built on integer `Long` paisa math.
-- **Long Description:** Hisaab Do Bhai combines multi-wallet household bookkeeping (Cash, Bank, Mobile Wallets like JazzCash/Easypaisa/SadaPay/NayaPay, Savings, Other) with a Two-Tier Balance (Current vs. Available after Reserved funds), bidirectional money & item/service debt tracking (*Karz*), rotating savings committees (*Kameti*), Gold/Silver *Nisab* *Zakat* calculation & charity logging, recurring payment reminders, CSV/PDF statement exports, passphrase-encrypted AES-256-GCM backups across all 26 Room tables plus receipt attachments, offline astronomical prayer times with custom mosque *jamaat* schedules, Qibla bearing, and 6 Glance home-screen widgets.
-- **Problem It Solves / Target Users:** Everyday Pakistani individuals, households, and informal shop/peer circles who track PKR cash, mobile wallets, *udhaar/karz*, *kameti* committees, and daily *namaz* timings—without internet access, bank-account linking, SMS-read permissions, cloud accounts, ads, or trackers.
-- **Current Stage:** Feature-complete **MVP / Pre-Production** (Phases 0–5 completed per `docs/IMPROVEMENT_ROADMAP.md` and `CHANGELOG.md`; Phase 6 wallet/import/karz/kameti depth features, crash hardening, and Nano Banana 3 Emerald Glass artwork passes landed on disk with 39 unit/Robolectric test suites and 212 tests passing).
+- **Long Description:** Hisaab Do Bhai combines multi-wallet, multi-currency (`fxRateMicros`), multi-ledger (*Personal*, *Household*, *Shop*) bookkeeping (Cash, Bank, Mobile Wallets like JazzCash/Easypaisa/SadaPay/NayaPay, Savings, Other) with a Two-Tier Balance (Current vs. Available after Reserved funds), 30/60/90-day cashflow forecasting & payday allocation rules, bidirectional money & item/service debt tracking (*Karz*), rotating savings committees (*Kameti*), Gold/Silver *Nisab* *Zakat* calculation & charity logging, a Ramadan/Fitrana/Qada prayer planner, a receipt vault & warranty expiry tracker, CSV bank statement import with SHA-256 deduplication, recurring payment reminders, custom-cycle CSV/PDF statement exports, shareable monthly PNG summary cards, passphrase-encrypted AES-256-GCM backups across all 30 Room tables plus receipt attachments, offline astronomical prayer times with custom mosque *jamaat* schedules, Qibla bearing, static app shortcuts, and 7 Glance home-screen widgets.
+- **Problem It Solves / Target Users:** Everyday Pakistani individuals, households, and informal shop/peer circles who track PKR and foreign-currency cash, mobile wallets, *udhaar/karz*, *kameti* committees, warranties, and daily *namaz* timings—without internet access, bank-account linking, SMS-read permissions, cloud accounts, ads, or trackers.
+- **Current Stage:** Feature-complete **MVP / Pre-Production** (Room schema v`9` with non-destructive `MIGRATION_4_5`→`MIGRATION_8_9`, `LedgerInvariantChecker`, backup dry-run gate, trilingual EN / Urdu RTL / Roman Urdu localization, Frosted Emerald Glass UI with smart-preset comfort/format/cycle/privacy customizations, adaptive tablet `ListDetailPane` on both Ledger & Karz, PBKDF2 600k backup crypto, **51 test suites / 257 tests passing**, and **0 Android Lint errors**).
 
 ### Repository Layout at a Glance
 
@@ -36,20 +36,23 @@
 │   ├── proguard-rules.pro                           # Default ProGuard template (minifyEnabled = false in release)
 │   ├── schemas/com.example.data.database.HisaabDatabase/
 │   │   ├── 5.json                                   # Exported Room v5 schema
-│   │   └── 6.json                                   # Exported Room v6 schema (current)
+│   │   ├── 6.json                                   # Exported Room v6 schema
+│   │   ├── 7.json                                   # Exported Room v7 schema (typed Karz/Kameti/overdraft cols)
+│   │   ├── 8.json                                   # Exported Room v8 schema (scoped reserves & rollover budgets)
+│   │   └── 9.json                                   # Exported Room v9 schema (current: ledgers, FX, payday, warranty, Ramadan/Qada)
 │   └── src/
 │       ├── androidTest/java/com/example/            # Default Android instrumentation template (not run headless)
 │       ├── main/
-│       │   ├── AndroidManifest.xml                  # Permissions, MainActivity (ACTION_SEND), Receivers, 6 Widgets, FileProvider
-│       │   ├── java/com/example/                    # 208 Kotlin source files (~60,899 LOC)
+│       │   ├── AndroidManifest.xml                  # Permissions, MainActivity (ACTION_SEND, shortcuts), Receivers, 7 Widgets, FileProvider
+│       │   ├── java/com/example/                    # 265 Kotlin source files
 │       │   │   ├── MainActivity.kt                  # Single edge-to-edge ComponentActivity + FLAG_SECURE + Intent capture
-│       │   │   ├── core/                            # Pure-Kotlin domain engines, crypto, export, WorkManager & alarms
-│       │   │   ├── data/                            # Room DB v6, 26 Entities, 5 DAOs, Repositories & Prefs stores
+│       │   │   ├── core/                            # 68 pure-Kotlin domain engines, accounting, CSV, PNG, i18n, crypto, export, shortcuts, alarms
+│       │   │   ├── data/                            # Room DB v9, 30 Entities, 5 DAOs, Repositories (incl. V9FeaturesRepository) & Prefs stores
 │       │   │   ├── domain/                          # Compatibility Money facade delegating to core.money.Money
-│       │   │   ├── ui/                              # Compose UI: Theme, Components, Navigation, ViewModels, Screens, Security
-│       │   │   └── widget/                          # 6 Jetpack Glance home-screen widgets + WidgetRefreshWorker
-│       │   └── res/                                 # 9 img_*.jpg assets, 5 XML vectors, local TTF fonts, XML rules/widgets
-│       └── test/java/com/example/                   # 39 JUnit4 / Robolectric test suites (212 @Test methods)
+│       │   │   ├── ui/                              # Compose UI: Glass Theme, Components, Split Navigation, ViewModels, Screens, Security
+│       │   │   └── widget/                          # 7 Jetpack Glance home-screen widgets + WidgetRefreshWorker
+│       │   └── res/                                 # img_*.jpg assets, XML vectors, shortcuts.xml, Noto Naskh Arabic/Plus Jakarta Sans/Inter TTFs, EN/UR/ur-Latn strings
+│       └── test/java/com/example/                   # 51 JUnit4 / Robolectric test suites (257 @Test methods)
 ├── docs/                                            # Architecture, Design System, Financial Invariants, DB Migrations, Security docs
 ├── gradle/
 │   ├── libs.versions.toml                           # Version catalog for all Gradle plugins & dependencies
@@ -69,20 +72,20 @@
 | **Android SDK** | Compile / Target / Min SDK | `36.1` / `36` / `24` | `compileSdk { version = release(36) { minorApiLevel = 1 } }` |
 | **UI Toolkit** | Jetpack Compose + Material 3 | Compose BOM `2024.09.00` | `material3`, `material-icons-core`, `material-icons-extended`, `activity-compose` `1.10.1` |
 | **Navigation** | Navigation Compose | `2.8.9` | String routes + typed `navArgument` patterns (`NavScreen.kt`, `HisaabNavGraph.kt`) |
-| **Persistence** | Room SQLite (`runtime`, `ktx`, `compiler`) | `2.7.0` | Current schema v`6`; KSP `2.3.5` codegen; schemas exported to `app/schemas/` |
+| **Persistence** | Room SQLite (`runtime`, `ktx`, `compiler`) | `2.7.0` | Current schema v`9`; KSP `2.3.5` codegen; schemas `5.json`–`9.json` exported to `app/schemas/` |
 | **Concurrency** | Kotlinx Coroutines (`core`, `android`, `test`) | `1.10.2` | `StateFlow` + `collectAsStateWithLifecycle()` (`lifecycle` `2.8.7`) |
 | **Background Work** | WorkManager (`work-runtime-ktx`) | `2.10.0` | Prayer alarm top-up/reschedule, daily dues notifications, widget updates |
-| **Home Widgets** | Jetpack Glance AppWidget | `1.1.1` | 6 `GlanceAppWidget` receivers + `WidgetRefreshWorker` |
-| **Serialization** | Moshi (`moshi-kotlin`, `moshi-kotlin-codegen`) | `1.15.2` | KSP codegen + manual `org.json.JSONObject` in `DatabaseBackupHelper` |
+| **Home Widgets** | Jetpack Glance AppWidget | `1.1.1` | 7 `GlanceAppWidget` receivers + `WidgetRefreshWorker` |
+| **Serialization** | Moshi (`moshi-kotlin`, `moshi-kotlin-codegen`) | `1.15.2` | KSP codegen + manual `org.json.JSONObject` in `BackupSchemaEncoder` / `BackupSchemaDecoder` |
 | **Build Toolchain** | AGP / Gradle / Desugaring | AGP `9.1.1` / Gradle `9.3.1` / `desugar_jdk_libs` `2.1.5` | `core-ktx` `1.18.0`, KSP `2.3.5` |
-| **Testing** | JUnit4 + Robolectric + Compose UI Test | `4.13.2` / `4.16.1` / `1.6.1` | 39 suites, 212 `@Test` methods; all unit/UI tests run on JVM without ADB |
+| **Testing** | JUnit4 + Robolectric + Compose UI Test | `4.13.2` / `4.16.1` / `1.6.1` | 51 suites, 257 `@Test` methods; all unit/UI tests run on JVM without ADB |
 
 ### Build, Styling, State & Services Summary
 - **Unused Template Plugins/Catalog Entries:** `build.gradle.kts` / `app/build.gradle.kts` still declare `secrets` (`2.0.1`) and `google-services` (`4.5.0` with `MissingGoogleServicesStrategy.WARN`), while `firebase-bom` (`34.17.0`) and all Firebase, Retrofit, OkHttp, Coil, CameraX, DataStore, and Play Location dependencies are **commented out** in `app/build.gradle.kts`.
 - **Backend / Network / AI Services:** **None.** The app is 100% offline. `INTERNET` is explicitly prohibited by the custom Gradle task `verifyManifestPermissions` in `app/build.gradle.kts`. (`metadata.json` contains `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` only as a required AI Studio platform manifest capability; zero Gemini or HTTP calls exist in code.)
-- **Styling Approach:** Custom **Frosted Emerald Glass ("Hisaab Glass")** design system layered over Material 3 (`ui/theme/HisaabColors.kt`, `HisaabGlass.kt`, `HisaabType.kt`, `HisaabDimens.kt`, `HisaabAppTheme.kt`) with bundled local `.ttf` fonts (`res/font/plus_jakarta_sans.ttf`, `res/font/inter.ttf`).
-- **State Management & Routing:** Single-Activity MVVM (`HisaabViewModel`, `PrayerViewModel`, `DiagnosticsViewModel`) using `MutableStateFlow` / `combine` / `stateIn(SharingStarted.WhileSubscribed(5000))` and destination-scoped Flow collection inside `HisaabNavGraph.kt`.
-- **Linting & Formatting:** `.editorconfig` + Android Lint (`./gradlew :app:lintDebug`; verified baseline: `0 errors, 171 warnings, 1 hint`).
+- **Styling & Localization:** Custom **Frosted Emerald Glass ("Hisaab Glass")** design system layered over Material 3 (`ui/theme/HisaabColors.kt`, `HisaabGlass.kt`, `HisaabType.kt`, `HisaabDimens.kt`, `HisaabAppTheme.kt`) with bundled local `.ttf` fonts (`plus_jakarta_sans.ttf`, `inter.ttf`, and `noto_naskh_arabic.ttf` for Urdu), plus user-configurable Glass intensity, UI density, and font scaling presets. Live runtime language switching supports **English (`values/`)**, **Urdu RTL (`values-ur/`)**, and **Roman Urdu (`values-b+ur+Latn/`)** via `core/i18n/AppLanguage.kt` & `LocaleHelper.kt`.
+- **State Management & Routing:** Single-Activity MVVM (`HisaabViewModel` delegating to feature ViewModels/stores, `PrayerViewModel`, `DiagnosticsViewModel`) using `MutableStateFlow` / `combine` / `stateIn(SharingStarted.WhileSubscribed(5000))` and split route files (`HisaabNavGraph.kt`, `CoreNavRoutes.kt`, `FinanceToolsNavRoutes.kt`, `SettingsPrayerNavRoutes.kt`).
+- **Linting & Formatting:** `.editorconfig` + Android Lint (`./gradlew :app:lintDebug`; verified: **`0 errors`, `218 warnings`, `1 hint`**).
 
 ---
 
@@ -109,12 +112,12 @@
                     v                                      v
 +---------------------------------------+   +----------------------------------+
 |   Navigation Compose (HisaabNavGraph) |   |   Background / System Surfaces   |
-|  - Collects Flows per destination     |   |  - 6 Glance Widgets (AppWidget)  |
-|  - Screens: Home, Karz, Plans,        |   |  - PrayerAlarmReceiver / Worker  |
-|    Settings + 20 sub-routes         |   |  - FinanceReminderWorker         |
-+-------------------+-------------------+   |  - SystemEventReceiver (Boot/TZ) |
-                    |                       +----------------+-----------------+
-                    v                                        |
+|  - Collects Flows per destination     |   |  - 7 Glance Widgets (AppWidget)  |
+|  - Screens: Home, Karz, Plans,        |   |  - Static App Shortcuts (4)      |
+|    Settings + 23 sub-routes         |   |  - PrayerAlarmReceiver / Worker  |
++-------------------+-------------------+   |  - FinanceReminderWorker         |
+                    |                       |  - SystemEventReceiver (Boot/TZ) |
+                    v                       +----------------+-----------------+
 +---------------------------------------+                    |
 |             ViewModels                |                    |
 |  - HisaabViewModel (AndroidViewModel) |                    |
@@ -125,9 +128,11 @@
                     v                                        v
 +------------------------------------------------------------------------------+
 |                       Data Layer (Repositories & Stores)                      |
-|  - HisaabRepository (1,791-line facade delegating to specialized stores):     |
+|  - HisaabRepository (1,447-line facade delegating to specialized stores):     |
 |    * KarzLedgerRepository    * KametiZakatRepository                         |
-|    * GoalsNeedsRepository    * AppPreferencesStore (SharedPrefs: hisaab_prefs)|
+|    * GoalsNeedsRepository    * TransactionLedgerRepository                   |
+|    * HisaabBackupRepository  * V9FeaturesRepository                          |
+|    * AppPreferencesStore (SharedPrefs: hisaab_prefs)                         |
 |  - DueRepository (unified Debt/Installment/Recurring/Reminder queries)       |
 |  - PrayerRepository + RoomSettingsStore (app_setting KV table)               |
 +--------------------------------------+---------------------------------------+
@@ -135,27 +140,32 @@
               +------------------------+------------------------+
               v                                                 v
 +-------------------------------+               +------------------------------+
-|  Pure-Kotlin Core Engines     |               |    Room SQLite Database v6   |
-|  (core/ package — zero UI):   |               |  - 26 @Entity tables         |
-|  - Money / PkrFormatter       |               |  - 5 DAOs (HisaabDao,        |
-|  - BankMessageParser          |               |    PrayerDao, SettingDao,    |
-|  - Nisab/Kameti/Karz/NetWorth |               |    TemplateDao, GoalDao)     |
-|  - PrayerCalculator / Qibla   |               |  - MIGRATION_4_5 & _5_6      |
-|  - BackupCrypto / Manager     |               +------------------------------+
-|  - CsvWriter / StatementExp.  |
-|  - DatabaseSelfCheck          |
+|  Pure-Kotlin Core Engines     |               |    Room SQLite Database v9   |
+|  (core/ — 68 files, zero UI): |               |  - 30 @Entity tables         |
+|  - LedgerInvariantChecker     |               |  - 5 DAOs (HisaabDao,        |
+|  - Money / Format / FX / Cycle|               |    PrayerDao, SettingDao,    |
+|  - CashflowForecast / Payday  |               |    TemplateDao, GoalDao)     |
+|  - BankMsg + CsvStatementPrsr |               |  - MIGRATION_4_5 .. _8_9     |
+|  - BudgetEnvelope / HeroCalc  |               +------------------------------+
+|  - Nisab/Kameti/Karz/NetWorth |
+|  - Prayer / Fitrana / Qibla   |
+|  - BackupCrypto/Health/DryRun |
+|  - CsvWriter / StmtExp / PNG  |
+|  - AppLanguage / DateDisplay  |
+|  - QuietHours / QuickActions  |
+|  - AppShortcuts / SelfCheck   |
 +-------------------------------+
 ```
 
 ### Key Architectural Patterns
-- **Single-Activity MVVM + Repository Facade:** `HisaabRepository` acts as the primary facade injected into `HisaabViewModel`, internally delegating domain logic to `KarzLedgerRepository`, `KametiZakatRepository`, `GoalsNeedsRepository`, and `AppPreferencesStore`.
-- **Pure-Kotlin Domain Engines (`core/`):** Financial calculations (`NetWorthCalculator`, `SpendingInsightsCalculator`, `BudgetPaceCalculator`, `SmartAlertEngine`, `KarzCalculator`, `KametiCalculator`, `NisabCalculator`, `InstallmentSplitter`, `Money`), SMS parsing (`BankMessageParser`), CSV/PDF export (`CsvWriter`, `StatementExporter`), backup crypto (`BackupCrypto`), and astronomical prayer math (`PrayerCalculator`, `HijriDate`, `Qibla`, `SalahTrackerEngine`) are decoupled from Compose UI for fast JVM testing.
-- **Integer Paisa Arithmetic & Double-Entry Discipline:** All currency values are stored as signed/unsigned `Long` paisa (`100 paisa = Rs 1`). Transfers write paired debit/credit `TransactionEntity` rows sharing a UUID `transferId` and are deduplicated visually in `HisaabRepository.transactionsWithDetails`.
+- **Single-Activity MVVM + Repository Facade:** `HisaabRepository` acts as the primary facade injected into `HisaabViewModel`, internally delegating domain logic to `KarzLedgerRepository`, `KametiZakatRepository`, `GoalsNeedsRepository`, `TransactionLedgerRepository`, `HisaabBackupRepository`, `V9FeaturesRepository`, and `AppPreferencesStore`.
+- **Pure-Kotlin Domain Engines (`core/`):** Financial calculations (`NetWorthCalculator`, `SpendingInsightsCalculator`, `BudgetPaceCalculator`, `BudgetCycleCalculator`, `CashflowForecastEngine`, `PaydayAllocationCalculator`, `SmartAlertEngine`, `KarzCalculator`, `KametiCalculator`, `NisabCalculator`, `InstallmentSplitter`, `Money`, `MoneyFormatConfig`, `CurrencyConverter`), parsing (`BankMessageParser`, `CsvStatementParser`), CSV/PDF/PNG export (`CsvWriter`, `StatementExporter`, `MonthlySummaryPngRenderer`), backup crypto (`BackupCrypto`), formatting/policy (`DateDisplayFormatter`, `QuietHoursPolicy`, `HomeQuickActionSlot`), static shortcuts (`AppShortcuts`), and astronomical prayer math (`PrayerCalculator`, `FastingWindowCalculator`, `FitranaCalculator`, `HijriDate`, `Qibla`, `SalahTrackerEngine`) are decoupled from Compose UI for fast JVM testing.
+- **Integer Paisa Arithmetic & Double-Entry Discipline:** All currency values are stored as signed/unsigned `Long` paisa (`100 paisa = Rs 1`). Foreign-currency wallets carry an offline `fxRateMicros: Long` multiplier (`fxRateMicrosSnapshot` recorded on transactions). Transfers write paired debit/credit `TransactionEntity` rows sharing a UUID `transferId` and are deduplicated visually in `HisaabRepository.transactionsWithDetails`.
 - **Entry Points:**
   - App UI root: `app/src/main/java/com/example/MainActivity.kt` → `com.example.ui.HisaabApp`
   - Navigation graph: `app/src/main/java/com/example/ui/navigation/HisaabNavGraph.kt` (`NavScreen.Home` start destination)
   - Database singleton: `HisaabDatabase.getInstance(context)`
-  - Background entry points: `SystemEventReceiver`, `PrayerAlarmReceiver`, `PrayerTopUpWorker`, `PrayerRescheduleWorker`, `FinanceReminderWorker`, `WidgetRefreshWorker`, plus 6 `GlanceAppWidgetReceiver` subclasses.
+  - Background entry points: `SystemEventReceiver`, `PrayerAlarmReceiver`, `PrayerTopUpWorker`, `PrayerRescheduleWorker`, `FinanceReminderWorker`, `WidgetRefreshWorker`, plus 7 `GlanceAppWidgetReceiver` subclasses and 4 static launcher shortcuts (`res/xml/shortcuts.xml`).
 
 ---
 
@@ -174,7 +184,7 @@
 - **User-Facing Behavior:** Users view Total Balance vs. Available After Reserved funds, tap a wallet chip to scope the hero card and recent transactions (tap `"All ×"` to clear), long-press/tap wallet detail sheet (`WalletDetailSheet`) to pin/edit/reconcile/audit a wallet, toggle privacy masking (`₨ •••••`), use starter presets or saved templates, act on or dismiss smart alerts, and reorder/hide home cards in `HomeCustomizeSheet`.
 - **Files Involved:** `ui/screens/home/HomeScreen.kt` (`RedesignedHomeScreen`), `HomeTopBar.kt`, `BalanceHeroCard.kt`, `AccountsRow.kt`, `WalletDetailSheet.kt`, `QuickActionsRow.kt`, `QuickPresetsRow.kt`, `SmartAlertsCard.kt`, `UpcomingCard.kt`, `BudgetsCard.kt`, `MonthSummaryCard.kt`, `NeedsPreviewCard.kt`, `SavingsGoalsPreviewCard.kt`, `RecentTransactionsCard.kt`, `HomeCustomizeSheet.kt`, `core/finance/{HomeDashboardConfig,SmartAlertEngine,BudgetPaceCalculator,WalletActivityCalculator}.kt`.
 - **Data / APIs:** `HisaabViewModel` flows (`totalBalancePaisa`, `remainingBalancePaisa`, `accountsWithBalances`, `monthlySummary`, `transactions`, `pendingRecurringItems`, `activeNeeds`, `budgetProgressList`, `savingsGoals`, `topTemplates`, `smartAlerts`, `homeLayoutConfig`, `pinnedWalletIds`, `pinnedPlanRoutes`, `accountAuditLogs`), `PrayerViewModel.state`.
-- **Edge Cases & Limitations:** When scoped to a single wallet, hero `Income`/`Spent` metrics compute a rolling 30-day window (`LocalDate.now().minusDays(30)`) in `HomeScreen.kt` rather than the calendar-month aggregate used when unscoped; `Reserved` amounts are global, not wallet-scoped (`heroRemainingBalance == selectedAccount.balancePaisa` when scoped).
+- **Edge Cases & Limitations:** Scoped hero `Income`/`Spent` metrics share `HomeHeroMetricsCalculator` with a persisted Calendar Month / Rolling 30-day window toggle, and wallet-scoped `ReservedAmountEntity` buckets (`accountId` nullable in Room v8) automatically filter into `computeAvailableAfterReservedPaisa(...)` (global `accountId == null` reserves apply to every wallet). Monthly category envelopes (`BudgetsCard`) support rollover carryover & per-month overrides via `BudgetEnvelopeCalculator`.
 - **Status:** ✅ Working
 
 ### 4.3 Transactions, Custom Keypad, Templates & Multi-Receipt Attachments
@@ -187,10 +197,10 @@
 
 ### 4.4 Ledger, Search, Batch Actions, Bank Message Import & Statement Export
 - **Summary:** Full searchable transaction ledger with `"More Filters"` sheet, batch tagging/deletion, offline bank/wallet message parser (`ACTION_SEND` or paste), and CSV/PDF statement generation.
-- **User-Facing Behavior:** Users search by note/category/wallet/`#tag`, filter by transaction type, timeframe, wallet, category, and tag via `GlassBottomSheet`, multi-select rows to batch-tag or batch-delete (with undo), paste or share (`ACTION_SEND text/plain`) Pakistani bank/JazzCash/Easypaisa/SadaPay/NayaPay SMS alerts with duplicate detection and custom regex rules (`CustomBankRule`), and export filtered CSV (UTF-8 BOM + formula-safe) or paginated PDF statements.
-- **Files Involved:** `ui/screens/LedgerScreen.kt`, `ui/components/{ImportBankMessageDialog,StatementExportDialog}.kt`, `core/sms/BankMessageParser.kt`, `core/export/{CsvWriter,StatementExporter}.kt`, `data/repository/AppPreferencesStore.kt`.
+- **User-Facing Behavior:** Users search by note/category/wallet/`#tag`, filter by transaction type, timeframe (including **Custom** From/To date range picker), wallet, category, and tag via `GlassBottomSheet`, multi-select rows to batch-tag or batch-delete (with undo), paste or share (`ACTION_SEND text/plain`) Pakistani bank/wallet alerts using **6 built-in `BankRulePresets` templates** (Easypaisa, JazzCash, SadaPay, NayaPay, Meezan Bank, UBL/HBL Bill) and an interactive **"Test Rule with Sample SMS"** live preview sandbox, and export filtered CSV or paginated PDF statements.
+- **Files Involved:** `ui/screens/LedgerScreen.kt`, `ui/screens/ledger/{LedgerFilterStateHolder,LedgerComponents}.kt`, `ui/components/{ImportBankMessageDialog,StatementExportDialog}.kt`, `core/sms/{BankMessageParser,BankRulePresets}.kt`, `core/export/{CsvWriter,StatementExporter}.kt`, `data/repository/AppPreferencesStore.kt`.
 - **Data / APIs:** `transactions`, `import_fingerprint`, `hisaab_prefs` (`custom_bank_rules_json`), `cacheDir/statements/` shared via `FileProvider`.
-- **Edge Cases & Limitations:** Strictly zero `READ_SMS`/`RECEIVE_SMS` permissions—requires manual paste or Android Share Sheet; custom bank rule regexes rely on user-supplied patterns (`Pattern.compile` wrapped in `runCatching` inside `BankMessageParser`).
+- **Edge Cases & Limitations:** Strictly zero `READ_SMS`/`RECEIVE_SMS` permissions—requires manual paste or Android Share Sheet; custom bank rule regexes are validated against ReDoS hazards via `BankMessageParser.validateCustomRegex`.
 - **Status:** ✅ Working
 
 ### 4.5 Karz (Bidirectional Money & Item/Service Debt Ledger)
@@ -204,9 +214,9 @@
 ### 4.6 Kameti (Rotating Savings Committees / BC)
 - **Summary:** Manage multi-member rotating committees (*BC/Kameti*), installment schedules, member rosters, partial/late/skipped/missed contributions, and payout receipt.
 - **User-Facing Behavior:** Users configure committee name, member count, contribution amount, cadence (weekly, monthly, or custom day interval), turn index (`myPayoutInstallment`), and member roster; record full or partial installment payments (optionally debiting a wallet and attaching a receipt); reschedule, mark skipped/missed; pause/resume/complete committees; and claim the lump-sum payout to a wallet.
-- **Files Involved:** `ui/screens/KametiScreen.kt`, `ui/screens/kameti/KametiDialogsAndRows.kt`, `core/finance/KametiCalculator.kt`, `data/repository/KametiZakatRepository.kt`.
+- **Files Involved:** `ui/screens/KametiScreen.kt`, `ui/screens/kameti/{KametiRows,KametiForms,KametiDialogs}.kt`, `core/finance/KametiCalculator.kt`, `data/repository/KametiZakatRepository.kt`.
 - **Data / APIs:** `kameti`, `kameti_contribution`, `kameti_payout`, linked `transactions`, `receipts/`.
-- **Edge Cases & Limitations:** Custom interval days, member roster names, and contribution receipt paths are serialized via encoded markers in `kameti.note` and `kameti_contribution.note` (`KametiCalculator`) rather than dedicated SQL columns to keep Room schema v6 unchanged. `kameti_contribution` and `kameti_payout` use `ForeignKey.RESTRICT`, so deletion requires cleanup in repository methods.
+- **Edge Cases & Limitations:** Room v7 migrated `kameti.memberRosterJson`, `kameti.customIntervalDays`, and `kameti_contribution.receiptRelativePath` into typed SQL columns (`MIGRATION_6_7`). `kameti_contribution` and `kameti_payout` use `ForeignKey.RESTRICT`, so deletion requires cleanup in repository methods.
 - **Status:** ✅ Working
 
 ### 4.7 Zakat Estimator & Charity Log
@@ -239,10 +249,10 @@
 
 ### 4.10 Dues Calendar, Recurring Rules & Daily Finance Reminders
 - **Summary:** Unified calendar/timeline of upcoming and overdue obligations paired with manual-confirm recurring rules and optional morning notifications.
-- **User-Facing Behavior:** Users inspect `DuesCalendarScreen` across debts, karz installments, pending recurring occurrences, and custom reminders (`UserReminderEntity`); confirm (`confirmRecurringPayment`) or skip recurring bills (never auto-posted silently); add/toggle/delete custom reminders; and configure daily morning notification time and lock-screen privacy (`Show details`) in `WidgetsSettingsScreen`.
-- **Files Involved:** `ui/screens/DuesCalendarScreen.kt`, `ui/components/AddRecurringRuleDialog.kt`, `core/dues/DueModels.kt`, `core/finance/android/FinanceReminderWorker.kt`, `data/repository/DueRepository.kt`.
+- **User-Facing Behavior:** Users inspect `DuesCalendarScreen` across debts, karz installments, pending recurring occurrences, and custom reminders (`UserReminderEntity`); confirm (`confirmRecurringPayment`) or skip recurring bills (never auto-posted silently); manage active/paused rules, edit, delete, or `"Log Now"` in the dedicated `RecurringRulesScreen` (`NavScreen.RecurringRules`); and configure daily morning notification time and lock-screen privacy (`Show details`) in `WidgetsSettingsScreen`.
+- **Files Involved:** `ui/screens/{DuesCalendarScreen,RecurringRulesScreen}.kt`, `ui/components/AddRecurringRuleDialog.kt`, `core/dues/DueModels.kt`, `core/finance/android/FinanceReminderWorker.kt`, `data/repository/DueRepository.kt`.
 - **Data / APIs:** `recurring_rules`, `recurring_occurrences`, `debts`, `karz_installment`, `user_reminder`, `app_setting` (`finance.reminder.*`), `WorkManager`, `POST_NOTIFICATIONS` (API 33+).
-- **Edge Cases & Limitations:** Recurring rules require explicit confirmation (`confirmRecurringPayment`) rather than silent background deductions; `DuesCalendarScreen` navigates to `Settings` for editing `RECURRING_OCCURRENCE` rule definitions (`HisaabNavGraph`).
+- **Edge Cases & Limitations:** Recurring rules require explicit confirmation (`confirmRecurringPayment`) rather than silent background deductions. Tapping a `RECURRING_OCCURRENCE` in `DuesCalendarScreen` navigates directly to `RecurringRulesScreen`.
 - **Status:** ✅ Working
 
 ### 4.11 Prayer Times, Mosques, Qibla, Hijri Calendar & Salah Tracker
@@ -253,20 +263,72 @@
 - **Edge Cases & Limitations:** Intentionally requests zero GPS or compass sensor permissions—`QiblaCard` instructs users to align manually with an external compass/phone compass; `SCHEDULE_EXACT_ALARM` falls back gracefully to inexact alarms when denied on Android 12+ and links to OEM battery/alarm settings.
 - **Status:** ✅ Working
 
-### 4.12 Home Screen Glance Widgets
-- **Summary:** 6 Jetpack Glance widgets exposing prayer, balance/budget, dues, shopping needs, and 1-tap quick-add shortcuts with per-widget privacy masking.
-- **User-Facing Behavior:** Users preview, configure theme (`AUTO` / `LIGHT` / `AMOLED`), toggle Hijri display, compact layout, and privacy masks (`showAmounts`, `showDueNames`, `showNeedNames`), force-refresh, or pin widgets (`NextPrayer`, `TodayPrayers`, `Needs`, `Dues`, `QuickAdd`, `BalanceBudget`) directly from `WidgetsSettingsScreen`.
-- **Files Involved:** `widget/{HisaabWidgets,WidgetData,WidgetActions,WidgetColors,NextPrayerWidget,TodayPrayersWidget,NeedsWidget,DuesWidget,QuickAddWidget,BalanceBudgetWidget}.kt`, `ui/screens/WidgetsSettingsScreen.kt`, `res/xml/widget_*_info.xml`, `res/layout/widget_preview_*.xml`.
-- **Data / APIs:** `HisaabDatabase`, `PrayerRepository`, `RoomSettingsStore` (`widget.*`), `WorkManager` (`WidgetRefreshWorker`), internal `hisaab://` deep links via `PendingIntent`.
+### 4.12 Home Screen Glance Widgets & Static App Shortcuts
+- **Summary:** 7 Jetpack Glance widgets exposing prayer, Salah streak, balance/budget (cycle-aware & format-aware), dues, shopping needs, and 1-tap quick-add shortcuts, plus 4 static launcher shortcuts.
+- **User-Facing Behavior:** Users preview, configure theme (`AUTO` / `LIGHT` / `AMOLED`), toggle Hijri display, compact layout, and privacy masks (`showAmounts`, `showDueNames`, `showNeedNames`), force-refresh, or pin widgets (`NextPrayer`, `TodayPrayers`, `Needs`, `Dues`, `QuickAdd`, `BalanceBudget`, `SalahStreak`) directly from `WidgetsSettingsScreen`. Long-pressing the launcher icon exposes 4 voice-free static shortcuts (`add_expense`, `add_income`, `forecast`, `prayer`).
+- **Files Involved:** `widget/{HisaabWidgets,WidgetData,WidgetActions,WidgetColors,NextPrayerWidget,TodayPrayersWidget,NeedsWidget,DuesWidget,QuickAddWidget,BalanceBudgetWidget,SalahStreakWidget}.kt`, `ui/screens/WidgetsSettingsScreen.kt`, `core/shortcuts/AppShortcuts.kt`, `res/xml/widget_*_info.xml`, `res/xml/shortcuts.xml`, `res/layout/widget_preview_*.xml`.
+- **Data / APIs:** `HisaabDatabase`, `PrayerRepository`, `RoomSettingsStore` (`widget.*`), `AppPreferencesStore` (salary-day cycle & `MoneyFormatConfig`), `WorkManager` (`WidgetRefreshWorker`), internal `hisaab://` deep links via `PendingIntent`.
 - **Edge Cases & Limitations:** Launcher widget pinning (`AppWidgetManager.requestPinAppWidget`) requires Android 8.0+ and launcher support; `WidgetsSettingsScreen` reads/writes `RoomSettingsStore` directly via `HisaabDatabase.getInstance(context)` rather than a ViewModel.
 - **Status:** ✅ Working
 
 ### 4.13 Vault Security, Encrypted Backups & Self-Check Diagnostics
-- **Summary:** PBKDF2 PIN + `BIOMETRIC_STRONG` lock, `FLAG_SECURE`, AES-256-GCM `.hisaab` backups (26 tables + receipts), and read-only DB integrity diagnostics with previewed repairs.
-- **User-Facing Behavior:** Users configure a 4–6 digit Vault PIN, optional `BIOMETRIC_STRONG` unlock, and `FLAG_SECURE` screen-capture protection in Settings; unlock via `BiometricLockScreen` (with exponential lockout and offline **Forgot PIN?** recovery via Biometric reset or 2-step `RESET` destructive vault wipe); export/restore passphrase-encrypted `.hisaab` ZIP archives or plain JSON backups (`BackupDialogs`, `RestoreDataDialog`); and run `DiagnosticsScreen` scans to inspect findings and confirm optional repairs (`DatabaseSelfCheck`).
-- **Files Involved:** `ui/security/{SecurityManager,BiometricLockScreen,RecoverySetNewPinDialog}.kt`, `ui/screens/{SettingsScreen,DiagnosticsScreen,DesignSystemCatalogueScreen}.kt`, `ui/screens/settings/{SettingsSectionCards,SettingsAppearanceCard,SettingsDataSections,SettingsVaultPinDialog}.kt`, `ui/viewmodel/DiagnosticsViewModel.kt`, `ui/components/{BackupDialogs,RestoreDataDialog}.kt`, `core/backup/{BackupCrypto,BackupManager,DatabaseBackupHelper}.kt`, `core/diagnostics/DatabaseSelfCheck.kt`, `res/drawable/img_vault_shield_seal_1797419573046.jpg`.
-- **Data / APIs:** `hisaab_security_prefs` (`vault_pin_hash`, lockout timestamps), `BiometricPrompt`, `FileProvider`, all 26 Room tables + `filesDir/receipts/`.
-- **Edge Cases & Limitations:** Room SQLite (`hisaab_database.db`) itself is intentionally standard unencrypted SQLite (documented in `docs/SECURITY_AND_PRIVACY.md` and `DiagnosticsScreen`); PIN hashes use 210,000 PBKDF2-HMAC-SHA256 iterations and `.hisaab` backups use 310,000 iterations + AES-256-GCM.
+- **Summary:** PBKDF2 PIN + `BIOMETRIC_STRONG` lock (with configurable auto-lock timeout), `FLAG_SECURE`, AES-256-GCM `.hisaab` backups (30 tables + receipts), and read-only DB integrity diagnostics with previewed repairs.
+- **User-Facing Behavior:** Users configure a 4–6 digit Vault PIN, optional `BIOMETRIC_STRONG` unlock, auto-lock timeout (`Immediate`/`15s`/`1m`/`5m`), and `FLAG_SECURE` screen-capture protection in Settings; unlock via `BiometricLockScreen` (with exponential lockout and offline **Forgot PIN?** recovery via Biometric reset or 2-step `RESET` destructive vault wipe); export/restore passphrase-encrypted `.hisaab` ZIP archives or plain JSON backups (`BackupDialogs`, `RestoreDataDialog`); and run `DiagnosticsScreen` scans to inspect findings and confirm optional repairs (`DatabaseSelfCheck`).
+- **Files Involved:** `ui/security/{SecurityManager,BiometricLockScreen,RecoverySetNewPinDialog}.kt`, `ui/screens/{SettingsScreen,DiagnosticsScreen,DesignSystemCatalogueScreen}.kt`, `ui/screens/settings/{SettingsSectionCards,SettingsAppearanceCard,SettingsFormatsCycleCard,SettingsPrivacyAlertsCard,SettingsDataSections,SettingsVaultPinDialog}.kt`, `ui/viewmodel/DiagnosticsViewModel.kt`, `ui/components/{BackupDialogs,BackupReminderCard,RestoreDataDialog}.kt`, `core/backup/{BackupCrypto,BackupHealthHelper,BackupManager,BackupVerificationReport,DatabaseBackupHelper,BackupSchemaEncoder,BackupSchemaDecoder}.kt`, `core/diagnostics/DatabaseSelfCheck.kt`, `res/drawable/img_vault_shield_seal_1797419573046.jpg`.
+- **Data / APIs:** `hisaab_security_prefs` (`vault_pin_hash`, `vault_lock_timeout_preset`, lockout timestamps), `hisaab_prefs` (`last_backup_epoch_ms`, `backup_reminder_snooze_until_epoch_ms`), `BiometricPrompt`, `FileProvider`, all 30 Room tables + `filesDir/receipts/`.
+- **Edge Cases & Limitations:** Room SQLite (`hisaab_database.db`) itself is intentionally standard unencrypted SQLite (documented in `docs/SECURITY_AND_PRIVACY.md` and `DiagnosticsScreen`); PIN hashes use 210,000 PBKDF2-HMAC-SHA256 iterations and new v2 `.hisaab` backups use **600,000** iterations + AES-256-GCM (still decrypts legacy v1 310k archives). Both encrypted `.hisaab` files and pasted JSON pass through a non-mutating dry-run verification report before restore; `BackupReminderCard` nudges users every 30 days with snooze support; `CreateEncryptedBackupDialog` displays a live passphrase strength meter.
+- **Status:** ✅ Working
+
+### 4.14 Cashflow Forecast & Payday Split Planner (Room v9)
+- **Summary:** 30/60/90-day projected balance forecast plus repeatable payday income allocation rules.
+- **User-Facing Behavior:** Users toggle 30/60/90-day horizons in `CashflowForecastScreen` combining wallet balances, recurring rules, debts, and kameti obligations; create/edit/toggle `payday_rules` with percentage/fixed splits (e.g., Savings, Bills, Pocket Money); and execute a payday split manually for the current cycle.
+- **Files Involved:** `ui/screens/CashflowForecastScreen.kt`, `core/finance/{CashflowForecastEngine,PaydayAllocationCalculator,BudgetCycleCalculator}.kt`, `data/repository/V9FeaturesRepository.kt`.
+- **Data / APIs:** `payday_rules`, `accounts`, `recurring_rules`, `debts`, `kameti_contribution`, `transactions`.
+- **Edge Cases & Limitations:** Payday splits require manual execution (no silent background posting) and track `lastExecutedMonthKey` to prevent accidental double execution.
+- **Status:** ✅ Working
+
+### 4.15 Multi-Ledger Books & Multi-Currency Wallets (Room v9)
+- **Summary:** Separate *Personal*, *Household*, and *Shop* ledger books plus offline foreign-currency wallet support (`fxRateMicros`).
+- **User-Facing Behavior:** Users switch or create ledger books directly from `HomeTopBar` via `BookSwitcherChip` / `BookSwitcherDialog`, keeping accounts/transactions scoped per `ledgerId`. When adding or editing wallets (`AddAccountDialog`), users pick currency presets (`CurrencyConverter.PRESETS`) and an offline exchange rate (`fxRateMicros: Long`), displaying currency badges on `AccountsRow` and including `Currency` + `FX Rate` columns in CSV statement exports (`StatementExporter`).
+- **Files Involved:** `ui/components/{BookSwitcherSheet,AddAccountDialog}.kt`, `ui/screens/home/{HomeTopBar,AccountsRow,HomeScreen}.kt`, `core/money/CurrencyConverter.kt`, `core/export/StatementExporter.kt`, `data/repository/V9FeaturesRepository.kt`.
+- **Data / APIs:** `ledger_books`, `accounts` (`ledgerId`, `currencyCode`, `fxRateMicros`, `rateUpdatedEpochDay`), `transactions` (`ledgerId`, `fxRateMicrosSnapshot`), `hisaab_prefs` (`active_ledger_id`).
+- **Edge Cases & Limitations:** Strictly offline exchange rates entered manually by the user—no live FX API; historical transactions snapshot `fxRateMicrosSnapshot` so changing a wallet's current rate never rewrites past CSV exports.
+- **Status:** ✅ Working
+
+### 4.16 Ramadan, Fitrana & Qada Prayer Planner (Room v9)
+- **Summary:** Offline Ramadan charity goal tracker, Fitrana calculator, and Qada (missed prayer) counter/log.
+- **User-Facing Behavior:** Users track annual Ramadan charity targets per Hijri year, compute Fitrana by commodity and headcount (`FitranaCalculator`), monitor Sehri/Iftar fasting windows (`FastingWindowCalculator`), and log/offset Qada prayer counts (`qada_prayer_log`) from `RamadanPlannerScreen`.
+- **Files Involved:** `ui/screens/RamadanPlannerScreen.kt`, `core/prayer/{FastingWindowCalculator,FitranaCalculator}.kt`, `data/repository/V9FeaturesRepository.kt`.
+- **Data / APIs:** `ramadan_plan`, `qada_prayer_log`, `charity_record`.
+- **Edge Cases & Limitations:** Commodity rates for Fitrana are user-supplied offline.
+- **Status:** ✅ Working
+
+### 4.17 Receipt Vault & Warranty Expiry Tracker (Room v9)
+- **Summary:** Searchable gallery of stored receipts with optional warranty expiry metadata synced to `user_reminder`.
+- **User-Facing Behavior:** Users browse all attached receipts across transactions, attach or edit warranty metadata (`warrantyItemName`, `vendorName`, `warrantyExpiryEpochDay`), and toggle automatic expiry reminders synced into `DuesCalendarScreen` via `linkedReminderId`.
+- **Files Involved:** `ui/screens/ReceiptVaultScreen.kt`, `ui/components/ReceiptViewerDialog.kt`, `data/repository/V9FeaturesRepository.kt`.
+- **Data / APIs:** `receipt_attachments` (v9 warranty columns), `user_reminder`, `filesDir/receipts/`.
+- **Edge Cases & Limitations:** Uses relative paths inside app-private `filesDir/receipts/`; reminders surface inside `DuesCalendarScreen` and morning `FinanceReminderWorker` notifications.
+- **Status:** ✅ Working
+
+### 4.18 CSV Bank Statement Importer & Shareable Monthly PNG Summary Cards
+- **Summary:** Zero-permission `OpenDocument` CSV bank statement import with SHA-256 deduplication, plus styled monthly PNG summary cards.
+- **User-Facing Behavior:** Users import bank CSV exports via `CsvImportWizardDialog` (column mapping preview, automatic duplicate skipping via `import_fingerprint`, wallet assignment) and generate shareable monthly summary images via `MonthlySummaryPngDialog` with 3 visual styles (`Emerald` / `Minimal` / `Story`) and a privacy masking toggle. Statement exports (`StatementExportDialog`) now also support a `"Current Cycle"` salary-day preset and respect `LocalMoneyFormat`.
+- **Files Involved:** `ui/components/{CsvImportWizardDialog,MonthlySummaryPngDialog,StatementExportDialog}.kt`, `core/csv/CsvStatementParser.kt`, `core/export/{MonthlySummaryPngRenderer,StatementExporter}.kt`.
+- **Data / APIs:** `transactions`, `import_fingerprint`, `cacheDir/statements/` via `FileProvider`.
+- **Edge Cases & Limitations:** CSV import runs locally via Android Storage Access Framework (`OpenDocument`) with zero broad storage permissions.
+- **Status:** ✅ Working
+
+### 4.19 Smart-Preset Customizations (Formats, Cycle, Comfort, Privacy & Quiet Hours)
+- **Summary:** Simple, preset-driven personalization across regional formatting, salary-day cycles, Home actions/keypad, Glass aesthetics, per-wallet privacy, and quiet hours.
+- **User-Facing Behavior:**
+  - *Formats & Cycle (`SettingsFormatsCycleCard`):* Lakh/Crore vs. International grouping, `₨`/`Rs`/`PKR` symbol style, decimals toggle, show Hijri alongside Gregorian everywhere (`DateDisplayFormatter`), week start day (Mon/Sun/Sat), and custom salary-day budget cycle start (`1..28`, `BudgetCycleCalculator`).
+  - *Home Quick Actions & Keypad:* Customize the 4 Home quick-action slots (`HomeQuickActionSlot`) and numeric keypad quick-increment presets (`AddTransactionScreen`).
+  - *Comfort & Glass:* Glass intensity (`Solid`/`Subtle`/`Rich`), UI density (`Compact`/`Default`/`Cozy`), and font scaling (`Small`/`Default`/`Large`).
+  - *Privacy & Quiet Hours (`SettingsPrivacyAlertsCard`):* Per-wallet privacy masking (`masked_wallet_ids` via `LocalMaskedWalletIds`), notification quiet hours with prayer-alarm bypass toggle (`QuietHoursPolicy`), and Vault auto-lock timeout (`Immediate`/`15s`/`1m`/`5m`).
+- **Files Involved:** `ui/screens/settings/{SettingsFormatsCycleCard,SettingsPrivacyAlertsCard,SettingsAppearanceCard}.kt`, `ui/components/AnimatedAmountText.kt`, `ui/screens/home/{AccountsRow,HomeScreen}.kt`, `ui/screens/AddTransactionScreen.kt`, `core/money/MoneyFormatConfig.kt`, `core/i18n/DateDisplayFormatter.kt`, `core/finance/{BudgetCycleCalculator,HomeQuickActionSlot,QuietHoursPolicy}.kt`.
+- **Data / APIs:** `AppPreferencesStore` (`hisaab_prefs`), `SecurityManager` (`vault_lock_timeout_preset`).
+- **Edge Cases & Limitations:** All customizations use curated smart presets rather than unconstrained raw sliders/hex editors to keep Settings clean and WCAG-safe.
 - **Status:** ✅ Working
 
 ---
@@ -297,18 +359,25 @@
 | `calculators` | `QuickCalculatorScreen` (`ui/screens/QuickCalculatorScreen.kt`) | EMI/markup, Goal, Discount+Tax tools | No |
 | `needs` | `NeedsScreen` (`ui/screens/NeedsScreen.kt`) | Shopping wishlist + "Buy Now" expense | No |
 | `dues` | `DuesCalendarScreen` (`ui/screens/DuesCalendarScreen.kt`) | Unified upcoming/overdue timeline & reminders | No |
+| `recurring_rules?ruleId=...` | `RecurringRulesScreen` (`ui/screens/RecurringRulesScreen.kt`) | Active/paused recurring rules manager, Edit, Pause, Log Now | No |
 | `search` | `GlobalSearchScreen` (`ui/screens/GlobalSearchScreen.kt`) | Cross-entity search (tx, debts, kametis, needs) | No |
 | `prayer` | `PrayerScreen` (`ui/prayer/PrayerScreen.kt`) | Daily times, mosque jamaat, Qibla, Hijri, Salah tracker | No |
 | `prayer_settings` | `PrayerSettingsScreen` (`ui/prayer/PrayerSettingsScreen.kt`) | City/coords, Fiqh method, offsets, alarm controls | No |
 | `widgets` | `WidgetsSettingsScreen` (`ui/screens/WidgetsSettingsScreen.kt`) | Live previews, widget theme/privacy, pinning, daily reminder | No |
 | `diagnostics` | `DiagnosticsScreen` (`ui/screens/DiagnosticsScreen.kt`) | Self-check scan, repair confirmation, posture report | No |
+| `forecast` | `CashflowForecastScreen` (`ui/screens/CashflowForecastScreen.kt`) | 30/60/90-day cashflow forecast & payday split planner | No |
+| `receipt_vault` | `ReceiptVaultScreen` (`ui/screens/ReceiptVaultScreen.kt`) | Searchable receipt gallery & warranty expiry tracker | No |
+| `ramadan` | `RamadanPlannerScreen` (`ui/screens/RamadanPlannerScreen.kt`) | Ramadan charity goal, Fitrana & Qada prayer planner | No |
 | `design_catalogue` | `DesignSystemCatalogueScreen` (`ui/screens/DesignSystemCatalogueScreen.kt`) | Debug-only (`BuildConfig.DEBUG`) Glass component showcase | No |
 
+*(Key modal sheets/dialogs added in v9: `BookSwitcherDialog` / `BookSwitcherChip` in `ui/components/BookSwitcherSheet.kt`, `CsvImportWizardDialog` in `ui/components/CsvImportWizardDialog.kt`, `MonthlySummaryPngDialog` in `ui/components/MonthlySummaryPngDialog.kt`, and `StatementExportDialog` with `"Current Cycle"` preset.)*
+
 ### Component Library & Design System ("Frosted Emerald / Hisaab Glass")
-- **Glass Primitives (`ui/components/GlassSurface.kt`, `HisaabChrome.kt`, `HisaabSheet.kt`):**
-  - `GlassSurface`, `GlassCard` (`Modifier.hisaabGlass()` with directional rim gradient `borderHighlight` → `borderEdge` → `borderShadow` and spring press scale + haptics)
+- **Glass Primitives (`ui/components/GlassSurface.kt`, `GlassButton.kt`, `GlassEmptyState.kt`, `HisaabChrome.kt`, `HisaabSheet.kt`):**
+  - `GlassSurface`, `GlassCard` (`Modifier.hisaabGlass()` with directional rim gradient `borderHighlight` → `borderEdge` → `borderShadow` and spring press scale + haptics), `GlassSectionCard` (`ui/screens/settings/SettingsSectionCards.kt`)
   - `GlassTopBar`, `GlassBottomSheet`, `GlassDialog` (`usePlatformDefaultWidth = false`, max `560.dp`, scrollable content + `FlowRow` actions), `GlassButton`, `GlassIconButton`, `GlassInput`, `GlassFilterRow` / `GlassFilterChip`, `GlassProgress` / `GlassCircularProgress`, `GlassChartContainer`, `GlassEmptyState`, `GlassSnackbar`, `GlassNavigationBar` / `GlassNavigationRail`.
-  - Legacy `Clay*` / `Hisaab*` wrappers (`ClaySurface.kt`, `ClayButton.kt`, `ClayEmptyState.kt`) delegate cleanly to the `Glass*` primitives for backward compatibility.
+  - All legacy `ClaySurface`, `ClayButton`, `ClayEmptyState`, and `ClaySectionCard` wrappers have been retired and migrated onto `Glass*` primitives (`ClayButton.kt`, `ClayEmptyState.kt`, `ClaySurface.kt` deleted).
+  - **Comfort Presets:** Smart presets for **Glass Intensity** (`Solid`/`Subtle`/`Rich`), **UI Density** (`Compact`/`Default`/`Cozy`), and **Font Scale** (`Small`/`Default`/`Large`) propagate through `HisaabAppTheme.kt` and `HisaabGlass.kt`.
 - **Atmosphere Backdrop (`GlassAtmosphereBackdrop` in `ui/theme/HisaabGlass.kt`):** Soft emerald + gold ambient glow behind the root `AdaptiveScaffold`; automatically degrades to solid canvas in AMOLED mode or when `reduceTransparency` is enabled.
 
 ### Color Palette, Typography & Spacing (`ui/theme/HisaabColors.kt`, `HisaabType.kt`, `HisaabDimens.kt`)
@@ -345,12 +414,12 @@
   - `Sizes`: `minTouch=48.dp`, `fab=64.dp`, `navBar=72.dp`, `topBar=56.dp`, `maxFormWidth=640.dp`, `maxContentWidth=1200.dp`, `maxDialogWidth=560.dp`
 
 ### Layout Patterns, Navigation & Responsiveness
-- **Navigation Model (`NavScreen.kt`, `AdaptiveScaffold.kt`, `HisaabApp.kt`):** 4 top-level tabs (`Home`, `Debts`/`Karz`, `Plans`, `Settings`) + `+` FAB on `Home` (on `Compact` portrait) or `NavigationRail` header FAB (on `Medium`/`Expanded` or short landscape screens). Bottom bar automatically hides on all 20 secondary sub-routes (19 release + `design_catalogue` in debug).
+- **Navigation Model (`NavScreen.kt`, `AdaptiveScaffold.kt`, `HisaabApp.kt`):** 4 top-level tabs (`Home`, `Debts`/`Karz`, `Plans`, `Settings`) + `+` FAB on `Home` (on `Compact` portrait) or `NavigationRail` header FAB (on `Medium`/`Expanded` or short landscape screens). Bottom bar automatically hides on all 23 secondary sub-routes (22 release + `design_catalogue` in debug).
 - **Responsive Breakpoints (`WindowClass.kt`):** Container-based `ProvideContainerWindowDimensions` (`BoxWithConstraints`) drives `WindowClass.Compact` (<600dp), `Medium` (600–839dp), and `Expanded` (>=840dp), alongside `isShortHeight()`.
   - `HomeScreen` switches from single-column `LazyColumn` (`Compact`) to 2-column `LazyVerticalGrid` (`Medium`/`Expanded`).
   - `PlansHubScreen` switches grid columns `2` → `3` → `4` across `Compact` / `Medium` / `Expanded`.
   - Root content container is capped at `widthIn(max = 1040.dp)` in `HisaabApp.kt`.
-  - `ListDetailPane.kt` (`ui/navigation/`) provides two-pane adaptation on `Expanded` screens and is wired into `LedgerScreen.kt` + `TransactionDetailScreen`.
+  - `ListDetailPane.kt` (`ui/navigation/`) provides two-pane adaptation on `Expanded` screens and is wired into **both** `LedgerScreen` + `TransactionDetailScreen` and `KarzScreen` + `DebtDetailScreen` (via shared `DebtDetailRouteContent` in `FinanceToolsNavRoutes.kt`).
 
 ### Animations, Accessibility & Look and Feel
 - **Animations (`Motion.kt`, `HisaabDimens.kt`, `AnimatedAmountText.kt`, `HisaabNavGraph.kt`):** `FAST=120ms`, `NORMAL=220ms`, `SLOW=360ms`, `pressSpring()` (`0.6f / 900f`), `settleSpring()` (`0.8f / 380f`), `staggeredEntrance` (`40ms` cap 8), `AnimatedAmountText` animated counters, `SuccessCheck` animated checkmark, `shimmer()` loading modifier, and NavHost fade/horizontal slide transitions—all bypassed cleanly when `LocalReduceMotion.current` is true.
@@ -363,26 +432,26 @@
 
 ## 6. Data & State
 
-### Room SQLite Database (`HisaabDatabase` v6, `app/src/main/java/com/example/data/database/HisaabDatabase.kt`)
-- **Database Name:** `hisaab_database.db` (`allowMainThreadQueries` disabled in production; `MIGRATION_4_5`, `MIGRATION_5_6`; `.fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)`).
+### Room SQLite Database (`HisaabDatabase` v9, `app/src/main/java/com/example/data/database/HisaabDatabase.kt`)
+- **Database Name:** `hisaab_database.db` (`allowMainThreadQueries` disabled in production; `MIGRATION_4_5`, `MIGRATION_5_6`, `MIGRATION_6_7`, `MIGRATION_7_8`, `MIGRATION_8_9`; `.fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)`). `installTransactionConstraintsAndTriggers` accepts `includeV9Columns = !preserveExistingRows` so `MIGRATION_6_7` does not prematurely create v9 columns prior to `MIGRATION_8_9`.
 - **DAOs (5):** `HisaabDao`, `PrayerDao`, `SettingDao`, `TemplateDao`, `GoalDao`.
 
-#### Complete 26-Table Schema Inventory
+#### Complete 30-Table Schema Inventory
 
 | Table Name | Entity Class | Key Columns & Types |
 |---|---|---|
-| `accounts` | `AccountEntity` | `id: Long`, `name: String`, `type: AccountType`, `openingBalancePaisa: Long`, `colorHex: String`, `isArchived: Boolean`, `createdAtEpochMs: Long` |
+| `accounts` | `AccountEntity` | `id: Long`, `name: String`, `type: AccountType`, `openingBalancePaisa: Long`, `colorHex: String`, `isArchived: Boolean`, `createdAtEpochMs: Long`, `allowOverdraft: Boolean` (v7), `ledgerId: Long` (v9), `currencyCode: String` (v9), `fxRateMicros: Long` (v9), `rateUpdatedEpochDay: Long?` (v9) |
 | `categories` | `CategoryEntity` | `id: Long`, `name: String`, `type: CategoryType`, `iconKey: String`, `colorHex: String`, `monthlyLimitPaisa: Long?`, `createdAtEpochMs: Long` |
-| `transactions` | `TransactionEntity` | `id: Long`, `type: TransactionType`, `amountPaisa: Long`, `fromAccountId: Long?`, `toAccountId: Long?`, `categoryId: Long?`, `note: String`, `receiptPath: String?`, `recurringOccurrenceId: Long?`, `debtId: Long?`, `sourceType: String?`, `sourceId: Long?`, `transferId: String?`, `reversalOfId: Long?`, `voidedAtEpochMs: Long?`, `dateEpochMs: Long`, `createdAtEpochMs: Long`, `updatedAtEpochMs: Long` |
+| `transactions` | `TransactionEntity` | `id: Long`, `type: TransactionType`, `amountPaisa: Long`, `fromAccountId: Long?`, `toAccountId: Long?`, `categoryId: Long?`, `note: String`, `receiptPath: String?`, `recurringOccurrenceId: Long?`, `debtId: Long?`, `sourceType: String?`, `sourceId: Long?`, `transferId: String?`, `reversalOfId: Long?`, `voidedAtEpochMs: Long?`, `dateEpochMs: Long`, `createdAtEpochMs: Long`, `updatedAtEpochMs: Long`, `ledgerId: Long` (v9), `fxRateMicrosSnapshot: Long?` (v9) |
 | `debts` | `DebtEntity` | `id: Long`, `personName: String`, `direction: DebtDirection`, `originalPrincipalPaisa: Long`, `kind: DebtKind`, `itemDescription: String`, `itemQuantity: Double?`, `itemUnit: String`, `estimatedValuePaisa: Long?`, `dateEpochMs: Long`, `dueDateEpochMs: Long?`, `description: String`, `phoneNumber: String`, `notes: String`, `status: DebtStatus`, `linkedAccountId: Long?`, `isInterestEnabled: Boolean`, `interestRatePercent: Double`, `settledAtEpochMs: Long?`, `writtenOffReason: String?`, `createdAtEpochMs: Long`, `updatedAtEpochMs: Long` |
-| `debt_events` | `DebtEventEntity` | `id: Long`, `debtId: Long` (FK CASCADE), `type: DebtEventType`, `amountPaisa: Long`, `dateEpochMs: Long`, `note: String`, `accountId: Long?`, `transactionId: Long?`, `receiptPath: String?`, `createdAtEpochMs: Long` |
+| `debt_events` | `DebtEventEntity` | `id: Long`, `debtId: Long` (FK CASCADE), `type: DebtEventType`, `amountPaisa: Long`, `dateEpochMs: Long`, `note: String`, `accountId: Long?`, `transactionId: Long?`, `receiptPath: String?`, `itemQuantity: Double?` (v7), `itemUnit: String?` (v7), `createdAtEpochMs: Long` |
 | `karz_installment` | `KarzInstallmentEntity` | `id: Long`, `debtId: Long` (FK RESTRICT), `number: Int`, `totalCount: Int`, `dueDateEpochDay: Long`, `scheduledPaisa: Long`, `paidPaisa: Long`, `status: InstallmentStatus`, `note: String` |
 | `needs` | `NeedEntity` | `id: Long`, `name: String`, `expectedPricePaisa: Long?`, `whereToGet: String`, `externalUrl: String`, `note: String`, `isDone: Boolean`, `createdAtEpochMs: Long`, `doneAtEpochMs: Long?` |
 | `recurring_rules` | `RecurringRuleEntity` | `id: Long`, `title: String`, `type: TransactionType`, `amountPaisa: Long`, `accountId: Long`, `categoryId: Long`, `frequency: RecurringFrequency`, `startDateEpochMs: Long`, `nextDueEpochMs: Long`, `isActive: Boolean`, `note: String`, `createdAtEpochMs: Long` |
 | `recurring_occurrences` | `RecurringOccurrenceEntity` | `id: Long`, `ruleId: Long`, `occurrenceDateEpochMs: Long`, `status: OccurrenceStatus`, `transactionId: Long?`, `createdAtEpochMs: Long` |
-| `reserved_amounts` | `ReservedAmountEntity` | `id: Long`, `title: String`, `amountPaisa: Long`, `targetDateEpochMs: Long?`, `note: String`, `isActive: Boolean`, `createdAtEpochMs: Long` |
-| `receipt_attachments` | `ReceiptAttachmentEntity` | `id: Long`, `transactionId: Long`, `localRelativePath: String`, `mimeType: String`, `fileSizeBytes: Long`, `createdAtEpochMs: Long` |
-| `category_budget` | `CategoryBudgetEntity` | `id: Long`, `categoryId: Long`, `monthKey: String`, `limitPaisa: Long` |
+| `reserved_amounts` | `ReservedAmountEntity` | `id: Long`, `title: String`, `amountPaisa: Long`, `targetDateEpochMs: Long?`, `accountId: Long?` (v8, indexed), `note: String`, `isActive: Boolean`, `createdAtEpochMs: Long` |
+| `receipt_attachments` | `ReceiptAttachmentEntity` | `id: Long`, `transactionId: Long`, `localRelativePath: String`, `mimeType: String`, `fileSizeBytes: Long`, `createdAtEpochMs: Long`, `warrantyItemName: String?` (v9), `vendorName: String?` (v9), `warrantyExpiryEpochDay: Long?` (v9), `warrantyReminderEnabled: Boolean` (v9), `linkedReminderId: Long?` (v9) |
+| `category_budget` | `CategoryBudgetEntity` | `id: Long`, `categoryId: Long`, `monthKey: String`, `limitPaisa: Long`, `rolloverEnabled: Boolean` (v8), `carryoverPaisa: Long` (v8) |
 | `audit_log` | `AuditLogEntity` | `id: Long`, `createdAtEpochMs: Long`, `entityType: String`, `entityId: Long`, `action: String`, `amountPaisa: Long?` |
 | `user_reminder` | `UserReminderEntity` | `id: Long`, `title: String`, `dateEpochDay: Long`, `done: Boolean` |
 | `import_fingerprint` | `ImportFingerprintEntity` | `id: Long`, `fingerprint: String` (unique), `transactionId: Long`, `createdAtEpochMs: Long` |
@@ -397,21 +466,25 @@
 | `txn_template` | `TxnTemplateEntity` | `id: Long`, `label: String`, `type: String`, `amountPaisa: Long?`, `accountId: Long?`, `categoryId: Long?`, `note: String`, `sortOrder: Int`, `useCount: Int`, `lastUsedEpochMs: Long`, `archived: Boolean` |
 | `savings_goal` | `SavingsGoalEntity` | `id: Long`, `name: String`, `targetPaisa: Long`, `targetEpochDay: Long?`, `createdAtEpochMs: Long`, `archived: Boolean` |
 | `goal_entry` | `GoalEntryEntity` | `id: Long`, `goalId: Long` (FK CASCADE), `amountPaisa: Long`, `epochDay: Long`, `note: String` |
+| `ledger_books` (v9) | `LedgerBookEntity` | `id: Long`, `name: String`, `iconKey: String`, `colorHex: String`, `sortOrder: Int`, `isDefault: Boolean`, `archived: Boolean`, `createdAtEpochMs: Long` |
+| `payday_rules` (v9) | `PaydayRuleEntity` | `id: Long`, `ledgerId: Long`, `title: String`, `expectedIncomePaisa: Long`, `paydayDayOfMonth: Int`, `targetAccountId: Long`, `allocationsJson: String`, `isActive: Boolean`, `lastExecutedMonthKey: String?`, `createdAtEpochMs: Long` |
+| `qada_prayer_log` (v9) | `QadaPrayerLogEntity` | `id: Long`, `prayer: String`, `delta: Int`, `epochDay: Long`, `note: String`, `createdAtEpochMs: Long` |
+| `ramadan_plan` (v9) | `RamadanPlanEntity` | `id: Long`, `hijriYear: Int`, `charityGoalPaisa: Long`, `fitranaHeadcount: Int`, `fitranaRatePaisa: Long`, `fitranaCommodity: String`, `note: String`, `updatedAtEpochMs: Long` |
 
 ### Local Storage, Preferences & File Paths
-- **`SharedPreferences` (`hisaab_prefs` via `AppPreferencesStore`):** Onboarding/seeding flags (`onboarding_completed`, `hisaab_seeded_v2`), theme/motion/transparency (`theme_mode`, `amoled_mode`, `accent_preset`, `use_wallpaper_colors`, `reduce_motion`, `reduce_transparency`), `privacy_mode`, `home_layout_config`, `dismissed_alert_ids`, `pinned_plan_routes`, `recent_plan_routes`, `pinned_wallet_ids`, `custom_bank_rules_json`, `last_backup_epoch_ms`.
-- **`SharedPreferences` (`hisaab_security_prefs` via `SecurityManager`):** `vault_pin_hash`, `vault_pin_length`, `lock_enabled`, `biometric_enabled`, `flag_secure_enabled`, `failed_pin_attempts`, `lockout_until_epoch_ms` (excluded from Android OS backup/transfer).
+- **`SharedPreferences` (`hisaab_prefs` via `AppPreferencesStore`):** Onboarding/seeding flags (`onboarding_completed`, `hisaab_seeded_v2`), theme/comfort (`theme_mode`, `amoled_mode`, `accent_preset`, `use_wallpaper_colors`, `reduce_motion`, `reduce_transparency`, `glass_intensity`, `ui_density`, `font_scale_preset`), localization & formatting (`app_language`, `number_grouping`, `currency_style`, `show_decimals`, `show_hijri_everywhere`, `week_start_day`, `budget_cycle_start_day`), Home & keypad (`home_layout_config`, `home_quick_actions`, `keypad_preset`, `hero_date_window`, `active_ledger_id`), privacy & alerts (`privacy_mode`, `masked_wallet_ids`, `quiet_hours_preset`, `quiet_hours_bypass_prayer`, `dismissed_alert_ids`), pins/rules/backups (`pinned_plan_routes`, `recent_plan_routes`, `pinned_wallet_ids`, `custom_bank_rules_json`, `last_backup_epoch_ms`, `backup_reminder_snooze_until_epoch_ms`).
+- **`SharedPreferences` (`hisaab_security_prefs` via `SecurityManager`):** `vault_pin_hash`, `vault_pin_length`, `vault_lock_timeout_preset`, `lock_enabled`, `biometric_enabled`, `flag_secure_enabled`, `failed_pin_attempts`, `lockout_until_epoch_ms` (excluded from Android OS backup/transfer).
 - **`SharedPreferences` (`prayer_alarm_codes`):** Pending alarm request-code registry.
 - **App Sandbox Files (`res/xml/file_paths.xml`):**
   - `filesDir/receipts/` — Receipt images imported via `PickVisualMedia` (`FileProvider` authority `${applicationId}.fileprovider`).
   - `filesDir/exports/` — Encrypted `.hisaab` & JSON backup staging.
-  - `cacheDir/statements/` — Exported CSV & PDF statements.
+  - `cacheDir/statements/` — Exported CSV & PDF statements and monthly PNG summary cards.
 - **OS Backup Exclusions:** Both `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` explicitly exclude `hisaab_security_prefs.xml`, `hisaab_prefs.xml`, `prayer_alarm_codes.xml`, `hisaab_database.db*`, `receipts`, and `exports`, alongside `android:allowBackup="false"` in `AndroidManifest.xml`.
 
 ### Internal Deep Links, Receivers & Workers (Zero Network APIs)
-- **Internal URIs (`hisaab://`, handled in `HisaabApp.dispatchDeepLink`, NOT exported via `<intent-filter>`):** `hisaab://home`, `hisaab://add/{income|transfer|karz|expense}`, `hisaab://karz`, `hisaab://kameti`, `hisaab://zakat`, `hisaab://prayer(/settings)`, `hisaab://plans`, `hisaab://goals`, `hisaab://search`, `hisaab://needs`, `hisaab://dues`, `hisaab://ledger`, `hisaab://widgets`, `hisaab://diagnostics`, `hisaab://networth`, `hisaab://splitter`, `hisaab://insights`, `hisaab://calculators`, `hisaab://settings`.
+- **Internal URIs (`hisaab://`, handled in `HisaabApp.dispatchDeepLink`, NOT exported via `<intent-filter>`):** `hisaab://home`, `hisaab://add/{income|transfer|karz|expense}`, `hisaab://karz`, `hisaab://kameti`, `hisaab://zakat`, `hisaab://prayer(/settings)`, `hisaab://plans`, `hisaab://goals`, `hisaab://search`, `hisaab://needs`, `hisaab://dues`, `hisaab://ledger`, `hisaab://forecast`, `hisaab://receipt_vault`, `hisaab://ramadan`, `hisaab://widgets`, `hisaab://diagnostics`, `hisaab://networth`, `hisaab://splitter`, `hisaab://insights`, `hisaab://calculators`, `hisaab://settings`.
 - **Share Sheet Ingestion:** `MainActivity` accepts `ACTION_SEND` (`text/plain`), stores `pendingSharedText`, and opens `hisaab://ledger` (once unlocked & onboarded).
-- **BroadcastReceivers & Workers:** `PrayerAlarmReceiver` (`exported=false`), `SystemEventReceiver` (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `TIMEZONE_CHANGED`, `TIME_SET`), `PrayerTopUpWorker`, `PrayerRescheduleWorker`, `FinanceReminderWorker`, `WidgetRefreshWorker`, and 6 `AppWidget` receivers.
+- **BroadcastReceivers & Workers:** `PrayerAlarmReceiver` (`exported=false`), `SystemEventReceiver` (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`, `TIMEZONE_CHANGED`, `TIME_SET`), `PrayerTopUpWorker`, `PrayerRescheduleWorker`, `FinanceReminderWorker`, `WidgetRefreshWorker`, and 7 `AppWidget` receivers.
 
 ### Auth & Permissions Model
 - **Vault Auth (`SecurityManager`):** Salted PBKDF2-HMAC-SHA256 (`210,000` iterations, 16-byte `SecureRandom` salt, constant-time comparison) for 4–6 digit PINs; no default `"1234"` PIN; exponential persistent lockout (`5 -> 30s`, `8 -> 2m`, `10+ -> 10m`) with wall-clock rollback guard; `BIOMETRIC_STRONG` on Android 11+ (API 30+); 15-second monotonic `elapsedRealtime()` background lock grace window; offline recovery via Biometrics (forces new PIN dialog) or 2-step `RESET` destructive wipe (`eraseVaultAndReset()`).
@@ -435,13 +508,13 @@
 # 1. Verify merged manifests contain zero forbidden permissions
 ./gradlew verifyManifestPermissions --console=plain
 
-# 2. Run all 39 JVM unit & offline Robolectric test suites (212 tests; no emulator/ADB needed)
+# 2. Run all 51 JVM unit & offline Robolectric test suites (257 tests; no emulator/ADB needed)
 ./gradlew :app:testDebugUnitTest --console=plain
 
 # 3. Assemble debug APK (output: app/build/outputs/apk/debug/app-debug.apk)
 ./gradlew :app:assembleDebug --console=plain
 
-# 4. Run Android Lint checks (output: app/build/reports/lint-results-debug.html)
+# 4. Run Android Lint checks (0 errors, 218 warnings, 1 hint; report: app/build/reports/lint-results-debug.html)
 ./gradlew :app:lintDebug --console=plain
 
 # 5. Build release APK/AAB (requires KEYSTORE_PATH, STORE_PASSWORD, KEY_PASSWORD env vars)
@@ -483,50 +556,40 @@
 ### TODO / FIXME / HACK Comments
 - `grep -rnI "TODO\|FIXME\|HACK\|XXX" app/src/` → **0 matches** across all source and test files.
 
-### Verified Rough Edges, Incomplete Cleanups & Tech Debt
-1. **Large Monolithic Source Files Remain:**
-   - `data/repository/HisaabRepository.kt` (**1,791 lines**) — still houses core transaction, ledger, backup, and seeding logic alongside delegation.
-   - `ui/viewmodel/HisaabViewModel.kt` (**1,546 lines**) — single ViewModel owning nearly all finance flows and intents.
-   - `ui/screens/kameti/KametiDialogsAndRows.kt` (**1,516 lines**), `ui/screens/AddTransactionScreen.kt` (**1,414 lines**), `ui/screens/LedgerScreen.kt` (**1,299 lines**), `core/backup/DatabaseBackupHelper.kt` (**1,122 lines**), `ui/navigation/HisaabNavGraph.kt` (**1,119 lines**).
-2. **Direct Database Access Outside ViewModel (`ui/screens/WidgetsSettingsScreen.kt:92-93`):** Calls `HisaabDatabase.getInstance(context)` and instantiates `RoomSettingsStore(db.settingDao())` directly inside the Composable instead of reading/writing via a ViewModel.
-3. **Unused Gradle Plugins (`app/build.gradle.kts`):** `secrets` and `google-services` remain declared in `app/build.gradle.kts` even though the app is strictly 100% offline (`firebase-bom` and all Firebase dependencies are commented out).
-4. **Compatibility / Dual-API Legacy Surface:**
-   - `domain/Money.kt` remains alongside `core/money/Money.kt` + `core/money/PkrFormatter.kt`.
-   - Legacy `Clay*` (`ClaySurface.kt`, `ClayButton.kt`, `ClayEmptyState.kt`) wrappers coexist alongside `Glass*` primitives (`GlassSurface.kt`, `HisaabChrome.kt`).
-   - `metadata.json` description still carries legacy `"Clay-inspired design"` copy while the UI uses Frosted Emerald Glass.
-5. **Inline Encoded Strings in Room Columns:** `KametiCalculator` (`kameti.note` / `kameti_contribution.note` for roster, custom interval days, receipt paths) and `KarzCalculator` (`debt_events.note` for `[qty:...]` partial item quantities) store structured metadata inside free-text `note` columns rather than typed Room columns.
-6. **Hardcoded UI Strings, Lint Warnings & Release Shrinking:** Newer UI screens (`PlansHubScreen`, `DiagnosticsScreen`, `WidgetsSettingsScreen`, `KarzScreen`) still contain hardcoded English strings instead of `strings.xml` entries, limiting Urdu/localization readiness; `./gradlew :app:lintDebug` reports `0 errors, 171 warnings, 1 hint` (dominated by `60` `UseKtx`, `28` XML `HardcodedText` in widget previews, `37` dependency/AGP version notices, and `18` `UnusedAttribute`); `app/proguard-rules.pro` has no custom rules and `isMinifyEnabled` is `false` for release builds.
-7. **Unverified Physical-Device Behaviors (No ADB/Emulator in Build Container):** Biometric prompt edge cases across OEMs, `FLAG_SECURE` behavior in Recents, `SCHEDULE_EXACT_ALARM` grant UX, and OEM battery-saver suppression of prayer/finance notifications cannot be verified on-device in this headless environment.
-8. **Historical Phase Docs Snapshot:** `docs/QA_DEFECTS.md` and parts of `docs/IMPROVEMENT_ROADMAP.md` reflect earlier Phase 0–5 snapshot notes (e.g., pre-Glass palette or v5 counts), whereas `agent.md`, `README.md`, and `CHANGELOG.md` reflect the current codebase.
+### Verified Remaining Tech Debt & Open Rough Edges
+1. **Large Repository Facade Remains:** `data/repository/HisaabRepository.kt` (**1,447 lines**) still coordinates delegation & transaction orchestration (`HisaabViewModel.kt` is **611 lines**; v9 operations live cleanly in `V9FeaturesRepository.kt`, **256 lines**).
+2. **Unused Gradle Plugins (`app/build.gradle.kts`):** `secrets` and `google-services` remain declared in `app/build.gradle.kts` even though the app is strictly 100% offline.
+3. **Compatibility `domain/Money.kt` Facade:** Kept deprecated alongside `core/money/Money.kt` + `PkrFormatter.kt` (referenced by older unit tests).
+4. **Remaining Lint Warnings (`0 errors, 218 warnings, 1 hint`):** Dominated by `UseKtx` (`80`), `UnusedAttribute` (`32`), widget preview XML `HardcodedText` (`28`), `GradleDependency` (`26`), `NewerVersionAvailable` (`9`), and `IconLocation` (`9`). Zero Lint errors remain.
+5. **Unverified Release Packaging & Device Behaviors in Headless Container:** `:app:packageRelease` requires `my-upload-key.jks` (`KEYSTORE_PATH`) which is absent in this cloud environment. Physical-device behaviors (OEM biometric prompts, `FLAG_SECURE`, `SCHEDULE_EXACT_ALARM` grant UX, battery-saver alarm throttling) cannot be tested without hardware/emulator.
+6. **Legacy `ReservedMoneyDialog.kt`:** Wallet-scoped reserve support exists inside `ReservedMoneyDialog.kt` and `HomeHeroMetricsCalculator.kt`, though no screen currently opens `ReservedMoneyDialog`.
 
 ---
 
 ## 10. Open Areas for Improvement
 
 ### 🚀 New Feature Ideas
-1. **Multi-Language Localization (English & Urdu / Roman Urdu):** Extract remaining hardcoded UI strings into `res/values/strings.xml` and add `values-ur/strings.xml` with RTL layout verification (`android:supportsRtl="true"` is already declared in `AndroidManifest.xml`).
-2. **Offline Scheduled Backups Reminder & Export Folder Check:** Add an automated monthly reminder card/notification nudging users to export an encrypted `.hisaab` backup (tracking `last_backup_epoch_ms` already stored in `AppPreferencesStore`).
-3. **Interactive Category Budget Envelope Management:** Allow creating/editing/archiving per-month `CategoryBudgetEntity` overrides (`category_budget`) and visual rollover rules directly from `HomeScreen` / `BudgetsCard` instead of only fixed category limits.
+1. **Dedicated Ledger Book Management Screen:** Extend `BookSwitcherDialog` with full archive/rename/recolor/delete controls and per-book monthly summaries and P&L cards (especially useful for Shop ledgers).
+2. **Warranty Claim Exports & Expiry Alerts:** Add a 1-tap warranty claim PNG/PDF bundle (receipt image + purchase date + vendor) from `ReceiptVaultScreen` and dedicated pre-expiry notification lead times (`7d`/`30d`).
+3. **Multi-Currency Consolidated Net Worth View:** Show native balances alongside PKR-equivalent totals and unrealized FX gain/loss inside `NetWorthScreen`.
+4. **Ramadan Daily Checklist & Khatam Progress:** Complement `RamadanPlannerScreen` charity/Fitrana/Qada tracking with optional offline Taraweeh/fasting/Quran daily checklists.
 
 ### ✨ Existing-Feature Enhancements
-4. **Typed Room Migration v7 for Kameti & Karz Metadata:** Move `[qty:...]` item quantities (`KarzCalculator`), Kameti member rosters, custom intervals, and contribution receipt paths (`KametiCalculator`) out of encoded `note` strings into proper nullable Room columns in a `MIGRATION_6_7`.
-5. **Wallet-Scoped Reserved Funds & Custom Date Range Analytics:** Allow assigning `ReservedAmountEntity` buckets to specific wallets so the scoped Balance Hero Card shows wallet-level available spend, and add a custom date-range picker to `SpendingInsightsScreen` and `LedgerScreen`.
-6. **SMS Bank Rule Tester & Template Library:** Expand `ImportBankMessageDialog` with an interactive "Test Rule" live preview against pasted SMS samples and built-in community regex presets for additional Pakistani microfinance/banking formats.
+5. **Surface `ReservedMoneyDialog` From `WalletDetailSheet` & `BalanceHeroCard`:** Connect the existing `ReservedMoneyDialog.kt` UI directly to wallet sheets so users can create/manage wallet-scoped reserve buckets in-app.
+6. **Automated Recurring Payday Drafts:** Offer a non-destructive pending banner on `HomeScreen` when `paydayDayOfMonth` arrives and `lastExecutedMonthKey` is behind, letting users confirm the split in 1 tap.
+7. **Saved CSV Bank Mapping Profiles:** Save named column-mapping presets inside `CsvImportWizardDialog` so returning monthly imports from the same Pakistani bank skip manual column mapping.
+8. **Custom Date-Range Parity in `SpendingInsightsScreen`:** Match `LedgerScreen` and `StatementExportDialog` by adding a salary-day `"Current Cycle"` and custom From/To picker to `SpendingInsightsScreen`.
 
 ### 🎨 UI Polish Opportunities
-7. **Consolidate Legacy `Clay*` Wrappers onto `Glass*`:** Migrate remaining `ClaySurface` / `ClayButton` / `ClayEmptyState` callers directly onto `Glass*` primitives so compatibility aliases in `ui/components/` and `ui/theme/Color.kt` can be retired.
-8. **Responsive Tablet / Foldable List-Detail Rollout:** Extend `ui/navigation/ListDetailPane.kt` (already wired into `LedgerScreen` + `TransactionDetailScreen`) to `KarzScreen` + `DebtDetailScreen` for `WindowClass.Expanded` screens.
+9. **Inline Foreign-Currency Conversion Hints:** Show subtle PKR-equivalent captions on foreign-currency transaction rows inside `LedgerScreen` and `TransactionDetailScreen` using `fxRateMicrosSnapshot`.
+10. **Clean Up Remaining `HardcodedText` & `UseKtx` Lint Warnings:** Replace the 28 widget-preview XML strings and apply `androidx.core:core-ktx` shorthands to reduce Lint warnings from `218` down toward `<50`.
 
 ### 🧭 UX Flow Improvements
-9. **Dedicated Recurring Rules Manager Route:** `DuesCalendarScreen` currently routes `RECURRING_OCCURRENCE` taps to the top of `SettingsScreen`; add a deep-linked recurring rules sheet/screen so users land directly on the rule they tapped.
-10. **In-App Quick Backup Verification & Passphrase Strength Meter:** Add a "Verify Backup File" dry-run check in `RestoreDataDialog` (running `BackupCrypto.decrypt` + `BackupJsonValidator.validate` without mutating live data) so users can test `.hisaab` archives safely.
-
-### 🐛 Likely Bug Fixes & Hardening
-11. **Lift `WidgetsSettingsScreen` State Into a `WidgetsViewModel`:** Remove direct `HisaabDatabase.getInstance(context)` and `RoomSettingsStore` calls from `WidgetsSettingsScreen.kt` so settings load/refresh reactively and safely survive configuration changes.
-12. **Strict `Scoped` Hero Monthly Window Consistency:** Align the 30-day rolling calculation for wallet-scoped `HomeScreen` hero income/spent (`HomeScreen.kt:170-185`) with the calendar-month window used by `monthlySummary` when unscoped so numbers match switching between All Accounts and single-wallet views.
+11. **Lift `WidgetsSettingsScreen` State Into a `WidgetsViewModel`:** Remove direct `HisaabDatabase.getInstance(context)` and `RoomSettingsStore` calls from `WidgetsSettingsScreen.kt` so settings load/refresh reactively and survive configuration changes cleanly.
+12. **Contextual Empty-State Shortcuts:** Add direct `"Import CSV"` and `"Open Receipt Vault"` action buttons on `LedgerScreen` empty states so new users discover v9 tools faster.
 
 ### ⚡ Performance & Code-Quality Wins
-13. **Decompose Remaining 1,000+ Line Files:** Split `HisaabRepository.kt` (1,791 lines — extract `BackupRepository` / `LedgerRepository`), `HisaabViewModel.kt` (1,546 lines — extract feature ViewModels or UI state holders), `KametiDialogsAndRows.kt` (1,516 lines), `AddTransactionScreen.kt` (1,414 lines), `LedgerScreen.kt` (1,299 lines), `DatabaseBackupHelper.kt` (1,122 lines), and `HisaabNavGraph.kt` (1,119 lines).
+13. **Trim `HisaabRepository.kt` Further:** Continue moving domain-specific orchestration out of `HisaabRepository.kt` (`1,447` lines) into the existing specialized repositories (`TransactionLedgerRepository`, `HisaabBackupRepository`, `V9FeaturesRepository`).
 14. **Remove Unused Build Plugins & Enable Release R8:** Strip unused `google-services` and `secrets` plugin declarations from `build.gradle.kts` / `app/build.gradle.kts`, and configure `isMinifyEnabled = true` + explicit ProGuard rules for Room/Moshi before store release.
 
 ---
@@ -536,23 +599,29 @@
 | If you want to change... | Look at... |
 |---|---|
 | App colors, accent presets, contrast harmonization | `app/src/main/java/com/example/ui/theme/HisaabColors.kt` |
-| Glass translucency, rim borders, ambient backdrop | `app/src/main/java/com/example/ui/theme/HisaabGlass.kt`, `ui/components/GlassSurface.kt` |
-| Typography & tabular numeral styles | `app/src/main/java/com/example/ui/theme/HisaabType.kt`, `app/src/main/res/font/` |
+| Glass translucency, intensity, density, rim borders | `app/src/main/java/com/example/ui/theme/HisaabGlass.kt`, `HisaabAppTheme.kt`, `ui/components/GlassSurface.kt` |
+| Typography, font scale & tabular numeral styles | `app/src/main/java/com/example/ui/theme/HisaabType.kt`, `app/src/main/res/font/` |
 | Spacing, radii, motion durations, breakpoints | `app/src/main/java/com/example/ui/theme/HisaabDimens.kt`, `WindowClass.kt` |
 | Adaptive nav bar / navigation rail & FAB | `app/src/main/java/com/example/ui/navigation/AdaptiveScaffold.kt`, `ui/HisaabApp.kt` |
-| Screen routes, arguments & deep links | `app/src/main/java/com/example/ui/navigation/NavScreen.kt`, `HisaabNavGraph.kt`, `ui/HisaabApp.kt` |
-| App strings & launcher icon | `app/src/main/res/values/strings.xml`, `res/values/ic_launcher_background.xml`, `res/drawable/img_launcher_emblem_v2.jpg` |
-| Room entities, DAOs & migrations | `app/src/main/java/com/example/data/database/HisaabDatabase.kt`, `HisaabDao.kt`, `data/model/*` |
-| Core financial mutations & invariants | `app/src/main/java/com/example/data/repository/HisaabRepository.kt`, `KarzLedgerRepository.kt`, `KametiZakatRepository.kt`, `GoalsNeedsRepository.kt` |
-| SharedPreferences UI/dashboard/rule keys | `app/src/main/java/com/example/data/repository/AppPreferencesStore.kt` |
-| Money formatting & integer paisa math | `app/src/main/java/com/example/core/money/Money.kt`, `PkrFormatter.kt`, `domain/Money.kt` |
-| Vault PIN hashing, lockout, biometrics & wipe | `app/src/main/java/com/example/ui/security/SecurityManager.kt`, `BiometricLockScreen.kt` |
-| Encrypted `.hisaab` backup & JSON restore | `app/src/main/java/com/example/core/backup/BackupCrypto.kt`, `BackupManager.kt`, `DatabaseBackupHelper.kt` |
-| Pakistani bank SMS parsing & custom rules | `app/src/main/java/com/example/core/sms/BankMessageParser.kt`, `ui/components/ImportBankMessageDialog.kt` |
-| CSV / PDF statement export | `app/src/main/java/com/example/core/export/CsvWriter.kt`, `StatementExporter.kt` |
-| Prayer calculations, Qibla, Hijri & alarms | `app/src/main/java/com/example/core/prayer/*`, `core/prayer/android/*`, `ui/prayer/*` |
-| Home screen Glance widgets & privacy | `app/src/main/java/com/example/widget/*`, `ui/screens/WidgetsSettingsScreen.kt` |
-| Integrity checks & repair tools | `app/src/main/java/com/example/core/diagnostics/DatabaseSelfCheck.kt`, `ui/viewmodel/DiagnosticsViewModel.kt` |
+| Screen routes, arguments & deep links | `ui/navigation/NavScreen.kt`, `HisaabNavGraph.kt`, `CoreNavRoutes.kt`, `FinanceToolsNavRoutes.kt`, `SettingsPrayerNavRoutes.kt` |
+| Static launcher app shortcuts | `app/src/main/res/xml/shortcuts.xml`, `core/shortcuts/AppShortcuts.kt` |
+| App strings (EN / Urdu RTL / Roman Urdu) & dates | `res/values*/strings.xml`, `core/i18n/{AppLanguage,LocaleHelper,DateDisplayFormatter}.kt`, `res/font/noto_naskh_arabic.ttf` |
+| Room entities, DAOs & migrations (v9, 30 tables) | `data/database/HisaabDatabase.kt`, `HisaabDao.kt`, `data/model/*`, `app/schemas/.../9.json` |
+| Core financial mutations & invariants | `core/accounting/LedgerInvariantChecker.kt`, `data/repository/{HisaabRepository,KarzLedgerRepository,KametiZakatRepository,GoalsNeedsRepository,TransactionLedgerRepository,V9FeaturesRepository}.kt` |
+| SharedPreferences UI/format/cycle/privacy keys | `data/repository/AppPreferencesStore.kt`, `ui/screens/settings/{SettingsFormatsCycleCard,SettingsPrivacyAlertsCard,SettingsAppearanceCard}.kt` |
+| Money formatting, FX rates & integer paisa math | `core/money/{Money,MoneyFormatConfig,CurrencyConverter,PkrFormatter}.kt`, `domain/Money.kt` |
+| Cashflow forecast, payday splits & salary cycle | `ui/screens/CashflowForecastScreen.kt`, `core/finance/{CashflowForecastEngine,PaydayAllocationCalculator,BudgetCycleCalculator}.kt` |
+| Multi-ledger books switcher | `ui/components/BookSwitcherSheet.kt`, `ui/screens/home/{HomeTopBar,HomeScreen}.kt` |
+| Receipt vault & warranty tracking | `ui/screens/ReceiptVaultScreen.kt`, `ui/components/ReceiptViewerDialog.kt` |
+| Ramadan, Fitrana & Qada prayer planner | `ui/screens/RamadanPlannerScreen.kt`, `core/prayer/{FastingWindowCalculator,FitranaCalculator}.kt` |
+| Vault PIN hashing, timeout, lockout, biometrics | `ui/security/SecurityManager.kt`, `BiometricLockScreen.kt` |
+| Encrypted `.hisaab` backup, health & restore | `core/backup/{BackupCrypto,BackupHealthHelper,BackupManager,BackupVerificationReport,DatabaseBackupHelper,BackupSchemaEncoder,BackupSchemaDecoder}.kt` |
+| Pakistani bank SMS parsing, presets & rule tester | `core/sms/{BankMessageParser,BankRulePresets}.kt`, `ui/components/ImportBankMessageDialog.kt` |
+| CSV bank statement importer & dedupe | `core/csv/CsvStatementParser.kt`, `ui/components/CsvImportWizardDialog.kt` |
+| CSV / PDF statement & PNG summary card export | `core/export/{CsvWriter,StatementExporter,MonthlySummaryPngRenderer}.kt`, `ui/components/{StatementExportDialog,MonthlySummaryPngDialog}.kt` |
+| Prayer calculations, Qibla, Hijri & alarms | `core/prayer/*`, `core/prayer/android/*`, `ui/prayer/*` |
+| Home screen Glance widgets (7) & privacy | `widget/*`, `ui/screens/WidgetsSettingsScreen.kt`, `res/xml/widget_*_info.xml` |
+| Integrity checks & repair tools | `core/diagnostics/DatabaseSelfCheck.kt`, `ui/viewmodel/DiagnosticsViewModel.kt` |
 | Permissions guardrail & dependencies | `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/src/main/AndroidManifest.xml` |
 
 ---

@@ -5,6 +5,8 @@ import com.example.core.sms.Confidence
 import com.example.core.sms.CustomBankRule
 import com.example.core.sms.CustomBankRuleCodec
 import com.example.core.sms.ParsedDirection
+import com.example.core.sms.RegexValidationResult
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -138,4 +140,49 @@ class BankMessageParserTest {
         org.junit.Assert.assertNotEquals(fp1, fpDifferent)
         assertEquals(64, fp1.length) // SHA-256 hex string is 64 chars
     }
+
+    @Test
+    fun validateCustomRegex_rejectsReDoSNestedQuantifiersAndWildcards_acceptsSafePatterns() {
+        val redos1 = BankMessageParser.validateCustomRegex("""(.*)+""")
+        assertTrue(redos1 is RegexValidationResult.Invalid)
+
+        val redos2 = BankMessageParser.validateCustomRegex("""([a-z]+)+$""")
+        assertTrue(redos2 is RegexValidationResult.Invalid)
+
+        val redos3 = BankMessageParser.validateCustomRegex("""(a|aa)+""")
+        assertTrue(redos3 is RegexValidationResult.Invalid)
+
+        val redos4 = BankMessageParser.validateCustomRegex("""\d+.*\d+.*\d+.*\d+""") // ok unless .*.*
+        val repeatedWildcards = BankMessageParser.validateCustomRegex("""Amt:\s*.*.*([0-9]+)""")
+        assertTrue(repeatedWildcards is RegexValidationResult.Invalid)
+
+        val backref = BankMessageParser.validateCustomRegex("""(\d+)\1""")
+        assertTrue(backref is RegexValidationResult.Invalid)
+
+        val tooLong = BankMessageParser.validateCustomRegex("a".repeat(161))
+        assertTrue(tooLong is RegexValidationResult.Invalid)
+
+        val validAmt = BankMessageParser.validateCustomRegex("""Amt:\s*([0-9,]+(?:\.[0-9]{1,2})?)""")
+        assertEquals(RegexValidationResult.Valid, validAmt)
+    }
+
+    @Test
+    fun parseAsync_skipsUnsafeCustomRegexAndReturnsQuickly() = runBlocking {
+        val evilRule = CustomBankRule(
+            id = "evil",
+            label = "EvilBank",
+            senderOrKeyword = "EVIL",
+            amountRegex = """(a+)+b""",
+            merchantRegex = """(.*)+"""
+        )
+        val input = "EVIL: " + "a".repeat(40) + "! Rs. 2,500 paid to CAFE on 01-11-2026"
+        val startMs = System.currentTimeMillis()
+        val parsed = BankMessageParser.parseAsync(input, customRules = listOf(evilRule))
+        val elapsedMs = System.currentTimeMillis() - startMs
+
+        assertTrue("ReDoS custom rule must not stall parser (took ${elapsedMs}ms)", elapsedMs < 1_000L)
+        assertEquals(250_000L, parsed.amountPaisa.value)
+        assertEquals("CAFE", parsed.merchantOrRecipient.value)
+    }
 }
+

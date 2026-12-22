@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.NeedEntity
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 
@@ -31,7 +31,7 @@ fun AddNeedDialog(
     var name by remember { mutableStateOf(initialNeed?.name ?: "") }
     var priceText by remember {
         mutableStateOf(
-            initialNeed?.expectedPricePaisa?.let { Money.toDecimalString(it) } ?: ""
+            initialNeed?.expectedPricePaisa?.let { PkrFormatter.toDecimalString(it) } ?: ""
         )
     }
     var whereToGet by remember { mutableStateOf(initialNeed?.whereToGet ?: "") }
@@ -61,7 +61,7 @@ fun AddNeedDialog(
                     if (name.isBlank() || !urlValid) {
                         return@GlassButton
                     }
-                    val parsedPrice = Money.parsePaisa(priceText)
+                    val parsedPrice = PkrFormatter.parsePaisa(priceText)
                     onSave(name.trim(), parsedPrice, whereToGet.trim(), urlTrimmed, note.trim())
                 },
                 variant = GlassButtonVariant.Primary,

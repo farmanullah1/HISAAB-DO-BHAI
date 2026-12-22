@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.finance.HeroDateWindow
 import com.example.core.money.PkrFormatter
 import com.example.ui.components.AnimatedAmountText
 import com.example.ui.theme.AmountStyle
@@ -66,16 +67,15 @@ fun BalanceHeroCard(
     onOpenNetWorth: (() -> Unit)? = null,
     virtualSavingsPaisa: Long = 0L,
     netWorthPaisa: Long? = null,
+    heroDateWindow: HeroDateWindow = HeroDateWindow.CALENDAR_MONTH,
+    onToggleHeroDateWindow: (() -> Unit)? = null,
+    onManageReserves: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
     val shape = RoundedCornerShape(Radius.xl)
-    val reservedPaisa = if (scopeTitle == null) {
-        (totalBalancePaisa - remainingBalancePaisa).coerceAtLeast(0L)
-    } else {
-        0L
-    }
+    val reservedPaisa = (totalBalancePaisa - remainingBalancePaisa).coerceAtLeast(0L)
 
     val gradient = remember(colors.heroTop, colors.heroBottom) {
         Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom))
@@ -237,7 +237,7 @@ fun BalanceHeroCard(
 
             if (scopeTitle != null) {
                 Text(
-                    text = "Scoped to $scopeTitle wallet · tap All × for global totals",
+                    text = "Available $remainingFormatted · $scopeTitle",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onHeroSecondary
                 )
@@ -287,7 +287,7 @@ fun BalanceHeroCard(
                         .background(colors.onHero.copy(alpha = 0.14f))
                         .border(0.75.dp, colors.onHero.copy(alpha = 0.18f), RoundedCornerShape(Radius.pill))
                         .semantics(mergeDescendants = true) {
-                            contentDescription = "Income this month $incomeText"
+                            contentDescription = "Income ${heroDateWindow.accessibleLabel} $incomeText"
                         }
                         .padding(horizontal = Space.m, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +318,7 @@ fun BalanceHeroCard(
                         .background(colors.onHero.copy(alpha = 0.14f))
                         .border(0.75.dp, colors.onHero.copy(alpha = 0.18f), RoundedCornerShape(Radius.pill))
                         .semantics(mergeDescendants = true) {
-                            contentDescription = "Spent this month $spentText"
+                            contentDescription = "Spent ${heroDateWindow.accessibleLabel} $spentText"
                         }
                         .padding(horizontal = Space.m, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -341,6 +341,72 @@ fun BalanceHeroCard(
                         style = AmountStyle.small.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.onHero
                     )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .then(
+                            if (onToggleHeroDateWindow != null) {
+                                Modifier.clickable(role = Role.Button, onClick = onToggleHeroDateWindow)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .semantics {
+                            contentDescription = "Hero summary period: ${heroDateWindow.shortLabel}. Tap to switch between calendar month and last 30 days."
+                        }
+                        .testTag("hero_date_window_toggle"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .background(colors.onHero.copy(alpha = 0.16f))
+                            .border(0.75.dp, colors.onHero.copy(alpha = 0.22f), RoundedCornerShape(Radius.pill))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = heroDateWindow.shortLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onHero
+                        )
+                    }
+                }
+
+                if (onManageReserves != null) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = Sizes.minTouch)
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .clickable(role = Role.Button, onClick = onManageReserves)
+                            .semantics {
+                                contentDescription = if (reservedPaisa > 0L) {
+                                    "Manage reserved money. Currently reserved $reservedFormatted."
+                                } else {
+                                    "Set aside reserved money for upcoming bills."
+                                }
+                            }
+                            .testTag("hero_manage_reserves_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(colors.onHero.copy(alpha = 0.16f))
+                                .border(0.75.dp, colors.onHero.copy(alpha = 0.22f), RoundedCornerShape(Radius.pill))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = if (reservedPaisa > 0L) "Reserves ($reservedFormatted)" else "Reserve",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onHero
+                            )
+                        }
+                    }
                 }
             }
         }

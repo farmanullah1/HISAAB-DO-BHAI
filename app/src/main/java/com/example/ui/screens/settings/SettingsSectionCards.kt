@@ -39,7 +39,7 @@ import com.example.ui.theme.Space
 import java.io.File
 
 @Composable
-fun ClaySectionCard(
+fun GlassSectionCard(
     title: String,
     actionTitle: String? = null,
     onAction: (() -> Unit)? = null,

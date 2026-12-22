@@ -49,10 +49,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
+import com.example.core.backup.BackupManager
 import com.example.core.backup.BackupRestoreSummary
+import com.example.core.backup.BackupVerificationReport
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -71,7 +77,7 @@ fun CreateEncryptedBackupDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         title = "Encrypted Backup (.hisaab)",
-        subtitle = "Protect your financial ledger and receipt photos with AES-256-GCM authenticated encryption (PBKDF2 310,000 rounds).",
+        subtitle = "Protect your financial ledger and receipt photos with AES-256-GCM authenticated encryption (PBKDF2 600,000 rounds).",
         modifier = Modifier.testTag("create_encrypted_backup_dialog"),
         actions = {
             GlassButton(
@@ -126,6 +132,34 @@ fun CreateEncryptedBackupDialog(
             colors = hisaabOutlinedTextFieldColors()
         )
 
+        val evaluation = remember(passphrase) {
+            com.example.core.backup.BackupHealthHelper.evaluatePassphrase(passphrase)
+        }
+        val strengthColor = when (evaluation.strength) {
+            com.example.core.backup.PassphraseStrength.EMPTY -> colors.inkSecondary
+            com.example.core.backup.PassphraseStrength.WEAK -> colors.error
+            com.example.core.backup.PassphraseStrength.FAIR -> colors.warning
+            com.example.core.backup.PassphraseStrength.STRONG -> colors.primary
+            com.example.core.backup.PassphraseStrength.VERY_STRONG -> colors.income
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("backup_passphrase_strength_meter"),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            GlassProgress(
+                progress = evaluation.fraction,
+                indicatorColor = strengthColor,
+                height = 6.dp
+            )
+            Text(
+                text = "Strength: ${evaluation.strength.label} — ${evaluation.hint}",
+                style = MaterialTheme.typography.labelSmall,
+                color = strengthColor
+            )
+        }
+
         OutlinedTextField(
             value = confirmPassphrase,
             onValueChange = {
@@ -177,22 +211,27 @@ fun CreateEncryptedBackupDialog(
 @Composable
 fun RestoreEncryptedBackupDialog(
     onDismiss: () -> Unit,
+    onVerify: (suspend (bytes: ByteArray, passphrase: CharArray) -> Result<BackupVerificationReport>)? = null,
     onRestore: (bytes: ByteArray, passphrase: CharArray) -> Unit
 ) {
     val colors = HisaabTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
     var selectedFileName by remember { mutableStateOf<String?>(null) }
     var fileBytes by remember { mutableStateOf<ByteArray?>(null) }
     var passphrase by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
+    var isVerifying by remember { mutableStateOf(false) }
+    var verificationReport by remember { mutableStateOf<BackupVerificationReport?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
             selectedFileUri = uri
+            verificationReport = null
             try {
                 val input = context.contentResolver.openInputStream(uri)
                 val bytes = input?.readBytes()
@@ -213,7 +252,7 @@ fun RestoreEncryptedBackupDialog(
     GlassDialog(
         onDismissRequest = onDismiss,
         title = "Restore Encrypted Backup (.hisaab)",
-        subtitle = "Select a .hisaab file from your device and enter the passphrase used to encrypt it.",
+        subtitle = "Select a .hisaab file, verify its integrity and contents, and review the dry-run report before replacing local data.",
         modifier = Modifier.testTag("restore_encrypted_backup_dialog"),
         actions = {
             GlassButton(
@@ -222,23 +261,54 @@ fun RestoreEncryptedBackupDialog(
             ) {
                 Text("Cancel", color = colors.inkSecondary)
             }
-            GlassButton(
-                onClick = {
-                    val bytes = fileBytes
-                    if (bytes == null || bytes.isEmpty()) {
-                        errorMessage = "Please select a .hisaab backup file first"
-                        return@GlassButton
-                    }
-                    if (passphrase.isEmpty()) {
-                        errorMessage = "Please enter your backup passphrase"
-                        return@GlassButton
-                    }
-                    onRestore(bytes, passphrase.toCharArray())
-                },
-                variant = GlassButtonVariant.Primary,
-                testTag = "confirm_restore_encrypted_backup_button"
-            ) {
-                Text("Decrypt & Restore")
+            if (verificationReport == null) {
+                GlassButton(
+                    onClick = {
+                        val bytes = fileBytes
+                        if (bytes == null || bytes.isEmpty()) {
+                            errorMessage = "Please select a .hisaab backup file first"
+                            return@GlassButton
+                        }
+                        if (passphrase.isEmpty()) {
+                            errorMessage = "Please enter your backup passphrase"
+                            return@GlassButton
+                        }
+                        if (isVerifying) return@GlassButton
+                        isVerifying = true
+                        errorMessage = ""
+                        val verifyPass = passphrase.toCharArray()
+                        scope.launch {
+                            val result = if (onVerify != null) {
+                                onVerify(bytes, verifyPass)
+                            } else {
+                                BackupManager.verifyEncryptedBackup(context, bytes, verifyPass)
+                            }
+                            isVerifying = false
+                            result.onSuccess { report ->
+                                verificationReport = report
+                            }.onFailure { err ->
+                                verificationReport = null
+                                errorMessage = err.message ?: "Verification failed (wrong passphrase or corrupt file)"
+                            }
+                        }
+                    },
+                    enabled = !isVerifying,
+                    variant = GlassButtonVariant.Primary,
+                    testTag = "verify_encrypted_backup_button"
+                ) {
+                    Text(if (isVerifying) "Verifying..." else "Verify Backup")
+                }
+            } else {
+                GlassButton(
+                    onClick = {
+                        val bytes = fileBytes ?: return@GlassButton
+                        onRestore(bytes, passphrase.toCharArray())
+                    },
+                    variant = GlassButtonVariant.Danger,
+                    testTag = "confirm_restore_encrypted_backup_button"
+                ) {
+                    Text("Confirm Replace & Restore")
+                }
             }
         }
     ) {
@@ -299,6 +369,7 @@ fun RestoreEncryptedBackupDialog(
             onValueChange = {
                 passphrase = it
                 errorMessage = ""
+                verificationReport = null
             },
             label = { Text("Backup Passphrase") },
             singleLine = true,
@@ -321,7 +392,127 @@ fun RestoreEncryptedBackupDialog(
             colors = hisaabOutlinedTextFieldColors()
         )
 
+        verificationReport?.let { report ->
+            BackupVerificationReportCard(report = report)
+        }
+
         InlineErrorText(error = errorMessage.ifEmpty { null })
+    }
+}
+
+@Composable
+fun BackupVerificationReportCard(
+    report: BackupVerificationReport,
+    modifier: Modifier = Modifier
+) {
+    val colors = HisaabTheme.colors
+    val nonEmptyTables = remember(report) {
+        report.tableCounts.filterValues { it > 0 }.toList()
+    }
+    val dateStr = remember(report.createdAtEpochMs) {
+        report.createdAtEpochMs?.let {
+            SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(it))
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = 220.dp)
+            .verticalScroll(rememberScrollState())
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.primary.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+            .padding(12.dp)
+            .testTag("backup_verification_report_card"),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = "Dry-run verification passed",
+                tint = colors.success,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = "Dry-Run Verification Passed (Schema v${report.schemaVersion})",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.ink
+            )
+        }
+
+        dateStr?.let {
+            Text(
+                text = "Created: $it",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkSecondary
+            )
+        }
+
+        Text(
+            text = "Incoming: ${report.totalIncomingRows} total rows across ${nonEmptyTables.size} populated tables, ${report.receiptCount} receipt files",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.ink
+        )
+
+        if (nonEmptyTables.isNotEmpty()) {
+            nonEmptyTables.take(8).forEach { (table, count) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = table.replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary
+                    )
+                    Text(
+                        text = "$count",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink
+                    )
+                }
+            }
+            if (nonEmptyTables.size > 8) {
+                Text(
+                    text = "+ ${nonEmptyTables.size - 8} more tables verified",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary
+                )
+            }
+        }
+
+        if (report.missingOptionalTables.isNotEmpty()) {
+            Text(
+                text = "Missing optional tables (${report.missingOptionalTables.size}): will default to empty",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkSecondary
+            )
+        }
+
+        report.warnings.forEach { warning ->
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.WarningAmber,
+                    contentDescription = null,
+                    tint = colors.error,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = warning,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary
+                )
+            }
+        }
     }
 }
 

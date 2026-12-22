@@ -54,7 +54,6 @@ import com.example.core.zakat.NisabCalculator
 import com.example.core.zakat.ZakatProgressCalculator
 import com.example.core.zakat.ZakatProgressSnapshot
 import com.example.data.model.ZakatCalculationEntity
-import com.example.domain.Money
 import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.GlassProgress
 import com.example.ui.components.InlineErrorText
@@ -92,7 +91,7 @@ fun ZakatCalculatorContent(
 
     val rateGramPaisa = remember(isSilverStandard, silverRateGramInput, goldRateGramInput) {
         val input = if (isSilverStandard) silverRateGramInput else goldRateGramInput
-        (Money.parsePaisa(input) ?: 0L)
+        (PkrFormatter.parsePaisa(input) ?: 0L)
     }
 
     val weightMg = if (isSilverStandard) NisabCalculator.DEFAULT_SILVER_NISAB_MG else NisabCalculator.DEFAULT_GOLD_NISAB_MG
@@ -100,7 +99,7 @@ fun ZakatCalculatorContent(
         if (rateGramPaisa > 0L) NisabCalculator.nisabThresholdPaisa(weightMg, rateGramPaisa) else 0L
     }
 
-    val additionalPaisa = Money.parsePaisa(additionalGoldSilverPaisaInput) ?: 0L
+    val additionalPaisa = PkrFormatter.parsePaisa(additionalGoldSilverPaisaInput) ?: 0L
     val effectiveReceivables = if (includeReceivables) receivablesPaisa else 0L
     val effectivePayables = if (includePayables) payablesPaisa else 0L
     val netEligibleWealth = (totalCashPaisa + effectiveReceivables - effectivePayables + additionalPaisa).coerceAtLeast(0L)

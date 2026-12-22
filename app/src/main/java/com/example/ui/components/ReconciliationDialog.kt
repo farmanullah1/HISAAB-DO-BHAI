@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AccountWithBalance
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 
@@ -52,7 +52,7 @@ fun ReconciliationDialog(
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val currentAccount = accounts.getOrNull(selectedAccountIndex)
-    val actualPaisa = Money.parsePaisa(enteredActualText)
+    val actualPaisa = PkrFormatter.parsePaisa(enteredActualText)
     val difference = if (currentAccount != null && actualPaisa != null) {
         actualPaisa - currentAccount.balancePaisa
     } else {
@@ -118,7 +118,7 @@ fun ReconciliationDialog(
                     accounts.forEachIndexed { index, item ->
                         DropMenuItemAccount(
                             name = item.account.name,
-                            balanceText = Money.formatPkr(item.balancePaisa),
+                            balanceText = PkrFormatter.formatPaisa(item.balancePaisa),
                             onClick = {
                                 selectedAccountIndex = index
                                 expandedDropdown = false
@@ -145,7 +145,7 @@ fun ReconciliationDialog(
                         color = colors.inkSecondary
                     )
                     Text(
-                        text = Money.formatPkr(acc.balancePaisa),
+                        text = PkrFormatter.formatPaisa(acc.balancePaisa),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = colors.ink
@@ -199,7 +199,7 @@ fun ReconciliationDialog(
                             color = diffColor
                         )
                         Text(
-                            text = (if (difference > 0) "+" else "") + Money.formatPkr(difference),
+                            text = (if (difference > 0) "+" else "") + PkrFormatter.formatPaisa(difference),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = diffColor

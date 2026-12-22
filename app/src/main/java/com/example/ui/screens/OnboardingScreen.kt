@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -64,10 +65,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.i18n.AppLanguage
 import com.example.core.prayer.City
 import com.example.core.prayer.PrayerCities
+import com.example.core.money.PkrFormatter
 import com.example.data.model.AccountType
-import com.example.domain.Money
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
@@ -102,6 +104,8 @@ fun OnboardingScreen(
     onSelectAppearance: (mode: ThemeMode, amoled: Boolean) -> Unit = { _, _ -> },
     selectedCityKey: String? = null,
     onSelectCity: (City) -> Unit = {},
+    selectedLanguage: AppLanguage = AppLanguage.ENGLISH,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -181,7 +185,9 @@ fun OnboardingScreen(
                                 1 -> StepWelcome(
                                     selectedThemeMode = selectedThemeMode,
                                     amoledMode = amoledMode,
-                                    onSelectAppearance = onSelectAppearance
+                                    onSelectAppearance = onSelectAppearance,
+                                    selectedLanguage = selectedLanguage,
+                                    onSelectLanguage = onSelectLanguage
                                 )
                                 2 -> StepWalletAndPrayerCity(
                                     accountName = accountName,
@@ -223,7 +229,7 @@ fun OnboardingScreen(
                                     .heightIn(min = Sizes.minTouch)
                                     .testTag("onboarding_back_button")
                             ) {
-                                Text("Back", color = colors.inkSecondary)
+                                Text(stringResource(R.string.onboarding_back), color = colors.inkSecondary)
                             }
                         } else {
                             TextButton(
@@ -232,7 +238,7 @@ fun OnboardingScreen(
                                     .heightIn(min = Sizes.minTouch)
                                     .testTag("onboarding_skip_button")
                             ) {
-                                Text("Skip All", color = colors.inkSecondary)
+                                Text(stringResource(R.string.onboarding_skip_all), color = colors.inkSecondary)
                             }
                         }
 
@@ -245,7 +251,7 @@ fun OnboardingScreen(
                                             accountStepError = "Enter an account name or tap Skip All"
                                             return@GlassButton
                                         }
-                                        val parsed = if (openingBalance.isBlank()) 0L else Money.parsePaisa(openingBalance)
+                                        val parsed = if (openingBalance.isBlank()) 0L else PkrFormatter.parsePaisa(openingBalance)
                                         if (parsed == null || parsed < 0L) {
                                             haptics?.reject()
                                             accountStepError = "Enter a valid non-negative opening balance"
@@ -259,7 +265,7 @@ fun OnboardingScreen(
                                 variant = GlassButtonVariant.Primary,
                                 testTag = "onboarding_next_button"
                             ) {
-                                Text("Next")
+                                Text(stringResource(R.string.onboarding_next))
                             }
                         } else {
                             GlassButton(
@@ -270,7 +276,7 @@ fun OnboardingScreen(
                                 variant = GlassButtonVariant.Primary,
                                 testTag = "onboarding_finish_button"
                             ) {
-                                Text("Get Started")
+                                Text(stringResource(R.string.onboarding_get_started))
                             }
                         }
                     }
@@ -284,7 +290,9 @@ fun OnboardingScreen(
 private fun StepWelcome(
     selectedThemeMode: ThemeMode,
     amoledMode: Boolean,
-    onSelectAppearance: (mode: ThemeMode, amoled: Boolean) -> Unit
+    onSelectAppearance: (mode: ThemeMode, amoled: Boolean) -> Unit,
+    selectedLanguage: AppLanguage,
+    onSelectLanguage: (AppLanguage) -> Unit
 ) {
     val colors = HisaabTheme.colors
     val currentAppearance = when {
@@ -295,6 +303,11 @@ private fun StepWelcome(
     val appearanceOptions = remember {
         OnboardingAppearance.entries.map { opt ->
             FilterPillOption(opt, opt.label, testTag = "onboarding_theme_${opt.name.lowercase()}")
+        }
+    }
+    val languageOptions = remember {
+        AppLanguage.entries.map { lang ->
+            FilterPillOption(lang, lang.nativeLabel, testTag = "onboarding_lang_${lang.name.lowercase()}")
         }
     }
 
@@ -344,7 +357,7 @@ private fun StepWelcome(
                 Spacer(Modifier.height(Space.l))
 
                 Text(
-                    text = "Assalam-o-Alaikum",
+                    text = stringResource(R.string.onboarding_greeting),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = colors.ink,
@@ -354,7 +367,7 @@ private fun StepWelcome(
                 Spacer(Modifier.height(Space.xs))
 
                 Text(
-                    text = "Welcome to Hisaab Do Bhai",
+                    text = stringResource(R.string.onboarding_welcome),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.primary,
                     textAlign = TextAlign.Center
@@ -363,7 +376,7 @@ private fun StepWelcome(
                 Spacer(Modifier.height(Space.m))
 
                 Text(
-                    text = "A calm, 100% offline-first ledger, Karz & Kameti manager, and prayer timetable built for Pakistan. No internet permission, no cloud accounts, and no tracking.",
+                    text = stringResource(R.string.onboarding_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.inkSecondary,
                     textAlign = TextAlign.Center
@@ -372,7 +385,23 @@ private fun StepWelcome(
                 Spacer(Modifier.height(Space.l))
 
                 Text(
-                    text = "Choose Theme Style",
+                    text = stringResource(R.string.onboarding_choose_language),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
+                )
+                Spacer(Modifier.height(Space.s))
+                GlassFilterRow(
+                    options = languageOptions,
+                    selectedValue = selectedLanguage,
+                    onSelect = onSelectLanguage,
+                    contentPadding = PaddingValues(0.dp)
+                )
+
+                Spacer(Modifier.height(Space.l))
+
+                Text(
+                    text = stringResource(R.string.onboarding_choose_theme),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.ink

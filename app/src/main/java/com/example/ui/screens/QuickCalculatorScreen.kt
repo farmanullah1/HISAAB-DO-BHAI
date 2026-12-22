@@ -42,10 +42,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.FinancialCalculators
-import com.example.domain.Money
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonStyle
-import com.example.ui.components.ClayCard
+import com.example.core.money.PkrFormatter
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.HisaabFilterRow
 import com.example.ui.components.HisaabTopBar
@@ -176,8 +176,8 @@ fun QuickCalculatorScreen(
             ) {
                 when (mode) {
                     CalculatorMode.INSTALLMENT -> {
-                        val totalPaisa = if (instTotalInput.isBlank()) 0L else Money.parsePaisa(instTotalInput)
-                        val downPaisa = if (instDownInput.isBlank()) 0L else Money.parsePaisa(instDownInput)
+                        val totalPaisa = if (instTotalInput.isBlank()) 0L else PkrFormatter.parsePaisa(instTotalInput)
+                        val downPaisa = if (instDownInput.isBlank()) 0L else PkrFormatter.parsePaisa(instDownInput)
                         val monthsVal = instMonthsInput.trim().toIntOrNull()
                         val markupVal = if (instMarkupInput.isBlank()) 0f else instMarkupInput.trim().toFloatOrNull()
 
@@ -200,7 +200,7 @@ fun QuickCalculatorScreen(
 
                         val displayError = formatError ?: result?.error
 
-                        ClayCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Installment Plan Inputs",
                                 style = MaterialTheme.typography.titleMedium,
@@ -279,7 +279,7 @@ fun QuickCalculatorScreen(
                         }
 
                         if (result != null && result.error == null) {
-                            ClayCard(modifier = Modifier.fillMaxWidth()) {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = "Monthly Installment",
                                     style = MaterialTheme.typography.labelMedium,
@@ -287,15 +287,15 @@ fun QuickCalculatorScreen(
                                 )
                                 Spacer(Modifier.height(Space.xs))
                                 Text(
-                                    text = Money.formatPkr(result.monthlyInstallmentPaisa),
+                                    text = PkrFormatter.formatPaisa(result.monthlyInstallmentPaisa),
                                     style = MaterialTheme.typography.headlineMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.primary
                                 )
                                 Spacer(Modifier.height(Space.m))
-                                CalculatorSummaryRow("Financed Principal", Money.formatPkr(result.financedPaisa))
-                                CalculatorSummaryRow("Down Payment", Money.formatPkr(result.downPaymentPaisa))
-                                CalculatorSummaryRow("Total Payable", Money.formatPkr(result.totalPayableWithMarkupPaisa), bold = true)
+                                CalculatorSummaryRow("Financed Principal", PkrFormatter.formatPaisa(result.financedPaisa))
+                                CalculatorSummaryRow("Down Payment", PkrFormatter.formatPaisa(result.downPaymentPaisa))
+                                CalculatorSummaryRow("Total Payable", PkrFormatter.formatPaisa(result.totalPayableWithMarkupPaisa), bold = true)
 
                                 if (result.schedulePreview.isNotEmpty()) {
                                     Spacer(Modifier.height(Space.m))
@@ -326,7 +326,7 @@ fun QuickCalculatorScreen(
                                             )
                                             Spacer(Modifier.width(Space.s))
                                             Text(
-                                                text = "${Money.formatPkr(row.amountPaisa)} · Bal ${Money.formatPkr(row.remainingAfterPaisa)}",
+                                                text = "${PkrFormatter.formatPaisa(row.amountPaisa)} · Bal ${PkrFormatter.formatPaisa(row.remainingAfterPaisa)}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.Medium,
                                                 color = colors.ink
@@ -338,7 +338,7 @@ fun QuickCalculatorScreen(
                                 val planLabel = instTitleInput.trim().ifBlank { "Installment Plan" }
                                 Spacer(Modifier.height(Space.m))
                                 Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                                    ClayButton(
+                                    GlassButton(
                                         onClick = {
                                             val financedWithMarkup = (result.totalPayableWithMarkupPaisa - result.downPaymentPaisa).coerceAtLeast(result.financedPaisa)
                                             onSaveInstallmentAsDebt(
@@ -346,21 +346,21 @@ fun QuickCalculatorScreen(
                                                 "$planLabel (${result.months}m EMI)"
                                             )
                                         },
-                                        style = ClayButtonStyle.Filled,
+                                        variant = GlassButtonVariant.Primary,
                                         testTag = "calc_inst_save_debt_button",
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text("Save Financed Balance as Debt")
                                     }
                                     if (result.downPaymentPaisa > 0L) {
-                                        ClayButton(
+                                        GlassButton(
                                             onClick = {
                                                 onLogDownPayment(
                                                     result.downPaymentPaisa,
                                                     "$planLabel down payment"
                                                 )
                                             },
-                                            style = ClayButtonStyle.Tonal,
+                                            variant = GlassButtonVariant.Tonal,
                                             testTag = "calc_inst_log_down_button",
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
@@ -373,8 +373,8 @@ fun QuickCalculatorScreen(
                     }
 
                     CalculatorMode.SAVINGS_GOAL -> {
-                        val goalPaisa = if (goalTargetInput.isBlank()) 0L else Money.parsePaisa(goalTargetInput)
-                        val savedPaisa = if (goalSavedInput.isBlank()) 0L else Money.parsePaisa(goalSavedInput)
+                        val goalPaisa = if (goalTargetInput.isBlank()) 0L else PkrFormatter.parsePaisa(goalTargetInput)
+                        val savedPaisa = if (goalSavedInput.isBlank()) 0L else PkrFormatter.parsePaisa(goalSavedInput)
                         val monthsVal = goalMonthsInput.trim().toIntOrNull()
 
                         val formatError = when {
@@ -394,7 +394,7 @@ fun QuickCalculatorScreen(
 
                         val displayError = formatError ?: result?.error
 
-                        ClayCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Savings Target Inputs",
                                 style = MaterialTheme.typography.titleMedium,
@@ -460,7 +460,7 @@ fun QuickCalculatorScreen(
                         }
 
                         if (result != null && result.error == null) {
-                            ClayCard(modifier = Modifier.fillMaxWidth()) {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = "Remaining to Save",
                                     style = MaterialTheme.typography.labelMedium,
@@ -468,7 +468,7 @@ fun QuickCalculatorScreen(
                                 )
                                 Spacer(Modifier.height(Space.xs))
                                 Text(
-                                    text = Money.formatPkr(result.remainingPaisa),
+                                    text = PkrFormatter.formatPaisa(result.remainingPaisa),
                                     style = MaterialTheme.typography.headlineMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = if (result.remainingPaisa == 0L) colors.income else colors.primary
@@ -490,18 +490,18 @@ fun QuickCalculatorScreen(
                                         )
                                     }
                                 } else {
-                                    CalculatorSummaryRow("Monthly Contribution", Money.formatPkr(result.monthlyContributionPaisa), bold = true)
-                                    CalculatorSummaryRow("Weekly Contribution", Money.formatPkr(result.weeklyContributionPaisa))
-                                    CalculatorSummaryRow("Daily Pace", Money.formatPkr(result.dailyContributionPaisa))
+                                    CalculatorSummaryRow("Monthly Contribution", PkrFormatter.formatPaisa(result.monthlyContributionPaisa), bold = true)
+                                    CalculatorSummaryRow("Weekly Contribution", PkrFormatter.formatPaisa(result.weeklyContributionPaisa))
+                                    CalculatorSummaryRow("Daily Pace", PkrFormatter.formatPaisa(result.dailyContributionPaisa))
                                     Spacer(Modifier.height(Space.m))
-                                    ClayButton(
+                                    GlassButton(
                                         onClick = {
                                             onCreateSavingsGoal(
                                                 goalNameInput.trim().ifBlank { "Savings Plan" },
                                                 result.goalPaisa
                                             )
                                         },
-                                        style = ClayButtonStyle.Filled,
+                                        variant = GlassButtonVariant.Primary,
                                         testTag = "calc_create_goal_button",
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -513,7 +513,7 @@ fun QuickCalculatorScreen(
                     }
 
                     CalculatorMode.DISCOUNT_SPLIT -> {
-                        val basePaisa = if (billBaseInput.isBlank()) 0L else Money.parsePaisa(billBaseInput)
+                        val basePaisa = if (billBaseInput.isBlank()) 0L else PkrFormatter.parsePaisa(billBaseInput)
                         val discountVal = if (billDiscountInput.isBlank()) 0f else billDiscountInput.trim().toFloatOrNull()
                         val taxVal = if (billTaxInput.isBlank()) 0f else billTaxInput.trim().toFloatOrNull()
                         val peopleVal = billPeopleInput.trim().toIntOrNull()
@@ -537,7 +537,7 @@ fun QuickCalculatorScreen(
 
                         val displayError = formatError ?: result?.error
 
-                        ClayCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Discount & Split Inputs",
                                 style = MaterialTheme.typography.titleMedium,
@@ -604,7 +604,7 @@ fun QuickCalculatorScreen(
                         }
 
                         if (result != null && result.error == null) {
-                            ClayCard(modifier = Modifier.fillMaxWidth()) {
+                            GlassCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = "Per-Person Share (${result.peopleCount} ${if (result.peopleCount == 1) "person" else "people"})",
                                     style = MaterialTheme.typography.labelMedium,
@@ -612,22 +612,22 @@ fun QuickCalculatorScreen(
                                 )
                                 Spacer(Modifier.height(Space.xs))
                                 Text(
-                                    text = Money.formatPkr(result.perPersonPaisa),
+                                    text = PkrFormatter.formatPaisa(result.perPersonPaisa),
                                     style = MaterialTheme.typography.headlineMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.primary
                                 )
                                 Spacer(Modifier.height(Space.m))
-                                CalculatorSummaryRow("Original Bill", Money.formatPkr(result.basePaisa))
-                                CalculatorSummaryRow("Discount Saved", "-${Money.formatPkr(result.discountPaisa)}")
-                                CalculatorSummaryRow("Tax / Service Added", "+${Money.formatPkr(result.taxPaisa)}")
-                                CalculatorSummaryRow("Final Total", Money.formatPkr(result.finalTotalPaisa), bold = true)
+                                CalculatorSummaryRow("Original Bill", PkrFormatter.formatPaisa(result.basePaisa))
+                                CalculatorSummaryRow("Discount Saved", "-${PkrFormatter.formatPaisa(result.discountPaisa)}")
+                                CalculatorSummaryRow("Tax / Service Added", "+${PkrFormatter.formatPaisa(result.taxPaisa)}")
+                                CalculatorSummaryRow("Final Total", PkrFormatter.formatPaisa(result.finalTotalPaisa), bold = true)
                                 Spacer(Modifier.height(Space.m))
-                                ClayButton(
+                                GlassButton(
                                     onClick = {
                                         onSendToBillSplitter(result.finalTotalPaisa, result.peopleCount)
                                     },
-                                    style = ClayButtonStyle.Filled,
+                                    variant = GlassButtonVariant.Primary,
                                     testTag = "calc_send_splitter_button",
                                     modifier = Modifier.fillMaxWidth()
                                 ) {

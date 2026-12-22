@@ -32,6 +32,10 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <receiver
@@ -120,6 +124,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_balance_budget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.example.widget.SalahStreakWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_salah_streak_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_salah_streak_info" />
         </receiver>
 
         <provider

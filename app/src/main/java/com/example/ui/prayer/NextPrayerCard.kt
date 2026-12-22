@@ -37,7 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.prayer.EventKind
 import com.example.core.prayer.Prayer
-import com.example.ui.components.clay
+import com.example.ui.theme.GlassVariant
+import com.example.ui.theme.hisaabGlass
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.Elev
 import com.example.ui.theme.HisaabTheme
@@ -92,7 +93,12 @@ fun NextPrayerCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clay(shape = shape, elevation = Elev.card, color = Color.Transparent)
+            .hisaabGlass(
+                shape = shape,
+                variant = GlassVariant.Card,
+                elevation = Elev.card,
+                overrideColor = Color.Transparent
+            )
             .clip(shape)
             .background(cardBrush)
             .border(1.dp, c.onHero.copy(alpha = 0.20f), shape)

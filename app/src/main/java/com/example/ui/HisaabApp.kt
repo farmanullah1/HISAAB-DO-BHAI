@@ -33,6 +33,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.MainActivity
 import com.example.R
+import com.example.core.export.StatementExporter
 import com.example.core.finance.android.FinanceReminderScheduler
 import com.example.core.prayer.PrayerSettings
 import com.example.data.model.TransactionType
@@ -53,7 +54,9 @@ import com.example.ui.theme.ProvideContainerWindowDimensions
 import com.example.ui.viewmodel.HisaabViewModel
 import com.example.ui.viewmodel.UiState
 import com.example.widget.HisaabWidgets
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HisaabApp(
@@ -87,6 +90,9 @@ fun HisaabApp(
     LaunchedEffect(Unit) {
         runCatching { HisaabWidgets.ensurePeriodic(context) }
         runCatching { FinanceReminderScheduler.ensureChannel(context) }
+        withContext(Dispatchers.IO) {
+            runCatching { StatementExporter.pruneOldStatements(context) }
+        }
     }
 
     LaunchedEffect(isLocked, isOnboardingDone, mustResetPinAfterRecovery, pendingDeepLink, navBackStackEntry) {
@@ -123,6 +129,7 @@ fun HisaabApp(
                 if (!isOnboardingDone) {
                     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
                     val amoledMode by viewModel.amoledMode.collectAsStateWithLifecycle()
+                    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
                     val prayerState by prayerViewModel.state.collectAsStateWithLifecycle()
                     val prayerContent = (prayerState as? UiState.Content)?.data
 
@@ -137,6 +144,8 @@ fun HisaabApp(
                             viewModel.setThemeMode(mode)
                             viewModel.setAmoledMode(amoled)
                         },
+                        selectedLanguage = appLanguage,
+                        onSelectLanguage = { viewModel.setAppLanguage(it) },
                         selectedCityKey = prayerContent?.settings?.cityKey,
                         onSelectCity = { city ->
                             val current = prayerContent?.settings ?: PrayerSettings()
@@ -283,6 +292,9 @@ private fun dispatchDeepLink(navController: NavHostController, link: String) {
         link.startsWith("hisaab://splitter") -> navController.navigate(NavScreen.BillSplitter.createRoute())
         link.startsWith("hisaab://insights") -> navController.navigate(NavScreen.Insights.route)
         link.startsWith("hisaab://calculators") -> navController.navigate(NavScreen.Calculators.route)
+        link.startsWith("hisaab://forecast") -> navController.navigate(NavScreen.Forecast.route)
+        link.startsWith("hisaab://receipts") -> navController.navigate(NavScreen.ReceiptVault.route)
+        link.startsWith("hisaab://ramadan") -> navController.navigate(NavScreen.Ramadan.route)
         link.startsWith("hisaab://settings") -> navController.navigate(NavScreen.Settings.route)
     }
 }

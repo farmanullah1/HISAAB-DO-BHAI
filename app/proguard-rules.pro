@@ -12,10 +12,20 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve stack trace line numbers for crash diagnostics
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve Room entities, DAOs, database subclasses, and Room-generated __db field
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+-keepclassmembers class * implements com.example.data.database.HisaabDao {
+    private final *** __db;
+}
+
+# Preserve data models, widgets, and BuildConfig
+-keep class com.example.data.model.** { *; }
+-keep class com.example.widget.** { *; }
+-keep class com.example.BuildConfig { *; }
+

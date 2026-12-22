@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "recurring_rules",
-    indices = [Index("accountId"), Index("categoryId")]
+    indices = [Index("accountId"), Index("categoryId"), Index("ledgerId")]
 )
 data class RecurringRuleEntity(
     @PrimaryKey(autoGenerate = true)
@@ -21,5 +21,6 @@ data class RecurringRuleEntity(
     val nextDueEpochMs: Long,
     val isActive: Boolean = true,
     val note: String = "",
-    val createdAtEpochMs: Long = System.currentTimeMillis()
+    val createdAtEpochMs: Long = System.currentTimeMillis(),
+    val ledgerId: Long = 1L
 )

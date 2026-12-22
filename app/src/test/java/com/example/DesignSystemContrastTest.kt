@@ -211,4 +211,37 @@ class DesignSystemContrastTest {
         assertEquals(WindowClass.Expanded, WindowClass.fromWidth(1024.dp))
         assertEquals(WindowClass.Expanded, WindowClass.fromWidth(1440.dp))
     }
+
+    @Test
+    fun testThemeModeAndDynamicSeedMatrixContrast() {
+        val lightSeeds = listOf(
+            lightColorScheme(primary = Color(0xFF006D3B), onPrimary = Color.White, secondary = Color(0xFF8C5000), background = Color(0xFFFCFDF7), surface = Color(0xFFFFFFFF)),
+            lightColorScheme(primary = Color(0xFF3A5BA9), onPrimary = Color.White, secondary = Color(0xFF7D5260), background = Color(0xFFFDF8FF), surface = Color(0xFFFFFFFF)),
+            lightColorScheme(primary = Color(0xFF984061), onPrimary = Color.White, secondary = Color(0xFF74565F), background = Color(0xFFFFF8F8), surface = Color(0xFFFFFBFF))
+        )
+        val darkSeeds = listOf(
+            darkColorScheme(primary = Color(0xFF6DD58C), onPrimary = Color(0xFF00391B), secondary = Color(0xFFFFB960), background = Color(0xFF0F1511), surface = Color(0xFF171D19)),
+            darkColorScheme(primary = Color(0xFFB4C5FF), onPrimary = Color(0xFF002A77), secondary = Color(0xFFEFB8C8), background = Color(0xFF121318), surface = Color(0xFF1B1C22)),
+            darkColorScheme(primary = Color(0xFFFFB1C8), onPrimary = Color(0xFF5E1133), secondary = Color(0xFFE3BDC6), background = Color(0xFF191113), surface = Color(0xFF22191B))
+        )
+
+        com.example.ui.theme.ThemeMode.entries.forEach { mode ->
+            val isDarkCases = when (mode) {
+                com.example.ui.theme.ThemeMode.LIGHT -> listOf(false to false)
+                com.example.ui.theme.ThemeMode.DARK -> listOf(true to false, true to true)
+                com.example.ui.theme.ThemeMode.SYSTEM -> listOf(false to false, true to false)
+            }
+            isDarkCases.forEach { (dark, amoled) ->
+                if (!dark) {
+                    lightSeeds.forEachIndexed { idx, seed ->
+                        verifyPalette("${mode.name}-LightSeed$idx", harmonizeWithDynamicScheme(seed, dark = false, amoled = false))
+                    }
+                } else {
+                    darkSeeds.forEachIndexed { idx, seed ->
+                        verifyPalette("${mode.name}-DarkSeed$idx-amoled=$amoled", harmonizeWithDynamicScheme(seed, dark = true, amoled = amoled), amoled = amoled)
+                    }
+                }
+            }
+        }
+    }
 }

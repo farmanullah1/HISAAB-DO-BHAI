@@ -64,6 +64,7 @@ import java.util.Locale
 
 private enum class ExportPeriod(val label: String) {
     THIS_MONTH("This Month"),
+    CURRENT_CYCLE("Current Cycle"),
     LAST_30_DAYS("Last 30 Days"),
     ALL_TIME("All Recorded Data"),
     CUSTOM("Custom Range")
@@ -107,13 +108,17 @@ fun StatementExportDialog(
 
     val isInvalidCustomRange = selectedPeriod == ExportPeriod.CUSTOM && customStartDate.isAfter(customEndDate)
 
+    val cycleStartDay = com.example.ui.theme.LocalBudgetCycleStartDay.current
+    val moneyFormat = com.example.ui.theme.LocalMoneyFormat.current
+
     val previewState by produceState(
         initialValue = StatementPreviewState(),
         allTransactions,
         selectedPeriod,
         customStartDate,
         customEndDate,
-        selectedAccountId
+        selectedAccountId,
+        cycleStartDay
     ) {
         value = withContext(Dispatchers.Default) {
             if (selectedPeriod == ExportPeriod.CUSTOM && customStartDate.isAfter(customEndDate)) {
@@ -131,6 +136,14 @@ fun StatementExportDialog(
                             set(Calendar.MILLISECOND, 0)
                         }
                         cal.timeInMillis to null
+                    }
+                    ExportPeriod.CURRENT_CYCLE -> {
+                        val cycle = com.example.core.finance.BudgetCycleCalculator.currentCycle(
+                            today = LocalDate.now(zone),
+                            startDayOfMonth = cycleStartDay,
+                            zoneId = zone
+                        )
+                        cycle.startEpochMs to cycle.endEpochMs
                     }
                     ExportPeriod.LAST_30_DAYS -> (now - 30L * 24L * 60L * 60L * 1000L) to null
                     ExportPeriod.ALL_TIME -> null to null
@@ -382,7 +395,7 @@ fun StatementExportDialog(
                     color = colors.ink
                 )
                 Text(
-                    text = "Income: ${PkrFormatter.format(totalIncome)}  ·  Expense: ${PkrFormatter.format(totalExpense)}",
+                    text = "Income: ${moneyFormat.format(totalIncome)}  ·  Expense: ${moneyFormat.format(totalExpense)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary
                 )

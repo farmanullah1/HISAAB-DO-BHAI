@@ -72,9 +72,8 @@ import com.example.data.model.AccountEntity
 import com.example.data.model.GoalEntryEntity
 import com.example.data.model.SavingsGoalEntity
 import com.example.data.repository.HisaabRepository
-import com.example.domain.Money
 import com.example.ui.components.AnimatedAmountText
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
@@ -161,7 +160,7 @@ fun SavingsGoalsScreen(
             verticalArrangement = Arrangement.spacedBy(Space.m)
         ) {
             item {
-                ClayCard(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -360,7 +359,7 @@ private fun GoalJarCard(
         }
     }
 
-    ClayCard(
+    GlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("savings_goal_card_${item.goal.id}")
@@ -536,8 +535,8 @@ private fun CreateSavingsGoalDialog(
 
     var nameTouched by remember { mutableStateOf(false) }
 
-    val targetPaisa = Money.keypadBufferToPaisa(targetText)
-    val initialPaisa = Money.keypadBufferToPaisa(initialText)
+    val targetPaisa = PkrFormatter.keypadBufferToPaisa(targetText)
+    val initialPaisa = PkrFormatter.keypadBufferToPaisa(initialText)
     val nameError = if (nameTouched && name.isBlank()) "Enter a jar name." else null
     val targetError = if (targetText.isNotBlank() && targetPaisa <= 0L) "Target must be greater than Rs. 0." else null
     val isValid = name.isNotBlank() && targetPaisa > 0L
@@ -641,7 +640,7 @@ private fun EditSavingsGoalDialog(
     var targetText by remember(goal.id) { mutableStateOf(initialTargetText) }
     var daysText by remember(goal.id) { mutableStateOf(initialDaysText) }
 
-    val targetPaisa = Money.keypadBufferToPaisa(targetText)
+    val targetPaisa = PkrFormatter.keypadBufferToPaisa(targetText)
     val nameError = if (nameTouched && name.isBlank()) "Enter a jar name." else null
     val targetError = if (targetText.isNotBlank() && targetPaisa <= 0L) "Target must be greater than Rs. 0." else null
     val isValid = name.isNotBlank() && targetPaisa > 0L
@@ -724,7 +723,7 @@ private fun GoalContributionDialog(
     var deductFromWallet by remember { mutableStateOf(false) }
     var selectedAccountId by remember(accounts) { mutableStateOf(accounts.firstOrNull()?.id) }
 
-    val amountPaisa = Money.keypadBufferToPaisa(amountText)
+    val amountPaisa = PkrFormatter.keypadBufferToPaisa(amountText)
     val amountError = when {
         amountText.isNotBlank() && amountPaisa <= 0L -> "Enter an amount greater than Rs. 0."
         !isDeposit && amountPaisa > maxWithdrawPaisa -> "Exceeds available balance (${PkrFormatter.format(maxWithdrawPaisa)})."

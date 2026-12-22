@@ -29,7 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.money.PkrFormatter
 import com.example.data.repository.HisaabRepository
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassProgress
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
@@ -45,7 +45,7 @@ fun SavingsGoalsPreviewCard(
 ) {
     val colors = HisaabTheme.colors
 
-    ClayCard(
+    GlassCard(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onManageGoals)

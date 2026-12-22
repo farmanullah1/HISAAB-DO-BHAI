@@ -47,18 +47,30 @@ sealed class PinVerificationResult {
     data object NotConfigured : PinVerificationResult()
 }
 
+enum class VaultLockTimeoutPreset(val label: String, val timeoutMs: Long) {
+    IMMEDIATE("Immediate", 0L),
+    SECONDS_15("15s", 15_000L),
+    MINUTE_1("1m", 60_000L),
+    MINUTES_5("5m", 300_000L);
+
+    companion object {
+        fun fromNameOrDefault(raw: String?): VaultLockTimeoutPreset =
+            entries.firstOrNull { it.name == raw } ?: SECONDS_15
+    }
+}
+
 /**
  * Salted PBKDF2-HMAC-SHA256 verifier for 4-6 digit numeric Vault PINs.
  *
  * Design rationale:
  * - Short numeric PINs cannot rely on raw unsalted hashes or Keystore keys that break when a user
- *   changes OS lock settings. Per-install random 16-byte salt + 210,000 PBKDF2-HMAC-SHA256 rounds
+ *   changes OS lock settings. Per-install random 16-byte salt + 600,000 PBKDF2-HMAC-SHA256 rounds
  *   prevents trivial recovery from SharedPreferences while persistent exponential lockout blocks
  *   online/manual guessing.
  */
 internal object VaultPinCodec {
     private const val PREFIX = "v2"
-    const val DEFAULT_ITERATIONS = 210_000
+    const val DEFAULT_ITERATIONS = 600_000
     private const val KEY_LENGTH_BITS = 256
     private const val SALT_BYTES = 16
 
@@ -72,6 +84,12 @@ internal object VaultPinCodec {
         val saltB64 = Base64.encodeToString(salt, Base64.NO_WRAP)
         val hashB64 = Base64.encodeToString(derived, Base64.NO_WRAP)
         return "$PREFIX$$iterations$$saltB64$$hashB64"
+    }
+
+    fun extractIterations(encoded: String): Int? {
+        val parts = encoded.split('$')
+        if (parts.size != 4 || parts[0] != PREFIX) return null
+        return parts[1].toIntOrNull()?.takeIf { it in 10_000..2_000_000 }
     }
 
     fun verify(pin: String, encoded: String): Boolean {
@@ -134,8 +152,10 @@ class SecurityManager internal constructor(
     private val _vaultResetEpoch = MutableStateFlow(0)
     val vaultResetEpoch: StateFlow<Int> = _vaultResetEpoch.asStateFlow()
 
+    private val _lockTimeoutPreset = MutableStateFlow(VaultLockTimeoutPreset.SECONDS_15)
+    val lockTimeoutPreset: StateFlow<VaultLockTimeoutPreset> = _lockTimeoutPreset.asStateFlow()
+
     private var backgroundElapsedMs: Long = 0L
-    private val lockTimeoutMs: Long = 15_000L
     private var startedActivityCount: Int = 0
     private var activeCancellationSignal: CancellationSignal? = null
     private val pinLock = Any()
@@ -146,6 +166,11 @@ class SecurityManager internal constructor(
         (context.applicationContext as? Application)?.registerActivityLifecycleCallbacks(this)
     }
 
+    fun setLockTimeoutPreset(preset: VaultLockTimeoutPreset) {
+        prefs.edit().putString(KEY_LOCK_TIMEOUT_PRESET, preset.name).apply()
+        _lockTimeoutPreset.value = preset
+    }
+
     private fun syncFromPrefs(lockOnInitIfEnabled: Boolean) {
         val configured = prefs.getBoolean(KEY_LOCK_ENABLED, false)
         _isLockConfigured.value = configured
@@ -154,6 +179,7 @@ class SecurityManager internal constructor(
         _pinLength.value = prefs.getInt(KEY_PIN_LENGTH, 4).coerceIn(4, 6)
         _failedAttempts.value = prefs.getInt(KEY_FAILED_ATTEMPTS, 0).coerceAtLeast(0)
         _lockoutUntilEpochMs.value = sanitizeLockoutTimestamp(prefs.getLong(KEY_LOCKOUT_UNTIL_MS, 0L))
+        _lockTimeoutPreset.value = VaultLockTimeoutPreset.fromNameOrDefault(prefs.getString(KEY_LOCK_TIMEOUT_PRESET, null))
         if (lockOnInitIfEnabled && configured) {
             _isLocked.value = true
         }
@@ -170,6 +196,7 @@ class SecurityManager internal constructor(
             if (VaultPinCodec.isValidPinFormat(legacyPin) && prefs.getString(KEY_PIN_HASH, null).isNullOrBlank()) {
                 editor.putString(KEY_PIN_HASH, VaultPinCodec.hashPin(legacyPin, pinIterations))
                 editor.putInt(KEY_PIN_LENGTH, legacyPin.length)
+                editor.putInt(KEY_PIN_ITERATIONS, pinIterations)
             }
             editor.apply()
         }
@@ -195,7 +222,8 @@ class SecurityManager internal constructor(
     override fun onActivityStarted(activity: Activity) {
         if (startedActivityCount == 0 && _isLockConfigured.value) {
             val elapsed = elapsedClockMs() - backgroundElapsedMs
-            if (backgroundElapsedMs > 0L && elapsed > lockTimeoutMs) {
+            val timeoutMs = _lockTimeoutPreset.value.timeoutMs
+            if (backgroundElapsedMs > 0L && elapsed >= timeoutMs) {
                 _isLocked.value = true
             }
         }
@@ -300,6 +328,17 @@ class SecurityManager internal constructor(
         }
 
         if (VaultPinCodec.verify(pin, storedHash)) {
+            val actualIter = VaultPinCodec.extractIterations(storedHash) ?: 0
+            val recordedIter = prefs.getInt(KEY_PIN_ITERATIONS, 0)
+            if (actualIter < pinIterations) {
+                val upgradedHash = VaultPinCodec.hashPin(pin, pinIterations)
+                prefs.edit()
+                    .putString(KEY_PIN_HASH, upgradedHash)
+                    .putInt(KEY_PIN_ITERATIONS, pinIterations)
+                    .apply()
+            } else if (recordedIter != actualIter) {
+                prefs.edit().putInt(KEY_PIN_ITERATIONS, actualIter).apply()
+            }
             clearFailedAttemptState()
             PinVerificationResult.Success
         } else {
@@ -346,6 +385,7 @@ class SecurityManager internal constructor(
             .remove(KEY_LEGACY_PLAINTEXT_PIN)
             .putString(KEY_PIN_HASH, hash)
             .putInt(KEY_PIN_LENGTH, newPin.length)
+            .putInt(KEY_PIN_ITERATIONS, pinIterations)
             .putInt(KEY_FAILED_ATTEMPTS, 0)
             .putLong(KEY_LOCKOUT_UNTIL_MS, 0L)
             .apply()
@@ -545,6 +585,7 @@ class SecurityManager internal constructor(
             _failedAttempts.value = 0
             _lockoutUntilEpochMs.value = 0L
             _mustResetPinAfterRecovery.value = false
+            _lockTimeoutPreset.value = VaultLockTimeoutPreset.SECONDS_15
             _vaultResetEpoch.value = _vaultResetEpoch.value + 1
         }
     }
@@ -554,11 +595,13 @@ class SecurityManager internal constructor(
         private const val KEY_LEGACY_PLAINTEXT_PIN = "vault_pin"
         private const val KEY_PIN_HASH = "vault_pin_hash"
         private const val KEY_PIN_LENGTH = "vault_pin_length"
+        private const val KEY_PIN_ITERATIONS = "vault_pin_iterations"
         private const val KEY_LOCK_ENABLED = "lock_enabled"
         private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
         private const val KEY_FLAG_SECURE_ENABLED = "flag_secure_enabled"
         private const val KEY_FAILED_ATTEMPTS = "failed_pin_attempts"
         private const val KEY_LOCKOUT_UNTIL_MS = "lockout_until_epoch_ms"
+        private const val KEY_LOCK_TIMEOUT_PRESET = "vault_lock_timeout_preset"
 
         private const val FIRST_LOCKOUT_ATTEMPTS = 5
         private const val MAX_LOCKOUT_MS = 10 * 60_000L

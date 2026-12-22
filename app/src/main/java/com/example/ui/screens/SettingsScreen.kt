@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.core.backup.BackupRestoreSummary
+import com.example.core.backup.BackupVerificationReport
 import com.example.core.export.StatementFormat
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
@@ -66,7 +67,7 @@ import com.example.ui.components.RestoreDataDialog
 import com.example.ui.components.RestoreEncryptedBackupDialog
 import com.example.ui.components.StatementExportDialog
 import com.example.ui.components.UnencryptedJsonWarningDialog
-import com.example.ui.screens.settings.ClaySectionCard
+import com.example.ui.screens.settings.GlassSectionCard
 import com.example.ui.screens.settings.SettingsAccountsSectionCard
 import com.example.ui.screens.settings.SettingsAppearanceSectionCard
 import com.example.ui.screens.settings.SettingsBackupRestoreCard
@@ -96,13 +97,37 @@ fun SettingsScreen(
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
     reduceTransparency: Boolean = false,
+    appLanguage: com.example.core.i18n.AppLanguage = com.example.core.i18n.AppLanguage.ENGLISH,
+    glassIntensity: com.example.ui.theme.GlassIntensityPreset = com.example.ui.theme.GlassIntensityPreset.RICH,
+    uiDensity: com.example.ui.theme.UiDensityPreset = com.example.ui.theme.UiDensityPreset.DEFAULT,
+    fontScalePreset: com.example.ui.theme.FontScalePreset = com.example.ui.theme.FontScalePreset.DEFAULT,
+    moneyFormat: com.example.core.money.MoneyFormatConfig = com.example.core.money.MoneyFormatConfig(),
+    datePrefs: com.example.core.i18n.DateDisplayPrefs = com.example.core.i18n.DateDisplayPrefs(),
+    budgetCycleStartDay: Int = 1,
+    keypadPreset: com.example.core.finance.KeypadIncrementPreset = com.example.core.finance.KeypadIncrementPreset.BALANCED,
+    homeQuickActions: List<com.example.core.finance.HomeQuickActionKey> = com.example.core.finance.HomeQuickActionKey.DEFAULT_SLOTS,
+    maskedWalletIds: Set<Long> = emptySet(),
+    quietHoursPreset: com.example.core.finance.QuietHoursPreset = com.example.core.finance.QuietHoursPreset.OFF,
+    quietHoursBypassPrayer: Boolean = true,
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onAmoledModeChange: (Boolean) -> Unit = {},
     onAccentPresetChange: (AccentPreset) -> Unit = {},
     onUseWallpaperColorsChange: (Boolean) -> Unit = {},
     onReduceMotionChange: (Boolean) -> Unit = {},
     onReduceTransparencyChange: (Boolean) -> Unit = {},
-    onAddAccount: (name: String, type: AccountType, openingPaisa: Long, colorHex: String) -> Unit,
+    onAppLanguageChange: (com.example.core.i18n.AppLanguage) -> Unit = {},
+    onGlassIntensityChange: (com.example.ui.theme.GlassIntensityPreset) -> Unit = {},
+    onUiDensityChange: (com.example.ui.theme.UiDensityPreset) -> Unit = {},
+    onFontScalePresetChange: (com.example.ui.theme.FontScalePreset) -> Unit = {},
+    onMoneyFormatChange: (com.example.core.money.MoneyFormatConfig) -> Unit = {},
+    onDatePrefsChange: (com.example.core.i18n.DateDisplayPrefs) -> Unit = {},
+    onBudgetCycleStartDayChange: (Int) -> Unit = {},
+    onKeypadPresetChange: (com.example.core.finance.KeypadIncrementPreset) -> Unit = {},
+    onHomeQuickActionsChange: (List<com.example.core.finance.HomeQuickActionKey>) -> Unit = {},
+    onToggleMaskedWallet: (Long) -> Unit = {},
+    onQuietHoursChange: (com.example.core.finance.QuietHoursPreset) -> Unit = {},
+    onQuietHoursBypassPrayerChange: (Boolean) -> Unit = {},
+    onAddAccount: (name: String, type: AccountType, openingPaisa: Long, colorHex: String, allowOverdraft: Boolean) -> Unit,
     onUpdateAccount: (AccountEntity) -> Unit,
     onAddCategory: (name: String, type: CategoryType, iconKey: String, colorHex: String, limitPaisa: Long?) -> Unit,
     onUpdateCategory: (CategoryEntity) -> Unit,
@@ -120,15 +145,20 @@ fun SettingsScreen(
     onUpdateRecurringRule: (RecurringRuleEntity) -> Unit = {},
     onToggleRecurringRuleActive: (RecurringRuleEntity) -> Unit = {},
     onExportEncryptedBackup: (suspend (CharArray) -> File)? = null,
+    onVerifyEncryptedBackup: (suspend (ByteArray, CharArray) -> Result<BackupVerificationReport>)? = null,
     onRestoreEncryptedBackup: (suspend (ByteArray, CharArray) -> Result<BackupRestoreSummary>)? = null,
     onExportJson: suspend () -> File,
+    onVerifyJson: (suspend (String) -> Result<BackupVerificationReport>)? = null,
     onRestoreJson: suspend (String) -> Result<String>,
     lastBackupEpochMs: Long? = null,
+    backupReminderSnoozeUntilEpochMs: Long? = null,
+    onSnoozeBackupReminder: ((Long) -> Unit)? = null,
     allTransactions: List<TransactionItem> = emptyList(),
     onGenerateStatement: (suspend (periodLabel: String, filtered: List<TransactionItem>, format: StatementFormat, scopedAccountId: Long?) -> File)? = null,
     onNavigateToPrayerSettings: () -> Unit = {},
     onNavigateToWidgets: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
+    onNavigateToRecurringRules: (() -> Unit)? = null,
     onReconcileAccount: ((accountId: Long, diffPaisa: Long, note: String) -> Unit)? = null,
     pinnedWalletIds: Set<Long> = emptySet(),
     onError: (String) -> Unit = {},
@@ -144,11 +174,13 @@ fun SettingsScreen(
     val isLockConfigured by securityManager.isLockConfigured.collectAsStateWithLifecycle()
     val isBiometricEnabled by securityManager.isBiometricEnabled.collectAsStateWithLifecycle()
     val isFlagSecureEnabled by securityManager.isFlagSecureEnabled.collectAsStateWithLifecycle()
+    val lockTimeoutPreset by securityManager.lockTimeoutPreset.collectAsStateWithLifecycle()
     val pinLength by securityManager.pinLength.collectAsStateWithLifecycle()
     val biometricStatus = remember(isBiometricEnabled, isLockConfigured) {
         securityManager.getBiometricStatus()
     }
     var showSetPinDialog by remember { mutableStateOf(false) }
+    var showQuickActionsDialog by remember { mutableStateOf(false) }
 
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
@@ -214,12 +246,49 @@ fun SettingsScreen(
                         useWallpaperColors = useWallpaperColors,
                         reduceMotion = reduceMotion,
                         reduceTransparency = reduceTransparency,
+                        appLanguage = appLanguage,
+                        glassIntensity = glassIntensity,
+                        uiDensity = uiDensity,
+                        fontScalePreset = fontScalePreset,
                         onThemeModeChange = onThemeModeChange,
                         onAmoledModeChange = onAmoledModeChange,
                         onAccentPresetChange = onAccentPresetChange,
                         onUseWallpaperColorsChange = onUseWallpaperColorsChange,
                         onReduceMotionChange = onReduceMotionChange,
-                        onReduceTransparencyChange = onReduceTransparencyChange
+                        onReduceTransparencyChange = onReduceTransparencyChange,
+                        onAppLanguageChange = onAppLanguageChange,
+                        onGlassIntensityChange = onGlassIntensityChange,
+                        onUiDensityChange = onUiDensityChange,
+                        onFontScalePresetChange = onFontScalePresetChange
+                    )
+                }
+
+                item {
+                    com.example.ui.screens.settings.SettingsFormatsCycleCard(
+                        moneyFormat = moneyFormat,
+                        datePrefs = datePrefs,
+                        budgetCycleStartDay = budgetCycleStartDay,
+                        keypadPreset = keypadPreset,
+                        homeQuickActions = homeQuickActions,
+                        onMoneyFormatChange = onMoneyFormatChange,
+                        onDatePrefsChange = onDatePrefsChange,
+                        onBudgetCycleStartDayChange = onBudgetCycleStartDayChange,
+                        onKeypadPresetChange = onKeypadPresetChange,
+                        onOpenQuickActionsCustomize = { showQuickActionsDialog = true }
+                    )
+                }
+
+                item {
+                    com.example.ui.screens.settings.SettingsPrivacyAlertsCard(
+                        lockTimeoutPreset = lockTimeoutPreset,
+                        quietHoursPreset = quietHoursPreset,
+                        quietHoursBypassPrayer = quietHoursBypassPrayer,
+                        accounts = accounts,
+                        maskedWalletIds = maskedWalletIds,
+                        onLockTimeoutChange = { securityManager.setLockTimeoutPreset(it) },
+                        onQuietHoursChange = onQuietHoursChange,
+                        onQuietHoursBypassPrayerChange = onQuietHoursBypassPrayerChange,
+                        onToggleMaskedWallet = onToggleMaskedWallet
                     )
                 }
 
@@ -241,17 +310,32 @@ fun SettingsScreen(
                 }
 
                 item {
-                    SettingsRecurringSectionCard(
-                        recurringRules = recurringRules,
-                        onNewRule = { showAddRecurringDialog = true },
-                        onEditRule = { editingRecurringRule = it },
-                        onToggleRuleActive = onToggleRecurringRuleActive,
-                        onDeleteRule = onDeleteRecurringRule
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        if (onNavigateToRecurringRules != null) {
+                            GlassSectionCard(
+                                title = "RECURRING RULES MANAGER",
+                                actionTitle = "Open Manager",
+                                onAction = onNavigateToRecurringRules
+                            ) {
+                                Text(
+                                    text = "View all ${recurringRules.size} recurring bills & income templates, pause/resume schedules, or log entries immediately.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.inkSecondary
+                                )
+                            }
+                        }
+                        SettingsRecurringSectionCard(
+                            recurringRules = recurringRules,
+                            onNewRule = { showAddRecurringDialog = true },
+                            onEditRule = { editingRecurringRule = it },
+                            onToggleRuleActive = onToggleRecurringRuleActive,
+                            onDeleteRule = onDeleteRecurringRule
+                        )
+                    }
                 }
 
                 item {
-                    ClaySectionCard(title = "FINANCIAL INTEGRITY TOOLS") {
+                    GlassSectionCard(title = "FINANCIAL INTEGRITY TOOLS") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
                                 modifier = Modifier
@@ -302,7 +386,16 @@ fun SettingsScreen(
                 }
 
                 item {
-                    SettingsBackupRestoreCard(
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        if (onSnoozeBackupReminder != null) {
+                            com.example.ui.components.BackupReminderCard(
+                                lastBackupEpochMs = lastBackupEpochMs,
+                                snoozeUntilEpochMs = backupReminderSnoozeUntilEpochMs,
+                                onBackupNow = { showEncryptedBackupDialog = true },
+                                onSnoozeNextMonth = onSnoozeBackupReminder
+                            )
+                        }
+                        SettingsBackupRestoreCard(
                         lastBackupEpochMs = lastBackupEpochMs,
                         isExportingEncrypted = isExportingEncrypted,
                         isExporting = isExporting,
@@ -313,10 +406,11 @@ fun SettingsScreen(
                         onRestorePlainJson = { showRestoreDialog = true },
                         onExportStatement = { showStatementExportDialog = true }
                     )
+                    }
                 }
 
                 item {
-                    ClaySectionCard(
+                    GlassSectionCard(
                         title = "PRAYER & MOSQUES TIMETABLE",
                         actionTitle = "Configure",
                         onAction = onNavigateToPrayerSettings
@@ -332,7 +426,7 @@ fun SettingsScreen(
                 }
 
                 item {
-                    ClaySectionCard(
+                    GlassSectionCard(
                         title = "HOME-SCREEN WIDGETS",
                         actionTitle = "Configure",
                         onAction = onNavigateToWidgets
@@ -348,14 +442,14 @@ fun SettingsScreen(
                 }
 
                 item {
-                    ClaySectionCard(
+                    GlassSectionCard(
                         title = "DIAGNOSTICS & SYSTEM HEALTH",
                         actionTitle = "Inspect",
                         onAction = onNavigateToDiagnostics
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Inspect Room database schema version (v6), table metrics, alarm/notification status, and generate non-sensitive technical logs.",
+                                text = "Inspect Room database schema version (v8), table metrics, alarm/notification status, and generate non-sensitive technical logs.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.inkSecondary
                             )
@@ -364,7 +458,7 @@ fun SettingsScreen(
                 }
 
                 item {
-                    ClaySectionCard(title = "ABOUT HISAAB DO BHAI") {
+                    GlassSectionCard(title = "ABOUT HISAAB DO BHAI") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
@@ -407,10 +501,21 @@ fun SettingsScreen(
         AddAccountDialog(
             initialAccount = null,
             onDismiss = { showAddAccountDialog = false },
-            onSave = { name, type, opening, colorHex ->
-                onAddAccount(name, type, opening, colorHex)
+            onSave = { name, type, opening, colorHex, allowOverdraft ->
+                onAddAccount(name, type, opening, colorHex, allowOverdraft)
                 showAddAccountDialog = false
             }
+        )
+    }
+
+    if (showQuickActionsDialog) {
+        com.example.ui.screens.home.HomeQuickActionsCustomizeDialog(
+            currentSlots = homeQuickActions,
+            onSave = {
+                onHomeQuickActionsChange(it)
+                showQuickActionsDialog = false
+            },
+            onDismiss = { showQuickActionsDialog = false }
         )
     }
 
@@ -418,13 +523,28 @@ fun SettingsScreen(
         AddAccountDialog(
             initialAccount = acc,
             onDismiss = { editingAccount = null },
-            onSave = { name, type, opening, colorHex ->
+            onSave = { name, type, opening, colorHex, allowOverdraft ->
                 onUpdateAccount(
                     acc.copy(
                         name = name,
                         type = type,
                         openingBalancePaisa = opening,
-                        colorHex = colorHex
+                        colorHex = colorHex,
+                        allowOverdraft = allowOverdraft
+                    )
+                )
+                editingAccount = null
+            },
+            onSaveWithCurrency = { name, type, opening, colorHex, allowOverdraft, currencyCode, fxRateMicros ->
+                onUpdateAccount(
+                    acc.copy(
+                        name = name,
+                        type = type,
+                        openingBalancePaisa = opening,
+                        colorHex = colorHex,
+                        allowOverdraft = allowOverdraft,
+                        currencyCode = currencyCode,
+                        fxRateMicros = fxRateMicros
                     )
                 )
                 editingAccount = null
@@ -508,6 +628,7 @@ fun SettingsScreen(
     if (showRestoreDialog) {
         RestoreDataDialog(
             onDismiss = { showRestoreDialog = false },
+            onVerify = onVerifyJson,
             onRestore = { json ->
                 scope.launch {
                     val result = onRestoreJson(json)
@@ -557,6 +678,7 @@ fun SettingsScreen(
     if (showEncryptedRestoreDialog) {
         RestoreEncryptedBackupDialog(
             onDismiss = { showEncryptedRestoreDialog = false },
+            onVerify = onVerifyEncryptedBackup,
             onRestore = { bytes, passphrase ->
                 showEncryptedRestoreDialog = false
                 if (onRestoreEncryptedBackup != null) {

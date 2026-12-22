@@ -64,7 +64,7 @@ import com.example.data.model.KametiEntity
 import com.example.data.model.NeedEntity
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import com.example.ui.components.ClayCard
+import com.example.ui.components.GlassCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.HisaabFilterChip
@@ -428,7 +428,7 @@ fun GlobalSearchScreen(
                                 TransactionType.EXPENSE, TransactionType.DEBT_REPAYMENT_OUT -> colors.expense
                                 else -> colors.ink
                             }
-                            ClayCard(
+                            GlassCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onTransactionClick(tx.id) }
@@ -501,7 +501,7 @@ fun GlobalSearchScreen(
                         }
                         items(matchedDebts, key = { "debt_${it.debt.id}" }) { details ->
                             val isReceivable = details.debt.direction == DebtDirection.I_GAVE
-                            ClayCard(
+                            GlassCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onDebtClick(details.debt.id) }
@@ -549,7 +549,7 @@ fun GlobalSearchScreen(
                             SectionCountHeader("Committee Pools", matchedKametis.size)
                         }
                         items(matchedKametis, key = { "kameti_${it.id}" }) { k ->
-                            ClayCard(
+                            GlassCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(onClick = onKametiClick)
@@ -584,7 +584,7 @@ fun GlobalSearchScreen(
                             SectionCountHeader("Wishlist Items", matchedNeeds.size)
                         }
                         items(matchedNeeds, key = { "need_${it.id}" }) { n ->
-                            ClayCard(
+                            GlassCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(onClick = onNeedClick)

@@ -81,13 +81,15 @@ object StatementExporter {
             CsvWriter.writeRow(writer, listOf("Net Flow (PKR)", CsvWriter.amount(totalIncome - totalExpense)))
             CsvWriter.writeRow(writer, emptyList())
             CsvWriter.writeRow(writer, listOf("Account Balances"))
-            CsvWriter.writeRow(writer, listOf("Account Name", "Type", "Current Balance (PKR)"))
+            CsvWriter.writeRow(writer, listOf("Account Name", "Type", "Currency", "FX Rate", "Current Balance (PKR)"))
             accounts.forEach { acc ->
                 CsvWriter.writeRow(
                     writer,
                     listOf(
                         CsvWriter.safeText(acc.account.name),
                         CsvWriter.safeText(acc.account.type.name),
+                        CsvWriter.safeText(acc.account.currencyCode),
+                        com.example.core.money.CurrencyConverter.formatRate(acc.account.fxRateMicros),
                         CsvWriter.amount(acc.balancePaisa)
                     )
                 )
@@ -95,10 +97,13 @@ object StatementExporter {
             CsvWriter.writeRow(writer, emptyList())
             CsvWriter.writeRow(
                 writer,
-                listOf("Date", "Type", "Category", "From Account", "To Account", "Amount (PKR)", "Note")
+                listOf("Date", "Type", "Category", "From Account", "To Account", "Amount (PKR)", "Currency", "FX Rate", "Note")
             )
+            val currencyByAccountId = accounts.associate { it.account.id to it.account.currencyCode }
             activeTransactions.forEach { item ->
                 val tx = item.transaction
+                val txCurrency = currencyByAccountId[tx.fromAccountId ?: tx.toAccountId] ?: "PKR"
+                val fxRate = tx.fxRateMicrosSnapshot ?: com.example.core.money.CurrencyConverter.RATE_SCALE
                 CsvWriter.writeRow(
                     writer,
                     listOf(
@@ -108,6 +113,8 @@ object StatementExporter {
                         CsvWriter.safeText(item.fromAccountName ?: "-"),
                         CsvWriter.safeText(item.toAccountName ?: "-"),
                         CsvWriter.amount(tx.amountPaisa),
+                        CsvWriter.safeText(txCurrency),
+                        com.example.core.money.CurrencyConverter.formatRate(fxRate),
                         CsvWriter.safeText(tx.note.replace('\r', ' ').replace('\n', ' '))
                     )
                 )
@@ -317,6 +324,19 @@ object StatementExporter {
         }
         pdf.close()
         outFile
+    }
+
+    fun pruneOldStatements(context: Context, maxAgeDays: Long = 7L): Int {
+        val dir = File(context.cacheDir, "statements")
+        if (!dir.exists() || !dir.isDirectory) return 0
+        val cutoffMs = System.currentTimeMillis() - (maxAgeDays.coerceAtLeast(1L) * 24L * 60L * 60L * 1000L)
+        var deletedCount = 0
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoffMs) {
+                if (file.delete()) deletedCount++
+            }
+        }
+        return deletedCount
     }
 
     fun shareFile(context: Context, file: File, format: StatementFormat): Boolean = runCatching {

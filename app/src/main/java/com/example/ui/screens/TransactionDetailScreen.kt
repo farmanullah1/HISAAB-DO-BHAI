@@ -87,12 +87,10 @@ import com.example.data.model.ReceiptAttachmentEntity
 import com.example.data.model.RecurringFrequency
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonStyle
-import com.example.ui.components.ClayCard
-import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
+import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.GlassSnackbar
 import com.example.ui.components.GlassTopBar
@@ -324,7 +322,7 @@ fun TransactionDetailScreen(
             verticalArrangement = Arrangement.spacedBy(Space.l)
         ) {
             item {
-                ClayCard(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -461,7 +459,7 @@ fun TransactionDetailScreen(
             }
 
             item {
-                ClayCard(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
                         if (!item.categoryName.isNullOrBlank()) {
                             DetailRow(label = "Category", value = item.categoryName)
@@ -551,7 +549,7 @@ fun TransactionDetailScreen(
                         }
                     }
                     val receiptContext = androidx.compose.ui.platform.LocalContext.current
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

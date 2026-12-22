@@ -34,7 +34,12 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.NightlightRound
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,7 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.money.PkrFormatter
-import com.example.ui.components.ClayEmptyState
+import com.example.ui.components.GlassEmptyState
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassFilterChip
@@ -107,6 +112,11 @@ object PlanRouteKeys {
     const val KAMETI = "kameti"
     const val ZAKAT = "zakat"
     const val PRAYER = "prayer"
+    const val FORECAST = "forecast"
+    const val RECEIPTS = "receipts"
+    const val RAMADAN = "ramadan"
+    const val CSV_IMPORT = "csv_import"
+    const val SHARE_CARD = "share_card"
 
     fun labelFor(key: String): String = when (key) {
         NET_WORTH -> "Net Worth"
@@ -120,6 +130,11 @@ object PlanRouteKeys {
         KAMETI -> "Committee Pools"
         ZAKAT -> "Zakat & Nisab"
         PRAYER -> "Prayer Times"
+        FORECAST -> "Cashflow Forecast"
+        RECEIPTS -> "Receipt Vault"
+        RAMADAN -> "Ramadan & Qada"
+        CSV_IMPORT -> "Import CSV"
+        SHARE_CARD -> "Summary Card"
         else -> key
     }
 }
@@ -153,6 +168,9 @@ fun PlansHubScreen(
     onNavigateToPrayer: () -> Unit = {},
     onNavigateToDues: () -> Unit = {},
     onNavigateToSearch: () -> Unit = {},
+    onNavigateToForecast: () -> Unit = {},
+    onNavigateToReceiptVault: () -> Unit = {},
+    onNavigateToRamadan: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onNavigateToDiagnostics: () -> Unit = {},
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
@@ -172,8 +190,16 @@ fun PlansHubScreen(
     val activeAccounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
     val pinnedRoutes by viewModel.pinnedPlanRoutes.collectAsStateWithLifecycle()
     val recentRoutes by viewModel.recentPlanRoutes.collectAsStateWithLifecycle()
+    val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
+    val incomeCategories by viewModel.incomeCategories.collectAsStateWithLifecycle()
+    val monthlySummary by viewModel.monthlySummary.collectAsStateWithLifecycle()
+    val categorySpendingList by viewModel.categorySpendingList.collectAsStateWithLifecycle()
+    val activeBooks by viewModel.activeLedgerBooks.collectAsStateWithLifecycle()
+    val activeLedgerId by viewModel.activeLedgerId.collectAsStateWithLifecycle()
 
     var showExportDialog by remember { mutableStateOf(false) }
+    var showCsvImportDialog by remember { mutableStateOf(false) }
+    var showShareCardDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var pinnedOnlyFilter by remember { mutableStateOf(false) }
 
@@ -239,6 +265,77 @@ fun PlansHubScreen(
                     viewModel.recordPlanVisit(PlanRouteKeys.EXPORT)
                     showExportDialog = true
                 }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.FORECAST,
+                category = PlanCategory.FINANCIAL_OVERVIEW,
+                title = "Cashflow Forecast",
+                subtitle = "30/60/90d runway & payday",
+                keywords = "forecast payday salary runway balance projection",
+                icon = Icons.Default.Timeline,
+                iconBg = colors.income.copy(alpha = 0.14f),
+                iconTint = colors.income,
+                badge = "New",
+                testTag = "plan_tile_forecast",
+                onOpen = { openTool(PlanRouteKeys.FORECAST, onNavigateToForecast) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.CSV_IMPORT,
+                category = PlanCategory.FINANCIAL_OVERVIEW,
+                title = "Import Bank CSV",
+                subtitle = "Offline statement import",
+                keywords = "csv bank statement import dedupe upload",
+                icon = Icons.Default.UploadFile,
+                iconBg = colors.primaryContainer,
+                iconTint = colors.primary,
+                badge = "CSV",
+                testTag = "plan_tile_csv_import",
+                onOpen = {
+                    viewModel.recordPlanVisit(PlanRouteKeys.CSV_IMPORT)
+                    showCsvImportDialog = true
+                }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.SHARE_CARD,
+                category = PlanCategory.FINANCIAL_OVERVIEW,
+                title = "Share Summary Card",
+                subtitle = "Monthly PNG recap",
+                keywords = "share png card summary image recap",
+                icon = Icons.Default.Share,
+                iconBg = colors.accent.copy(alpha = 0.14f),
+                iconTint = colors.accent,
+                badge = "PNG",
+                testTag = "plan_tile_share_card",
+                onOpen = {
+                    viewModel.recordPlanVisit(PlanRouteKeys.SHARE_CARD)
+                    showShareCardDialog = true
+                }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.RECEIPTS,
+                category = PlanCategory.PLANNING_BUDGETS,
+                title = "Receipt Vault",
+                subtitle = "Warranties & expiry alerts",
+                keywords = "receipt warranty gallery photo expiry",
+                icon = Icons.Default.ReceiptLong,
+                iconBg = colors.primary.copy(alpha = 0.12f),
+                iconTint = colors.primary,
+                badge = "Vault",
+                testTag = "plan_tile_receipt_vault",
+                onOpen = { openTool(PlanRouteKeys.RECEIPTS, onNavigateToReceiptVault) }
+            ),
+            PlanToolItem(
+                key = PlanRouteKeys.RAMADAN,
+                category = PlanCategory.COMMUNITY_ISLAMIC,
+                title = "Ramadan & Qada",
+                subtitle = "Fitrana, goals & missed prayers",
+                keywords = "ramadan fitrana qada charity salah hijri",
+                icon = Icons.Default.NightlightRound,
+                iconBg = colors.primaryContainer,
+                iconTint = colors.primary,
+                badge = "Hijri",
+                testTag = "plan_tile_ramadan",
+                onOpen = { openTool(PlanRouteKeys.RAMADAN, onNavigateToRamadan) }
             ),
             PlanToolItem(
                 key = PlanRouteKeys.GOALS,
@@ -383,6 +480,35 @@ fun PlansHubScreen(
             onDismiss = { showExportDialog = false },
             onSuccess = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
             onError = onError
+        )
+    }
+
+    if (showCsvImportDialog) {
+        com.example.ui.components.CsvImportWizardDialog(
+            accounts = activeAccounts,
+            expenseCategories = expenseCategories,
+            incomeCategories = incomeCategories,
+            loadExistingFingerprints = { viewModel.getExistingImportFingerprints() },
+            onCommit = { rows, accId, expId, incId ->
+                viewModel.commitCsvImport(rows, accId, expId, incId)
+            },
+            onDismiss = { showCsvImportDialog = false }
+        )
+    }
+
+    if (showShareCardDialog) {
+        val bookName = activeBooks.firstOrNull { it.id == activeLedgerId }?.name ?: "Personal"
+        val periodLabel = java.time.YearMonth.now().toString()
+        com.example.ui.components.MonthlySummaryPngDialog(
+            data = com.example.core.export.MonthlySummaryCardData(
+                bookName = bookName,
+                periodLabel = periodLabel,
+                incomePaisa = monthlySummary.incomePaisa,
+                expensePaisa = monthlySummary.expensePaisa,
+                topCategories = categorySpendingList.take(5).map { it.category.name to it.spentPaisa },
+                hideExactAmounts = privacyMode
+            ),
+            onDismiss = { showShareCardDialog = false }
         )
     }
 
@@ -595,7 +721,7 @@ fun PlansHubScreen(
 
             if (groupedTools.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    ClayEmptyState(
+                    GlassEmptyState(
                         icon = if (pinnedOnlyFilter) Icons.Default.PushPin else Icons.Default.Search,
                         title = if (pinnedOnlyFilter) "No pinned tools yet" else "No matching tools",
                         description = if (pinnedOnlyFilter) {

@@ -37,13 +37,31 @@ class MainActivity : ComponentActivity() {
             val useWallpaperColors by viewModel.useWallpaperColors.collectAsStateWithLifecycle()
             val reduceMotion by viewModel.reduceMotion.collectAsStateWithLifecycle()
             val reduceTransparency by viewModel.reduceTransparency.collectAsStateWithLifecycle()
+            val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
+            val glassIntensity by viewModel.glassIntensity.collectAsStateWithLifecycle()
+            val uiDensity by viewModel.uiDensity.collectAsStateWithLifecycle()
+            val fontScalePreset by viewModel.fontScalePreset.collectAsStateWithLifecycle()
+            val moneyFormat by viewModel.moneyFormatConfig.collectAsStateWithLifecycle()
+            val datePrefs by viewModel.dateDisplayPrefs.collectAsStateWithLifecycle()
+            val maskedWalletIds by viewModel.maskedWalletIds.collectAsStateWithLifecycle()
+            val budgetCycleStartDay by viewModel.budgetCycleStartDay.collectAsStateWithLifecycle()
             HisaabTheme(
                 mode = themeMode,
                 amoled = amoledMode,
                 accent = accentPreset,
                 useWallpaperColors = useWallpaperColors,
                 reduceMotion = reduceMotion,
-                reduceTransparency = reduceTransparency
+                reduceTransparency = reduceTransparency,
+                language = appLanguage,
+                comfortPrefs = com.example.ui.theme.UiComfortPrefs(
+                    glassIntensity = glassIntensity,
+                    density = uiDensity,
+                    fontScale = fontScalePreset
+                ),
+                moneyFormat = moneyFormat,
+                datePrefs = datePrefs,
+                maskedWalletIds = maskedWalletIds,
+                budgetCycleStartDay = budgetCycleStartDay
             ) {
                 HisaabApp(viewModel = viewModel)
             }

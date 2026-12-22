@@ -7,7 +7,8 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "category_budget",
     indices = [
-        Index(value = ["categoryId", "monthKey"], unique = true)
+        Index(value = ["categoryId", "monthKey"], unique = true),
+        Index("ledgerId")
     ]
 )
 data class CategoryBudgetEntity(
@@ -15,5 +16,8 @@ data class CategoryBudgetEntity(
     val id: Long = 0,
     val categoryId: Long,
     val monthKey: String, // "2026-10", or "*" for the default every month
-    val limitPaisa: Long
+    val limitPaisa: Long,
+    val rolloverEnabled: Boolean = false,
+    val carryoverPaisa: Long = 0L,
+    val ledgerId: Long = 1L
 )

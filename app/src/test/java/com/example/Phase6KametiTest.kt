@@ -280,15 +280,20 @@ class Phase6KametiTest {
         assertEquals(6_500_000L, netWorth.totalAssetsPaisa)
         assertEquals(1_000_000L, netWorth.activeCommitteesCommittedPaisa)
 
-        // Verify backup/restore preserves custom interval, members, and receipt tags
+        // Verify backup/restore preserves custom interval, members, and receipt in typed v7 columns without note tags
         val backupJson = repository.exportDataAsJsonFile().readText()
         val restoreResult = repository.restoreDataFromJson(backupJson)
         assertTrue(restoreResult.isSuccess)
         val restoredKameti = repository.getAllKametisFlow().first().first()
-        assertEquals(15, KametiCalculator.parseCustomIntervalDays(restoredKameti.note))
+        assertEquals(15, KametiCalculator.parseCustomIntervalDays(restoredKameti))
+        assertEquals(15, restoredKameti.customIntervalDays)
+        assertFalse(restoredKameti.note.contains("[interval_days:"))
+        assertFalse(restoredKameti.note.contains("[members:"))
         assertEquals(listOf("Saeed", "You", "Farhan"), KametiCalculator.parseMemberRoster(restoredKameti))
         val restoredContribs = repository.getContributionsForKametiFlow(restoredKameti.id).first()
-        assertEquals("receipts/kameti_part1.jpg", KametiCalculator.parseReceiptPath(restoredContribs.first().note))
+        assertEquals("receipts/kameti_part1.jpg", KametiCalculator.resolveReceiptPath(restoredContribs.first()))
+        assertEquals("receipts/kameti_part1.jpg", restoredContribs.first().receiptRelativePath)
+        assertFalse(restoredContribs.first().note.contains("[receipt:"))
         assertEquals(ContributionStatus.MISSED, restoredContribs[2].status)
     }
 

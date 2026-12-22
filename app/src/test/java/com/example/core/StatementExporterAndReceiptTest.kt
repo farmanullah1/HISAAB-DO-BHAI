@@ -264,4 +264,23 @@ class StatementExporterAndReceiptTest {
         assertEquals(120_000L, Money.parsePaisa("۱۲۰۰"))
         assertNull(Money.parsePaisa("99999999999999999999"))
     }
+
+    @Test
+    fun pruneOldStatements_deletesStaleFilesAndPreservesRecentOnes() {
+        val dir = File(context.cacheDir, "statements").apply { mkdirs() }
+        val stale = File(dir, "old_statement.pdf").apply {
+            writeText("old")
+            setLastModified(System.currentTimeMillis() - 9L * 24L * 60L * 60L * 1000L)
+        }
+        val recent = File(dir, "fresh_statement.csv").apply {
+            writeText("fresh")
+            setLastModified(System.currentTimeMillis() - 2L * 24L * 60L * 60L * 1000L)
+        }
+
+        val deleted = StatementExporter.pruneOldStatements(context, maxAgeDays = 7L)
+        assertEquals(1, deleted)
+        assertFalse("Stale statement older than 7 days must be deleted", stale.exists())
+        assertTrue("Recent statement within 7 days must be preserved", recent.exists())
+    }
 }
+

@@ -33,7 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryType
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Sizes
 
@@ -48,7 +48,7 @@ fun AddCategoryDialog(
     var selectedType by remember { mutableStateOf(initialCategory?.type ?: CategoryType.EXPENSE) }
     var limitText by remember {
         mutableStateOf(
-            initialCategory?.monthlyLimitPaisa?.let { Money.toDecimalString(it) } ?: ""
+            initialCategory?.monthlyLimitPaisa?.let { PkrFormatter.toDecimalString(it) } ?: ""
         )
     }
 
@@ -69,7 +69,7 @@ fun AddCategoryDialog(
     }
     var submitAttempted by remember { mutableStateOf(false) }
 
-    val parsedLimit = if (limitText.isBlank()) null else Money.parsePaisa(limitText)
+    val parsedLimit = if (limitText.isBlank()) null else PkrFormatter.parsePaisa(limitText)
     val nameError = if (submitAttempted && name.isBlank()) "Category name cannot be blank" else null
     val limitError = if (submitAttempted && limitText.isNotBlank() && (parsedLimit == null || parsedLimit <= 0L)) {
         "Enter a valid limit greater than 0 or leave blank"

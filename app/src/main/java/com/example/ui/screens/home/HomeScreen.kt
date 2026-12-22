@@ -43,7 +43,9 @@ import com.example.ui.screens.PlanRouteKeys
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
+import com.example.core.finance.HeroDateWindow
 import com.example.core.finance.HomeDashboardConfigCodec
+import com.example.core.finance.HomeHeroMetricsCalculator
 import com.example.core.finance.HomeSectionItemConfig
 import com.example.core.finance.HomeSectionKey
 import com.example.core.finance.SmartAlertItem
@@ -86,6 +88,16 @@ fun RedesignedHomeScreen(
     pendingRecurring: List<PendingRecurringItem>,
     activeNeeds: List<NeedEntity>,
     budgets: List<BudgetProgressItem>,
+    categoryBudgets: List<com.example.data.model.CategoryBudgetEntity> = emptyList(),
+    onSaveBudgetEnvelope: ((categoryId: Long, monthKey: String, limitPaisa: Long, rolloverEnabled: Boolean, carryoverPaisa: Long) -> Unit)? = null,
+    reservedAmounts: List<com.example.data.model.ReservedAmountEntity> = emptyList(),
+    onAddReservedAmount: ((title: String, amountPaisa: Long, note: String, accountId: Long?) -> Unit)? = null,
+    onToggleReservedActive: ((com.example.data.model.ReservedAmountEntity) -> Unit)? = null,
+    onDeleteReservedAmount: ((com.example.data.model.ReservedAmountEntity) -> Unit)? = null,
+    lastBackupEpochMs: Long? = null,
+    backupReminderSnoozeUntilEpochMs: Long? = null,
+    onSnoozeBackupReminder: ((Long) -> Unit)? = null,
+    onNavigateToBackup: (() -> Unit)? = null,
     categorySpending: List<CategorySpendingItem> = emptyList(),
     savingsGoals: List<HisaabRepository.SavingsGoalProgress> = emptyList(),
     templates: List<TxnTemplateEntity> = emptyList(),
@@ -128,14 +140,24 @@ fun RedesignedHomeScreen(
     accountAuditLogs: List<com.example.data.model.AuditLogEntity> = emptyList(),
     onUpdateAccount: ((com.example.data.model.AccountEntity) -> Unit)? = null,
     onReconcileAccount: ((accountId: Long, diffPaisa: Long, note: String) -> Unit)? = null,
+    heroDateWindow: HeroDateWindow = HeroDateWindow.CALENDAR_MONTH,
+    onToggleHeroDateWindow: (() -> Unit)? = null,
+    homeQuickActionSlots: List<com.example.core.finance.HomeQuickActionKey> = com.example.core.finance.HomeQuickActionKey.DEFAULT_SLOTS,
+    onQuickActionSlot: ((com.example.core.finance.HomeQuickActionKey) -> Unit)? = null,
+    ledgerBooks: List<com.example.data.model.LedgerBookEntity> = emptyList(),
+    activeLedgerId: Long = 1L,
+    onSelectLedgerBook: ((Long) -> Unit)? = null,
+    onCreateLedgerBook: ((name: String, iconKey: String, colorHex: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val windowClass = rememberWindowClass()
     val entranceTracker = remember { EntranceTracker() }
     var showCustomizeSheet by remember { mutableStateOf(false) }
+    var showBookSwitcher by remember { mutableStateOf(false) }
     var inspectingWalletId by remember { mutableStateOf<Long?>(null) }
     var editingWallet by remember { mutableStateOf<com.example.data.model.AccountEntity?>(null) }
     var showReconcileWalletDialog by remember { mutableStateOf(false) }
+    var showReservedMoneyDialog by remember { mutableStateOf(false) }
 
     val visibleSections = remember(homeSections) {
         homeSections.filter { it.visible }
@@ -160,37 +182,29 @@ fun RedesignedHomeScreen(
         initialValue = monthlySummary,
         key1 = selectedAccount,
         key2 = transactions,
-        key3 = monthlySummary
+        key3 = heroDateWindow
     ) {
-        value = if (selectedAccount == null) {
-            monthlySummary
-        } else {
-            withContext(Dispatchers.Default) {
-                val accId = selectedAccount.account.id
-                val thirtyDaysAgoEpochMs = LocalDate.now()
-                    .minusDays(30)
-                    .atStartOfDay(ZoneId.systemDefault())
-                    .toInstant()
-                    .toEpochMilli()
-                var income = 0L
-                var expense = 0L
-                for (item in transactions) {
-                    val tx = item.transaction
-                    if (tx.voidedAtEpochMs != null || tx.dateEpochMs < thirtyDaysAgoEpochMs) continue
-                    when {
-                        tx.type == TransactionType.INCOME && tx.toAccountId == accId -> income += tx.amountPaisa
-                        tx.type == TransactionType.EXPENSE && tx.fromAccountId == accId -> expense += tx.amountPaisa
-                    }
-                }
-                MonthlySummary(incomePaisa = income, expensePaisa = expense)
-            }
+        value = withContext(Dispatchers.Default) {
+            HomeHeroMetricsCalculator.computeFlowSummary(
+                transactions = transactions,
+                window = heroDateWindow,
+                accountId = selectedAccount?.account?.id
+            )
         }
     }
 
     val heroTotalBalance = selectedAccount?.balancePaisa ?: totalBalancePaisa
-    val heroRemainingBalance = selectedAccount?.balancePaisa ?: remainingBalancePaisa
-    val heroIncomePaisa = if (selectedAccount != null) scopedSummary.incomePaisa else incomeMonthPaisa
-    val heroSpentPaisa = if (selectedAccount != null) scopedSummary.expensePaisa else spentMonthPaisa
+    val heroRemainingBalance = if (reservedAmounts.isNotEmpty()) {
+        HomeHeroMetricsCalculator.computeAvailableAfterReservedPaisa(
+            currentBalancePaisa = heroTotalBalance,
+            reservedAmounts = reservedAmounts,
+            accountId = selectedAccount?.account?.id
+        )
+    } else {
+        selectedAccount?.balancePaisa ?: remainingBalancePaisa
+    }
+    val heroIncomePaisa = scopedSummary.incomePaisa
+    val heroSpentPaisa = scopedSummary.expensePaisa
     val scopeName = selectedAccount?.account?.name
 
     @Composable
@@ -200,7 +214,17 @@ fun RedesignedHomeScreen(
                 onExpense = onNavigateToExpense,
                 onIncome = onNavigateToIncome,
                 onTransfer = onNavigateToTransfer,
-                onKarz = onNavigateToKarz
+                onKarz = onNavigateToKarz,
+                slots = homeQuickActionSlots,
+                onSlotAction = onQuickActionSlot ?: { key ->
+                    when (key) {
+                        com.example.core.finance.HomeQuickActionKey.EXPENSE -> onNavigateToExpense()
+                        com.example.core.finance.HomeQuickActionKey.INCOME -> onNavigateToIncome()
+                        com.example.core.finance.HomeQuickActionKey.TRANSFER -> onNavigateToTransfer()
+                        com.example.core.finance.HomeQuickActionKey.KARZ -> onNavigateToKarz()
+                        else -> onNavigateToExpense()
+                    }
+                }
             )
             HomeSectionKey.QUICK_PRESETS -> QuickPresetsRow(
                 templates = templates,
@@ -224,11 +248,13 @@ fun RedesignedHomeScreen(
                 budgets = budgets,
                 categorySpending = categorySpending,
                 privacyMode = privacyMode,
+                categoryBudgets = categoryBudgets,
                 onUpdateBudgetCap = onUpdateCategory?.let { updater ->
                     { category, newLimitPaisa ->
                         updater(category.copy(monthlyLimitPaisa = newLimitPaisa))
                     }
-                }
+                },
+                onSaveBudgetEnvelope = onSaveBudgetEnvelope
             )
             HomeSectionKey.SAVINGS_GOALS -> SavingsGoalsPreviewCard(
                 goals = savingsGoals,
@@ -253,6 +279,7 @@ fun RedesignedHomeScreen(
                 summary = scopedSummary,
                 privacyMode = privacyMode,
                 scopeLabel = scopeName,
+                windowLabel = heroDateWindow.shortLabel,
                 onOpenInsights = onNavigateToInsights
             )
             HomeSectionKey.NEEDS_PREVIEW -> NeedsPreviewCard(
@@ -277,6 +304,9 @@ fun RedesignedHomeScreen(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val activeBookName = remember(ledgerBooks, activeLedgerId) {
+            ledgerBooks.firstOrNull { it.id == activeLedgerId }?.name
+        }
         HomeTopBar(
             gregorianDate = gregorianDate,
             hijriDate = hijriDate,
@@ -285,6 +315,8 @@ fun RedesignedHomeScreen(
             onOpenPrayer = onNavigateToPrayer,
             onOpenSearch = onNavigateToSearch,
             onOpenCustomize = { showCustomizeSheet = true },
+            activeBookName = if (onSelectLedgerBook != null) (activeBookName ?: "Personal") else null,
+            onOpenBooks = if (onSelectLedgerBook != null) ({ showBookSwitcher = true }) else null,
             modifier = (if (isExpanded) Modifier.fillMaxWidth() else Modifier.widthIn(max = 600.dp))
                 .padding(horizontal = if (isExpanded) Space.xl else Space.l)
         )
@@ -329,8 +361,22 @@ fun RedesignedHomeScreen(
                             onClearScope = { onAccountSelected(null) },
                             onOpenNetWorth = onNavigateToNetWorth,
                             virtualSavingsPaisa = if (selectedAccount == null) virtualSavingsPaisa else 0L,
-                            netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null
+                            netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null,
+                            heroDateWindow = heroDateWindow,
+                            onToggleHeroDateWindow = onToggleHeroDateWindow,
+                            onManageReserves = onAddReservedAmount?.let { { showReservedMoneyDialog = true } }
                         )
+                    }
+
+                    if (onNavigateToBackup != null && onSnoozeBackupReminder != null) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            com.example.ui.components.BackupReminderCard(
+                                lastBackupEpochMs = lastBackupEpochMs,
+                                snoozeUntilEpochMs = backupReminderSnoozeUntilEpochMs,
+                                onBackupNow = onNavigateToBackup,
+                                onSnoozeNextMonth = onSnoozeBackupReminder
+                            )
+                        }
                     }
 
                     if (pinnedPlanRoutes.isNotEmpty()) {
@@ -379,8 +425,22 @@ fun RedesignedHomeScreen(
                             onOpenNetWorth = onNavigateToNetWorth,
                             virtualSavingsPaisa = if (selectedAccount == null) virtualSavingsPaisa else 0L,
                             netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null,
+                            heroDateWindow = heroDateWindow,
+                            onToggleHeroDateWindow = onToggleHeroDateWindow,
+                            onManageReserves = onAddReservedAmount?.let { { showReservedMoneyDialog = true } },
                             modifier = Modifier.staggeredEntrance(0, entranceTracker)
                         )
+                    }
+
+                    if (onNavigateToBackup != null && onSnoozeBackupReminder != null) {
+                        item(key = "home_backup_reminder") {
+                            com.example.ui.components.BackupReminderCard(
+                                lastBackupEpochMs = lastBackupEpochMs,
+                                snoozeUntilEpochMs = backupReminderSnoozeUntilEpochMs,
+                                onBackupNow = onNavigateToBackup,
+                                onSnoozeNextMonth = onSnoozeBackupReminder
+                            )
+                        }
                     }
 
                     if (pinnedPlanRoutes.isNotEmpty()) {
@@ -413,6 +473,19 @@ fun RedesignedHomeScreen(
         )
     }
 
+    if (showBookSwitcher && onSelectLedgerBook != null && onCreateLedgerBook != null) {
+        com.example.ui.components.BookSwitcherDialog(
+            books = ledgerBooks,
+            activeLedgerId = activeLedgerId,
+            onSelectBook = {
+                onSelectLedgerBook(it)
+                showBookSwitcher = false
+            },
+            onCreateBook = onCreateLedgerBook,
+            onDismiss = { showBookSwitcher = false }
+        )
+    }
+
     inspectingWalletId?.let { walletId ->
         WalletDetailSheet(
             accounts = accounts,
@@ -434,13 +507,28 @@ fun RedesignedHomeScreen(
         com.example.ui.components.AddAccountDialog(
             initialAccount = acc,
             onDismiss = { editingWallet = null },
-            onSave = { name, type, opening, colorHex ->
+            onSave = { name, type, opening, colorHex, allowOverdraft ->
                 onUpdateAccount?.invoke(
                     acc.copy(
                         name = name,
                         type = type,
                         openingBalancePaisa = opening,
-                        colorHex = colorHex
+                        colorHex = colorHex,
+                        allowOverdraft = allowOverdraft
+                    )
+                )
+                editingWallet = null
+            },
+            onSaveWithCurrency = { name, type, opening, colorHex, allowOverdraft, currencyCode, fxRateMicros ->
+                onUpdateAccount?.invoke(
+                    acc.copy(
+                        name = name,
+                        type = type,
+                        openingBalancePaisa = opening,
+                        colorHex = colorHex,
+                        allowOverdraft = allowOverdraft,
+                        currencyCode = currencyCode,
+                        fxRateMicros = fxRateMicros
                     )
                 )
                 editingWallet = null
@@ -453,6 +541,22 @@ fun RedesignedHomeScreen(
             accounts = accounts,
             onDismiss = { showReconcileWalletDialog = false },
             onRecordAdjustment = onReconcileAccount
+        )
+    }
+
+    if (showReservedMoneyDialog && onAddReservedAmount != null) {
+        com.example.ui.components.ReservedMoneyDialog(
+            reservedAmounts = reservedAmounts,
+            accounts = accounts.map { it.account },
+            onAddReserve = { title, amountPaisa, note ->
+                onAddReservedAmount(title, amountPaisa, note, selectedAccount?.account?.id)
+            },
+            onAddReserveScoped = { title, amountPaisa, note, accountId ->
+                onAddReservedAmount(title, amountPaisa, note, accountId)
+            },
+            onToggleActive = { item -> onToggleReservedActive?.invoke(item) },
+            onDelete = { item -> onDeleteReservedAmount?.invoke(item) },
+            onDismiss = { showReservedMoneyDialog = false }
         )
     }
 }

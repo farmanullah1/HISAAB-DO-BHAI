@@ -54,11 +54,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.BuildConfig
 import com.example.core.diagnostics.IntegrityFinding
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonStyle
-import com.example.ui.components.ClayCard
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
+import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.HisaabTopBar
 import com.example.ui.theme.HisaabTheme
@@ -201,7 +199,7 @@ fun DiagnosticsScreen(
             }
 
             item {
-                ClayCard(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "System Environment",
                         style = MaterialTheme.typography.titleMedium,
@@ -210,7 +208,7 @@ fun DiagnosticsScreen(
                     )
                     Spacer(Modifier.height(Space.m))
                     DiagnosticRow("App Version", state.versionLabel)
-                    DiagnosticRow("Room Database Version", "v6 (Active)")
+                    DiagnosticRow("Room Database Version", "v7 (Active)")
                     DiagnosticRow("Local Storage", "Room SQLite (Unencrypted at rest)")
                     DiagnosticRow("Vault Lock", state.vaultLockLabel)
                     DiagnosticRow("Notifications Allowed", if (state.notificationGranted) "Granted" else "Denied")
@@ -219,7 +217,7 @@ fun DiagnosticsScreen(
             }
 
             item {
-                ClayCard(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "Local Database Metrics",
                         style = MaterialTheme.typography.titleMedium,
@@ -236,7 +234,7 @@ fun DiagnosticsScreen(
             }
 
             item {
-                ClayCard(modifier = Modifier.fillMaxWidth()) {
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "Diagnostics & Integrity Scan",
                         style = MaterialTheme.typography.titleMedium,
@@ -277,7 +275,7 @@ fun DiagnosticsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(Space.s)
                             ) {
-                                ClayButton(
+                                GlassButton(
                                     onClick = {
                                         val report = viewModel.buildDiagnosticsReport()
                                         runCatching {
@@ -291,7 +289,7 @@ fun DiagnosticsScreen(
                                             onError(err.message ?: "Failed to copy diagnostics report.")
                                         }
                                     },
-                                    style = ClayButtonStyle.Tonal,
+                                    variant = GlassButtonVariant.Tonal,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("copy_diagnostics_button")
@@ -301,9 +299,9 @@ fun DiagnosticsScreen(
                                     Text("Copy report")
                                 }
 
-                                ClayButton(
+                                GlassButton(
                                     onClick = { viewModel.runSelfCheck(onError) },
-                                    style = ClayButtonStyle.Filled,
+                                    variant = GlassButtonVariant.Primary,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("run_self_check_button")
@@ -318,7 +316,7 @@ fun DiagnosticsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(Space.m)
                             ) {
-                                ClayButton(
+                                GlassButton(
                                     onClick = {
                                         val report = viewModel.buildDiagnosticsReport()
                                         runCatching {
@@ -332,7 +330,7 @@ fun DiagnosticsScreen(
                                             onError(err.message ?: "Failed to copy diagnostics report.")
                                         }
                                     },
-                                    style = ClayButtonStyle.Tonal,
+                                    variant = GlassButtonVariant.Tonal,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("copy_diagnostics_button")
@@ -342,9 +340,9 @@ fun DiagnosticsScreen(
                                     Text("Copy report")
                                 }
 
-                                ClayButton(
+                                GlassButton(
                                     onClick = { viewModel.runSelfCheck(onError) },
-                                    style = ClayButtonStyle.Filled,
+                                    variant = GlassButtonVariant.Primary,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("run_self_check_button")
@@ -361,7 +359,7 @@ fun DiagnosticsScreen(
 
             if (state.hasScanned && state.scanFindings.isNotEmpty()) {
                 items(state.scanFindings, key = { it.id }) { finding ->
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "${finding.title} (${finding.count})",
                             style = MaterialTheme.typography.titleSmall,
@@ -384,9 +382,9 @@ fun DiagnosticsScreen(
                         }
                         if (finding.canRepair) {
                             Spacer(Modifier.height(Space.m))
-                            ClayButton(
+                            GlassButton(
                                 onClick = { pendingRepairFinding = finding },
-                                style = ClayButtonStyle.Tonal,
+                                variant = GlassButtonVariant.Tonal,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("repair_${finding.id}_button")
@@ -402,7 +400,7 @@ fun DiagnosticsScreen(
 
             if (BuildConfig.DEBUG && onOpenDesignCatalogue != null) {
                 item {
-                    ClayCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "Design System Catalogue (Debug Only)",
                             style = MaterialTheme.typography.titleMedium,
@@ -416,9 +414,9 @@ fun DiagnosticsScreen(
                             color = colors.inkSecondary
                         )
                         Spacer(Modifier.height(Space.m))
-                        ClayButton(
+                        GlassButton(
                             onClick = onOpenDesignCatalogue,
-                            style = ClayButtonStyle.Tonal,
+                            variant = GlassButtonVariant.Tonal,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("open_design_catalogue_button")

@@ -15,7 +15,8 @@ enum class SpendingPeriod(val label: String) {
     LAST_MONTH("Last Month"),
     THREE_MONTHS("3 Months"),
     SIX_MONTHS("6 Months"),
-    THIS_YEAR("This Year")
+    THIS_YEAR("This Year"),
+    CUSTOM("Custom")
 }
 
 data class CategoryInsightShare(
@@ -85,7 +86,9 @@ object SpendingInsightsCalculator {
         period: SpendingPeriod,
         zoneId: ZoneId = ZoneId.systemDefault(),
         today: LocalDate = LocalDate.now(zoneId),
-        accountId: Long? = null
+        accountId: Long? = null,
+        customStartDate: LocalDate? = null,
+        customEndDate: LocalDate? = null
     ): SpendingInsightsSnapshot {
         val currentYm = YearMonth.from(today)
         val (startDate, endDateInclusive, prevStartDate, prevEndDateInclusive) = when (period) {
@@ -139,6 +142,21 @@ object SpendingInsightsCalculator {
                     end = today,
                     prevStart = prevStartOfYear,
                     prevEnd = prevSameDay
+                )
+            }
+            SpendingPeriod.CUSTOM -> {
+                val safeEnd = customEndDate ?: today
+                val safeStart = (customStartDate ?: safeEnd.minusDays(29)).let {
+                    if (it.isAfter(safeEnd)) safeEnd else it
+                }
+                val spanDays = java.time.temporal.ChronoUnit.DAYS.between(safeStart, safeEnd).coerceAtLeast(0L) + 1L
+                val prevEnd = safeStart.minusDays(1)
+                val prevStart = prevEnd.minusDays(spanDays - 1L)
+                DateBounds(
+                    start = safeStart,
+                    end = safeEnd,
+                    prevStart = prevStart,
+                    prevEnd = prevEnd
                 )
             }
         }
@@ -237,7 +255,8 @@ object SpendingInsightsCalculator {
             SpendingPeriod.LAST_MONTH -> currentYm.minusMonths(1).lengthOfMonth()
             SpendingPeriod.THREE_MONTHS,
             SpendingPeriod.SIX_MONTHS,
-            SpendingPeriod.THIS_YEAR -> daysElapsed
+            SpendingPeriod.THIS_YEAR,
+            SpendingPeriod.CUSTOM -> daysElapsed
         }
         val dailyBurnRatePaisa = (expensePaisa.toDouble() / daysElapsed.coerceAtLeast(1)).roundToLong()
         val projectedMonthEnd = if (period == SpendingPeriod.THIS_MONTH) {

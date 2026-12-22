@@ -45,6 +45,7 @@ fun NumericKeypad(
     onDot: () -> Unit,
     onBackspace: () -> Unit,
     onQuickAdd: ((Long) -> Unit)? = null,
+    increments: List<Long> = listOf(100L, 500L, 1000L, 5000L),
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -67,7 +68,6 @@ fun NumericKeypad(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val increments = listOf(100L, 500L, 1000L, 5000L)
                 increments.forEach { amt ->
                     val interactionSource = remember { MutableInteractionSource() }
                     val isPressed by interactionSource.collectIsPressedAsState()

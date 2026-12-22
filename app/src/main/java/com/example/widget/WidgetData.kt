@@ -202,24 +202,43 @@ object WidgetData {
         val reservedTotal = dao.getActiveReservedTotalFlow().first() ?: 0L
         val remainingBalance = totalBalance - reservedTotal
 
-        val startOfMonthMs = LocalDate.now()
-            .withDayOfMonth(1)
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
+        val prefs = context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
+        val cycleStartDay = prefs.getInt("budget_cycle_start_day", 1).coerceIn(1, 28)
+        val cycle = com.example.core.finance.BudgetCycleCalculator.currentCycle(
+            today = LocalDate.now(),
+            startDayOfMonth = cycleStartDay
+        )
+        val startOfCycleMs = cycle.startEpochMs
+        val style = runCatching {
+            com.example.core.money.CurrencyStyle.valueOf(
+                prefs.getString("currency_style", com.example.core.money.CurrencyStyle.SYMBOL.name)
+                    ?: com.example.core.money.CurrencyStyle.SYMBOL.name
+            )
+        }.getOrDefault(com.example.core.money.CurrencyStyle.SYMBOL)
+        val grouping = runCatching {
+            com.example.core.money.NumberGrouping.valueOf(
+                prefs.getString("number_grouping", com.example.core.money.NumberGrouping.LAKH_CRORE.name)
+                    ?: com.example.core.money.NumberGrouping.LAKH_CRORE.name
+            )
+        }.getOrDefault(com.example.core.money.NumberGrouping.LAKH_CRORE)
+        val fmt = com.example.core.money.MoneyFormatConfig(
+            style = style,
+            grouping = grouping,
+            showDecimals = prefs.getBoolean("show_decimals", false)
+        )
 
-        val monthlyIncome = dao.getPeriodIncomeSinceFlow(startOfMonthMs).first() ?: 0L
-        val monthlyExpense = dao.getPeriodExpenseSinceFlow(startOfMonthMs).first() ?: 0L
+        val monthlyIncome = dao.getPeriodIncomeSinceFlow(startOfCycleMs).first() ?: 0L
+        val monthlyExpense = dao.getPeriodExpenseSinceFlow(startOfCycleMs).first() ?: 0L
         val expenseCategories = dao.getCategoriesByTypeFlow(CategoryType.EXPENSE).first()
-        val categorySpendings = dao.getCategorySpendingSinceFlow(startOfMonthMs).first()
+        val categorySpendings = dao.getCategorySpendingSinceFlow(startOfCycleMs).first()
         val topPace = selectTopBudgetPace(expenseCategories, categorySpendings)
 
-        val mask = "₨ ••••"
+        val mask = "${style.prefix}••••"
         BalanceBudgetWidgetData(
-            totalBalanceText = if (privacy.showAmounts) PkrFormatter.format(totalBalance) else mask,
-            remainingBalanceText = if (privacy.showAmounts) PkrFormatter.format(remainingBalance) else mask,
-            monthlyIncomeText = if (privacy.showAmounts) PkrFormatter.format(monthlyIncome) else mask,
-            monthlyExpenseText = if (privacy.showAmounts) PkrFormatter.format(monthlyExpense) else mask,
+            totalBalanceText = if (privacy.showAmounts) fmt.format(totalBalance) else mask,
+            remainingBalanceText = if (privacy.showAmounts) fmt.format(remainingBalance) else mask,
+            monthlyIncomeText = if (privacy.showAmounts) fmt.format(monthlyIncome) else mask,
+            monthlyExpenseText = if (privacy.showAmounts) fmt.format(monthlyExpense) else mask,
             topBudgetName = topPace?.categoryName,
             topBudgetPercent = topPace?.percent,
             topBudgetOverLimit = topPace?.isOverLimit ?: false

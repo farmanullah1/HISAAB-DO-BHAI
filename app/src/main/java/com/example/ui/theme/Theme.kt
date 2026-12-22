@@ -1,6 +1,9 @@
 package com.example.ui.theme
 
 import androidx.compose.runtime.Composable
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.DateDisplayPrefs
+import com.example.core.money.MoneyFormatConfig
 
 @Composable
 fun HisaabTheme(
@@ -10,6 +13,12 @@ fun HisaabTheme(
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
     reduceTransparency: Boolean = false,
+    language: AppLanguage = AppLanguage.ENGLISH,
+    comfortPrefs: UiComfortPrefs = UiComfortPrefs(),
+    moneyFormat: MoneyFormatConfig = MoneyFormatConfig(),
+    datePrefs: DateDisplayPrefs = DateDisplayPrefs(),
+    maskedWalletIds: Set<Long> = emptySet(),
+    budgetCycleStartDay: Int = 1,
     content: @Composable () -> Unit
 ) {
     HisaabAppTheme(
@@ -19,6 +28,12 @@ fun HisaabTheme(
         useWallpaperColors = useWallpaperColors,
         reduceMotion = reduceMotion,
         reduceTransparency = reduceTransparency,
+        language = language,
+        comfortPrefs = comfortPrefs,
+        moneyFormat = moneyFormat,
+        datePrefs = datePrefs,
+        maskedWalletIds = maskedWalletIds,
+        budgetCycleStartDay = budgetCycleStartDay,
         content = content
     )
 }
@@ -31,6 +46,12 @@ fun HisaabTheme(
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
     reduceTransparency: Boolean = false,
+    language: AppLanguage = AppLanguage.ENGLISH,
+    comfortPrefs: UiComfortPrefs = UiComfortPrefs(),
+    moneyFormat: MoneyFormatConfig = MoneyFormatConfig(),
+    datePrefs: DateDisplayPrefs = DateDisplayPrefs(),
+    maskedWalletIds: Set<Long> = emptySet(),
+    budgetCycleStartDay: Int = 1,
     content: @Composable () -> Unit
 ) {
     HisaabAppTheme(
@@ -40,6 +61,12 @@ fun HisaabTheme(
         useWallpaperColors = useWallpaperColors,
         reduceMotion = reduceMotion,
         reduceTransparency = reduceTransparency,
+        language = language,
+        comfortPrefs = comfortPrefs,
+        moneyFormat = moneyFormat,
+        datePrefs = datePrefs,
+        maskedWalletIds = maskedWalletIds,
+        budgetCycleStartDay = budgetCycleStartDay,
         content = content
     )
 }

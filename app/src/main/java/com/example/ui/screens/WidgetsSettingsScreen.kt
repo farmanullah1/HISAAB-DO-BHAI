@@ -39,12 +39,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,16 +52,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
-import com.example.core.finance.android.FinanceReminderScheduler
-import com.example.data.database.HisaabDatabase
-import com.example.data.repository.RoomSettingsStore
-import com.example.ui.components.ClayButton
-import com.example.ui.components.ClayButtonVariant
+import com.example.ui.viewmodel.WidgetsViewModel
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.HisaabFilterRow
 import com.example.ui.components.HisaabTopBar
-import com.example.ui.screens.settings.ClaySectionCard
+import com.example.ui.screens.settings.GlassSectionCard
 import com.example.ui.components.hisaabSwitchColors
 import com.example.ui.theme.HisaabAmoled
 import com.example.ui.theme.HisaabLight
@@ -72,7 +69,6 @@ import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Space
 import com.example.widget.BalanceBudgetWidgetReceiver
 import com.example.widget.DuesWidgetReceiver
-import com.example.widget.HisaabWidgets
 import com.example.widget.NeedsWidgetReceiver
 import com.example.widget.NextPrayerWidgetReceiver
 import com.example.widget.QuickAddWidgetReceiver
@@ -84,59 +80,25 @@ import kotlinx.coroutines.launch
 @Composable
 fun WidgetsSettingsScreen(
     onNavigateBack: () -> Unit,
-    onError: (String) -> Unit = {}
+    onError: (String) -> Unit = {},
+    viewModel: WidgetsViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val db = remember { HisaabDatabase.getInstance(context) }
-    val store = remember { RoomSettingsStore(db.settingDao()) }
-
-    var showAmounts by remember { mutableStateOf(false) }
-    var showDueNames by remember { mutableStateOf(false) }
-    var showNeedNames by remember { mutableStateOf(true) }
-    var themeStyle by remember { mutableStateOf(WidgetThemeStyle.AUTO) }
-    var showHijri by remember { mutableStateOf(true) }
-    var compactMode by remember { mutableStateOf(false) }
-
-    // Finance reminder state
-    var dailyReminderEnabled by remember { mutableStateOf(false) }
-    var dailyReminderTime by remember { mutableStateOf("09:00") }
-    var reminderShowDetails by remember { mutableStateOf(false) }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            dailyReminderEnabled = true
-            scope.launch {
-                store.putAll(mapOf("finance.reminder.enabled" to "true"))
-                val parts = dailyReminderTime.split(":")
-                val h = parts.getOrNull(0)?.toIntOrNull() ?: 9
-                val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                FinanceReminderScheduler.scheduleNext(context, h, m)
-            }
+            viewModel.setDailyReminderEnabled(true)
         } else {
-            dailyReminderEnabled = false
+            viewModel.setDailyReminderEnabled(false)
             scope.launch {
                 snackbarHostState.showSnackbar("Notification permission is required for daily reminders.")
             }
         }
-    }
-
-    LaunchedEffect(Unit) {
-        val widgetSettings = store.getAll("widget.")
-        showAmounts = widgetSettings["widget.showAmounts"] == "true"
-        showDueNames = widgetSettings["widget.showDueNames"] == "true"
-        showNeedNames = widgetSettings["widget.showNeedNames"] != "false"
-        themeStyle = WidgetThemeStyle.fromString(widgetSettings["widget.themeStyle"])
-        showHijri = widgetSettings["widget.showHijri"] != "false"
-        compactMode = widgetSettings["widget.compactMode"] == "true"
-
-        val reminderSettings = store.getAll("finance.reminder.")
-        dailyReminderEnabled = reminderSettings["finance.reminder.enabled"] == "true"
-        dailyReminderTime = reminderSettings["finance.reminder.time"] ?: "09:00"
-        reminderShowDetails = reminderSettings["finance.reminder.showDetails"] == "true"
     }
 
     val colors = HisaabTheme.colors
@@ -171,13 +133,13 @@ fun WidgetsSettingsScreen(
         ) {
             // Live Widget Preview & Appearance Card
             item {
-                ClaySectionCard(title = "APPEARANCE & LIVE PREVIEW") {
+                GlassSectionCard(title = "APPEARANCE & LIVE PREVIEW") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         WidgetLivePreviewCard(
-                            themeStyle = themeStyle,
-                            showHijri = showHijri,
-                            compactMode = compactMode,
-                            showAmounts = showAmounts
+                            themeStyle = state.themeStyle,
+                            showHijri = state.showHijri,
+                            compactMode = state.compactMode,
+                            showAmounts = state.showAmounts
                         )
 
                         Text(
@@ -195,51 +157,34 @@ fun WidgetsSettingsScreen(
                         }
                         HisaabFilterRow(
                             options = styleOptions,
-                            selectedValue = themeStyle,
-                            onSelect = { selected ->
-                                themeStyle = selected
-                                scope.launch {
-                                    store.putAll(mapOf("widget.themeStyle" to selected.name))
-                                    HisaabWidgets.refreshSoon(context)
-                                }
-                            },
+                            selectedValue = state.themeStyle,
+                            onSelect = { selected -> viewModel.setThemeStyle(selected) },
                             contentPadding = PaddingValues(0.dp)
                         )
 
                         PrivacySwitchRow(
                             title = "Show Hijri Date on Prayer Widgets",
                             subtitle = "Display lunar Islamic date alongside city header",
-                            checked = showHijri,
-                            onCheckedChange = { checked ->
-                                showHijri = checked
-                                scope.launch {
-                                    store.putAll(mapOf("widget.showHijri" to checked.toString()))
-                                    HisaabWidgets.refreshSoon(context)
-                                }
-                            }
+                            checked = state.showHijri,
+                            onCheckedChange = { checked -> viewModel.setShowHijri(checked) }
                         )
 
                         PrivacySwitchRow(
                             title = "Compact Widget Layout",
                             subtitle = "Tighter padding to show more rows on small cells",
-                            checked = compactMode,
-                            onCheckedChange = { checked ->
-                                compactMode = checked
-                                scope.launch {
-                                    store.putAll(mapOf("widget.compactMode" to checked.toString()))
-                                    HisaabWidgets.refreshSoon(context)
-                                }
-                            }
+                            checked = state.compactMode,
+                            onCheckedChange = { checked -> viewModel.setCompactMode(checked) }
                         )
 
-                        ClayButton(
+                        GlassButton(
                             onClick = {
-                                scope.launch {
-                                    HisaabWidgets.updateAll(context)
-                                    snackbarHostState.showSnackbar("All home screen widgets refreshed")
+                                viewModel.refreshAllWidgetsNow {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("All home screen widgets refreshed")
+                                    }
                                 }
                             },
-                            variant = ClayButtonVariant.Tonal,
+                            variant = GlassButtonVariant.Tonal,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("refresh_widgets_button")
@@ -258,45 +203,27 @@ fun WidgetsSettingsScreen(
 
             // Privacy Card
             item {
-                ClaySectionCard(title = stringResource(R.string.widget_privacy_section).uppercase()) {
+                GlassSectionCard(title = stringResource(R.string.widget_privacy_section).uppercase()) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         PrivacySwitchRow(
                             title = stringResource(R.string.widget_privacy_amounts),
                             subtitle = stringResource(R.string.widget_privacy_amounts_sub),
-                            checked = showAmounts,
-                            onCheckedChange = { checked ->
-                                showAmounts = checked
-                                scope.launch {
-                                    store.putAll(mapOf("widget.showAmounts" to checked.toString()))
-                                    HisaabWidgets.refreshSoon(context)
-                                }
-                            }
+                            checked = state.showAmounts,
+                            onCheckedChange = { checked -> viewModel.setShowAmounts(checked) }
                         )
 
                         PrivacySwitchRow(
                             title = stringResource(R.string.widget_privacy_dues),
                             subtitle = stringResource(R.string.widget_privacy_dues_sub),
-                            checked = showDueNames,
-                            onCheckedChange = { checked ->
-                                showDueNames = checked
-                                scope.launch {
-                                    store.putAll(mapOf("widget.showDueNames" to checked.toString()))
-                                    HisaabWidgets.refreshSoon(context)
-                                }
-                            }
+                            checked = state.showDueNames,
+                            onCheckedChange = { checked -> viewModel.setShowDueNames(checked) }
                         )
 
                         PrivacySwitchRow(
                             title = stringResource(R.string.widget_privacy_needs),
                             subtitle = stringResource(R.string.widget_privacy_needs_sub),
-                            checked = showNeedNames,
-                            onCheckedChange = { checked ->
-                                showNeedNames = checked
-                                scope.launch {
-                                    store.putAll(mapOf("widget.showNeedNames" to checked.toString()))
-                                    HisaabWidgets.refreshSoon(context)
-                                }
-                            }
+                            checked = state.showNeedNames,
+                            onCheckedChange = { checked -> viewModel.setShowNeedNames(checked) }
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -316,12 +243,12 @@ fun WidgetsSettingsScreen(
 
             // Daily Dues Reminder Card
             item {
-                ClaySectionCard(title = "FINANCE REMINDERS") {
+                GlassSectionCard(title = "FINANCE REMINDERS") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         PrivacySwitchRow(
                             title = stringResource(R.string.finance_reminder_setting_title),
                             subtitle = stringResource(R.string.finance_reminder_setting_sub),
-                            checked = dailyReminderEnabled,
+                            checked = state.dailyReminderEnabled,
                             onCheckedChange = { checked ->
                                 if (checked) {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -331,26 +258,15 @@ fun WidgetsSettingsScreen(
                                             onError("Notification permission prompt is unavailable on this device.")
                                         }
                                     } else {
-                                        dailyReminderEnabled = true
-                                        scope.launch {
-                                            store.putAll(mapOf("finance.reminder.enabled" to "true"))
-                                            val parts = dailyReminderTime.split(":")
-                                            val h = parts.getOrNull(0)?.toIntOrNull() ?: 9
-                                            val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                                            FinanceReminderScheduler.scheduleNext(context, h, m)
-                                        }
+                                        viewModel.setDailyReminderEnabled(true)
                                     }
                                 } else {
-                                    dailyReminderEnabled = false
-                                    scope.launch {
-                                        store.putAll(mapOf("finance.reminder.enabled" to "false"))
-                                        FinanceReminderScheduler.cancel(context)
-                                    }
+                                    viewModel.setDailyReminderEnabled(false)
                                 }
                             }
                         )
 
-                        if (dailyReminderEnabled) {
+                        if (state.dailyReminderEnabled) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -375,9 +291,9 @@ fun WidgetsSettingsScreen(
                                         color = colors.ink
                                     )
                                 }
-                                ClayButton(
+                                GlassButton(
                                     onClick = {
-                                        val parts = dailyReminderTime.split(":")
+                                        val parts = state.dailyReminderTime.split(":")
                                         val curH = parts.getOrNull(0)?.toIntOrNull() ?: 9
                                         val curM = parts.getOrNull(1)?.toIntOrNull() ?: 0
                                         context.showTimePickerSafely(
@@ -385,12 +301,7 @@ fun WidgetsSettingsScreen(
                                             minute = curM,
                                             is24HourView = false,
                                             onTimeSet = { hourOfDay, minute ->
-                                                val formatted = String.format(java.util.Locale.US, "%02d:%02d", hourOfDay, minute)
-                                                dailyReminderTime = formatted
-                                                scope.launch {
-                                                    store.putAll(mapOf("finance.reminder.time" to formatted))
-                                                    FinanceReminderScheduler.scheduleNext(context, hourOfDay, minute)
-                                                }
+                                                viewModel.setDailyReminderTime(hourOfDay, minute)
                                             },
                                             onFailure = { err ->
                                                 val msg = err.message ?: "Unable to open time picker"
@@ -399,22 +310,17 @@ fun WidgetsSettingsScreen(
                                             }
                                         )
                                     },
-                                    variant = ClayButtonVariant.Tonal
+                                    variant = GlassButtonVariant.Tonal
                                 ) {
-                                    Text(dailyReminderTime)
+                                    Text(state.dailyReminderTime)
                                 }
                             }
 
                             PrivacySwitchRow(
                                 title = stringResource(R.string.finance_reminder_show_details),
                                 subtitle = stringResource(R.string.finance_reminder_show_details_sub),
-                                checked = reminderShowDetails,
-                                onCheckedChange = { checked ->
-                                    reminderShowDetails = checked
-                                    scope.launch {
-                                        store.putAll(mapOf("finance.reminder.showDetails" to checked.toString()))
-                                    }
-                                }
+                                checked = state.reminderShowDetails,
+                                onCheckedChange = { checked -> viewModel.setReminderShowDetails(checked) }
                             )
                         }
                     }
@@ -426,7 +332,7 @@ fun WidgetsSettingsScreen(
                 val appWidgetManager = AppWidgetManager.getInstance(context)
                 val pinSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appWidgetManager.isRequestPinAppWidgetSupported
 
-                ClaySectionCard(title = stringResource(R.string.widget_pin_section).uppercase()) {
+                GlassSectionCard(title = stringResource(R.string.widget_pin_section).uppercase()) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         WidgetPinRow(
                             name = stringResource(R.string.widget_next_prayer_name),
@@ -489,6 +395,22 @@ fun WidgetsSettingsScreen(
                             pinSupported = pinSupported,
                             onPin = {
                                 requestPin(context, appWidgetManager, BalanceBudgetWidgetReceiver::class.java, onError) {
+                                    scope.launch { snackbarHostState.showSnackbar(it) }
+                                }
+                            }
+                        )
+
+                        WidgetPinRow(
+                            name = stringResource(R.string.widget_salah_streak_name),
+                            size = "3 × 2 cells",
+                            pinSupported = pinSupported,
+                            onPin = {
+                                requestPin(
+                                    context,
+                                    appWidgetManager,
+                                    com.example.widget.SalahStreakWidgetReceiver::class.java,
+                                    onError
+                                ) {
                                     scope.launch { snackbarHostState.showSnackbar(it) }
                                 }
                             }
@@ -623,9 +545,9 @@ private fun WidgetPinRow(
         }
 
         if (pinSupported) {
-            ClayButton(
+            GlassButton(
                 onClick = onPin,
-                variant = ClayButtonVariant.Tonal
+                variant = GlassButtonVariant.Tonal
             ) {
                 Text(stringResource(R.string.widget_pin_button))
             }

@@ -1,0 +1,311 @@
+<resources>
+    <string name="app_name">حساب دو بھائی</string>
+
+    <!-- Navigation Labels -->
+    <string name="nav_home">ہوم</string>
+    <string name="nav_karz">قرض</string>
+    <string name="nav_plans">منصوبے</string>
+    <string name="nav_settings">ترتیبات</string>
+
+    <!-- Home Screen Strings -->
+    <string name="home_current_balance">موجودہ بیلنس</string>
+    <string name="home_available_after_reserved">محفوظ رقم کے بعد دستیاب %1$s</string>
+    <string name="home_action_expense">خرچ</string>
+    <string name="home_action_income">آمدن</string>
+    <string name="home_action_transfer">منتقلی</string>
+    <string name="home_action_karz">قرض</string>
+    <string name="home_upcoming_title">اگلے 7 دن میں</string>
+    <string name="home_nothing_due">اس ہفتے کچھ واجب نہیں</string>
+    <string name="home_see_calendar">کیلنڈر دیکھیں</string>
+    <string name="home_all_accounts">تمام کھاتے</string>
+    <string name="home_month_summary_title">اس مہینے</string>
+    <string name="home_net_cash_flow">خالص آمد و خرچ</string>
+    <string name="home_needs_title">ضروریات کی فہرست</string>
+    <string name="home_view_all">سب دیکھیں</string>
+    <string name="home_recent_title">حالیہ لین دین</string>
+    <string name="home_record">درج کریں</string>
+    <string name="home_privacy_toggle">رقم دکھائیں یا چھپائیں</string>
+
+    <!-- Prayer Names -->
+    <string name="prayer_fajr_en">فجر</string>
+    <string name="prayer_sunrise_en">طلوع آفتاب</string>
+    <string name="prayer_dhuhr_en">ظہر</string>
+    <string name="prayer_asr_en">عصر</string>
+    <string name="prayer_maghrib_en">مغرب</string>
+    <string name="prayer_isha_en">عشاء</string>
+    <string name="prayer_jumuah_en">جمعہ</string>
+
+    <string name="prayer_screen_title">اوقاتِ نماز</string>
+    <string name="prayer_starts">آغاز</string>
+    <string name="prayer_add_mosque_time">مسجد کا وقت شامل کریں</string>
+    <string name="prayer_now">ابھی</string>
+    <string name="prayer_next">اگلی</string>
+    <string name="prayer_passed">گزر گئی</string>
+    <string name="prayer_no_prayer_now">ابھی کوئی نماز نہیں (طلوع آفتاب کے بعد)</string>
+    <string name="prayer_setup_cta">اوقاتِ نماز دیکھنے کے لیے شہر منتخب کریں</string>
+    <string name="prayer_setup_cta_short">اوقاتِ نماز سیٹ کریں</string>
+    <string name="week_timetable_title">7 دن کا شیڈول</string>
+    <string name="today_chip">آج</string>
+
+    <!-- Mosques & Qibla -->
+    <string name="mosque_section_title">مساجد</string>
+    <string name="mosque_add">مسجد شامل کریں</string>
+    <string name="mosque_edit">مسجد میں ترمیم</string>
+    <string name="mosque_name">مسجد کا نام</string>
+    <string name="mosque_area">علاقہ / محلہ</string>
+    <string name="mosque_primary_chip">بنیادی</string>
+    <string name="qibla_title">سمتِ قبلہ</string>
+    <string name="qibla_distance">≈ %1$s کلومیٹر کعبہ تک</string>
+
+    <!-- Language & Localization -->
+    <string name="settings_language_title">زبان</string>
+    <string name="settings_language_subtitle">انگریزی، اردو (دائیں سے بائیں)، اور رومن اردو کے درمیان فوری تبدیلی کریں — مکمل آف لائن۔</string>
+    <string name="settings_appearance_section">ظاہری شکل اور تھیم</string>
+    <string name="settings_title">ترتیبات</string>
+    <string name="settings_recurring_rules">ماہانہ بل اور آمدن</string>
+    <string name="settings_recurring_rules_sub">کرایہ، تنخواہ اور یوٹیلیٹی بل کے مستقل اصول</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_greeting">السلام علیکم</string>
+    <string name="onboarding_welcome">حساب دو بھائی میں خوش آمدید</string>
+    <string name="onboarding_body">پاکستان کے لیے پرسکون اور مکمل آف لائن کھاتہ، قرض و کمیٹی منیجر اور اوقاتِ نماز۔ نہ انٹرنیٹ کی اجازت، نہ اکاؤنٹ اور نہ ٹریکنگ۔</string>
+    <string name="onboarding_choose_theme">تھیم منتخب کریں</string>
+    <string name="onboarding_choose_language">زبان منتخب کریں</string>
+    <string name="onboarding_skip_all">سب چھوڑیں</string>
+    <string name="onboarding_back">واپس</string>
+    <string name="onboarding_next">آگے</string>
+    <string name="onboarding_get_started">شروع کریں</string>
+
+    <!-- Budgets & Envelopes -->
+    <string name="budget_section_title">ماہانہ بجٹ</string>
+    <string name="budget_edit_title">ماہانہ بجٹ میں ترمیم</string>
+    <string name="budget_rollover_label">بچ جانے والی رقم آگے منتقل کریں</string>
+    <string name="budget_rollover_sub">اس مہینے کی بچی رقم اگلے مہینے کے بجٹ میں شامل کریں</string>
+    <string name="budget_carryover_chip">+%1$s پچھلے ماہ سے</string>
+    <string name="budget_override_chip">اس مہینے کی خاص حد</string>
+
+    <!-- Backup Reminder -->
+    <string name="backup_reminder_action">ابھی بیک اپ لیں</string>
+    <string name="backup_reminder_snooze">اگلے مہینے یاد دلائیں</string>
+    <string name="backup_passphrase_strength">پاس فریز کی طاقت: %1$s</string>
+
+    <!-- Recurring Rules -->
+    <string name="recurring_screen_title">مسلسل اصول</string>
+    <string name="recurring_add_rule">نیا اصول</string>
+    <string name="recurring_empty_title">کوئی مسلسل اصول موجود نہیں</string>
+    <string name="recurring_empty_body">ماہانہ کرایہ، تنخواہ، انٹرنیٹ یا فیس کی یاددہانی خودکار بنائیں۔</string>
+    <string name="recurring_pause">روکیں</string>
+    <string name="recurring_resume">چالو کریں</string>
+    <string name="recurring_log_now">ابھی درج کریں</string>
+
+    <!-- Date Range & Reserved -->
+    <string name="filter_custom_range">مخصوص تاریخ</string>
+    <string name="reserved_scope_all">تمام بٹوے</string>
+    <string name="action_cancel">منسوخ</string>
+    <string name="action_save">محفوظ کریں</string>
+    <string name="action_delete">حذف کریں</string>
+    <string name="action_expense">خرچ</string>
+    <string name="action_income">آمدن</string>
+    <string name="action_transfer">منتقلی</string>
+    <string name="action_karz">قرض</string>
+
+    <string name="widget_settings_title">وجیٹس</string>
+    <string name="prayer_settings_title">نماز اور مساجد کی ترتیبات</string>
+    <string name="city_picker_title">شہر منتخب کریں</string>
+
+    <!-- Prayer & Mosque Details -->
+    <string name="prayer_disclaimer">%1$s کے لیے %2$s کے مطابق حسابی تخمینہ۔ آپ کی مسجد کا نظام الاوقات مختلف ہو سکتا ہے — نماز کی ترتیبات میں منٹ تبدیل کریں یا مسجد کا جماعت کا وقت مقرر کریں۔</string>
+    <string name="prayer_event_starts">%1$s شروع</string>
+    <string name="prayer_event_jamaat">%1$s جماعت</string>
+    <string name="mosque_is_primary">بنیادی مسجد</string>
+    <string name="mosque_no_mosques_title">ابھی کوئی مسجد شامل نہیں</string>
+    <string name="mosque_no_mosques_body">ہر نماز کے ساتھ جماعت کا وقت دیکھنے کے لیے اپنی مسجد شامل کریں۔</string>
+    <string name="mosque_saved_snackbar">مسجد کے اوقات محفوظ ہو گئے</string>
+    <string name="mosque_archive">مسجد آرکائیو کریں</string>
+    <string name="mosque_delete">مستقل حذف کریں</string>
+    <string name="mosque_delete_confirm">کیا اس مسجد اور اس کے تمام جماعت کے ریکارڈ حذف کریں؟</string>
+    <string name="mosque_timings_apply_from">یہ اوقات اس تاریخ سے لاگو ہوں گے</string>
+    <string name="mosque_timing_fixed">مقررہ وقت</string>
+    <string name="mosque_timing_after_start">اذان کے بعد</string>
+    <string name="mosque_minutes_after">شروع کے %1$d منٹ بعد</string>
+    <string name="mosque_earlier_warning">حسابی آغاز (%1$s) سے پہلے — مسجد کا وقت چیک کریں</string>
+    <string name="qibla_caption">سمت حقیقی شمال سے گھڑی کی سمت ناپی گئی ہے۔ یہ ایپ کمپاس سینسر استعمال نہیں کرتی — فون کے کمپاس سے سیدھ ملائیں۔</string>
+    <string name="prayer_location_title">مقام</string>
+    <string name="prayer_calc_title">طریقۂ حساب</string>
+    <string name="prayer_adjustments_title">منٹوں کی درستگی</string>
+    <string name="prayer_display_title">نمائش</string>
+    <string name="prayer_reminders_title">یاددہانیاں</string>
+    <string name="prayer_reminders_master">نماز کی یاددہانیاں</string>
+    <string name="prayer_remind_at_start">آغاز پر یاددہانی</string>
+    <string name="prayer_remind_jamaat">جماعت سے پہلے یاددہانی</string>
+    <string name="prayer_remind_jamaat_lead">جماعت سے کتنے منٹ پہلے</string>
+    <string name="prayer_remind_exact">درست وقت پر یاددہانی</string>
+    <string name="prayer_remind_exact_desc">درست یاددہانی کے بغیر بیٹری سیور آن ہونے پر اینڈرائیڈ نوٹیفکیشن میں چند منٹ تاخیر کر سکتا ہے۔</string>
+    <string name="prayer_not_arriving_title">یاددہانی نہیں آ رہی؟</string>
+    <string name="prayer_not_arriving_body">کچھ فون بیٹری بچانے کے لیے پس منظر میں ایپس روک دیتے ہیں۔ اگر نماز کی یاددہانی دیر سے آئے تو بیٹری ترتیبات میں حساب دو بھائی کو بغیر پابندی چلنے دیں۔</string>
+    <string name="btn_notification_settings">نوٹیفکیشن ترتیبات</string>
+    <string name="btn_battery_settings">بیٹری ترتیبات</string>
+    <string name="btn_exact_alarms">درست الارم</string>
+    <string name="btn_app_info">ایپ کی معلومات</string>
+    <string name="city_search_hint">شہر یا علاقہ تلاش کریں…</string>
+    <string name="manual_coords_btn">کوآرڈینیٹس خود درج کریں</string>
+    <string name="latitude_label">عرضِ بلد (90- سے 90)</string>
+    <string name="longitude_label">طولِ بلد (180- سے 180)</string>
+    <string name="save_coords_btn">کوآرڈینیٹس محفوظ کریں</string>
+    <string name="city_distance_note">شہر کے مرکز سے دور علاقوں کے اوقات میں چند منٹ کا فرق ہو سکتا ہے</string>
+
+    <!-- Widgets -->
+    <string name="widget_next_prayer_name">اگلی نماز</string>
+    <string name="widget_next_prayer_desc">آنے والی نماز یا جماعت کا وقت اور مسجد کا نام دکھاتا ہے</string>
+    <string name="widget_today_prayers_name">آج کی نمازیں</string>
+    <string name="widget_today_prayers_desc">مسجد جماعت کے ساتھ دن کی تمام نمازیں دکھاتا ہے</string>
+    <string name="widget_then">پھر</string>
+    <string name="widget_jamaat_line">جماعت %1$s · %2$s</string>
+    <string name="widget_needs_name">خریداری کی فہرست</string>
+    <string name="widget_needs_desc">ابھی تک نہ خریدی گئی اشیاء کا فوری جائزہ</string>
+    <string name="widget_needs_title">ضروری اشیاء</string>
+    <string name="widget_needs_empty">کچھ خریدنا باقی نہیں</string>
+    <string name="widget_need_hidden">چیز (پوشیدہ)</string>
+    <string name="widget_more">+%1$d مزید</string>
+    <string name="widget_dues_name">اس ہفتے کے واجبات</string>
+    <string name="widget_dues_desc">اس ہفتے کی آنے والی اور گزری ہوئی ادائیگیاں دکھاتا ہے</string>
+    <string name="widget_dues_title">اس ہفتے واجب الادا</string>
+    <string name="widget_dues_empty">اس ہفتے کچھ واجب نہیں</string>
+    <string name="widget_dues_overdue">%1$d تاخیر کا شکار</string>
+    <string name="widget_quick_add_name">فوری اندراج</string>
+    <string name="widget_quick_add_desc">خرچ، آمدن، منتقلی یا قرض درج کرنے کے شارٹ کٹس</string>
+    <string name="widget_balance_budget_name">بیلنس اور بجٹ کی رفتار</string>
+    <string name="widget_balance_budget_desc">دستیاب رقم، ماہانہ کیش فلو اور اہم زمرے کا بجٹ</string>
+    <string name="widget_balance_title">دستیاب رقم</string>
+    <string name="widget_balance_no_caps">کوئی ماہانہ بجٹ حد مقرر نہیں</string>
+
+    <!-- Dues & Reminders -->
+    <string name="due_kind_karz_you_owe">قرض · آپ نے دینا ہے</string>
+    <string name="due_kind_karz_owes_you">قرض · آپ نے لینا ہے</string>
+    <string name="due_kind_bill">بل واجب الادا</string>
+    <string name="due_kind_kameti">کمیٹی کی قسط</string>
+    <string name="due_kind_reminder">یاددہانی</string>
+    <string name="widget_privacy_section">ہوم اسکرین پر رازداری</string>
+    <string name="widget_privacy_amounts">وجیٹس پر رقم دکھائیں</string>
+    <string name="widget_privacy_amounts_sub">بند ہونے پر قیمتیں اور رقوم ₨ •••• کی طرح چھپی رہیں گی۔</string>
+    <string name="widget_privacy_dues">وجیٹس پر واجبات کے نام دکھائیں</string>
+    <string name="widget_privacy_dues_sub">بند ہونے پر شخص یا بل کے نام کی جگہ صرف \'بل واجب الادا\' نظر آئے گا۔</string>
+    <string name="widget_privacy_needs">وجیٹس پر خریداری کی چیزوں کے نام دکھائیں</string>
+    <string name="widget_privacy_needs_sub">بند ہونے پر اشیاء \'چیز (پوشیدہ)\' نظر آئیں گی۔</string>
+    <string name="widget_privacy_disclaimer">جو کوئی آپ کی ہوم اسکرین دیکھ سکتا ہے وہ وجیٹس بھی دیکھ سکتا ہے۔ نماز وجیٹس ہمیشہ مکمل تفصیل دکھاتے ہیں۔</string>
+    <string name="widget_battery_note">بیٹری سیور میں وجیٹس چند منٹ بعد اپ ڈیٹ ہو سکتے ہیں۔</string>
+    <string name="widget_pin_section">ہوم اسکرین پر شامل کریں</string>
+    <string name="widget_pin_button">شامل کریں</string>
+    <string name="widget_pin_instructions">دستی طور پر شامل کرنے کے لیے ہوم اسکرین کو دبا کر رکھیں ← Widgets ← Hisaab۔</string>
+    <string name="finance_reminders_channel_name">مالی یاددہانیاں</string>
+    <string name="finance_reminders_channel_desc">آج واجب الادا بلوں، قرضوں اور ادائیگیوں کی روزانہ یاددہانی</string>
+    <string name="finance_reminder_title_generic">آج آپ کی %1$d ادائیگیاں واجب ہیں</string>
+    <string name="finance_reminder_body_generic">حساب دو بھائی میں جائزہ لینے کے لیے ٹیپ کریں</string>
+    <string name="finance_reminder_setting_title">روزانہ واجبات کی یاددہانی</string>
+    <string name="finance_reminder_setting_sub">ہر صبح آج واجب الادا بل، قرض اور کمیٹی کی اطلاع دیں</string>
+    <string name="finance_reminder_time_label">یاددہانی کا وقت</string>
+    <string name="finance_reminder_show_details">یاددہانی میں تفصیل دکھائیں</string>
+    <string name="finance_reminder_show_details_sub">لاک اسکرین پر شخص اور بل کا نام شامل کریں</string>
+
+    <!-- Room v9 Features & Customizations -->
+    <string name="action_done">مکمل</string>
+    <string name="action_share">شیئر کریں</string>
+    <string name="settings_edit_action">تبدیل کریں</string>
+
+    <string name="home_action_import">امپورٹ</string>
+    <string name="home_action_split">بل تقسیم</string>
+    <string name="home_action_receipts">رسیدیں</string>
+    <string name="home_action_forecast">تخمینہ</string>
+
+    <string name="settings_formats_section">فارمیٹ اور بجٹ دورانیہ</string>
+    <string name="settings_sample_preview">نمونہ</string>
+    <string name="settings_currency_symbol">کرنسی علامت</string>
+    <string name="settings_grouping_lakh">لاکھ / کروڑ</string>
+    <string name="settings_grouping_intl">بین الاقوامی</string>
+    <string name="settings_show_decimals_title">پیسے اعشاریہ دکھائیں</string>
+    <string name="settings_show_decimals_sub">پوری ایپ میں رقم کے ساتھ .00 دکھائیں</string>
+    <string name="settings_hijri_everywhere_title">ہر جگہ ہجری تاریخ دکھائیں</string>
+    <string name="settings_hijri_everywhere_sub">عیسوی تاریخ کے ساتھ اسلامی تاریخ دکھائیں</string>
+    <string name="settings_week_start">ہفتے کا آغاز</string>
+    <string name="settings_cycle_start_title">تنخواہ دورانیہ دن %1$d سے شروع</string>
+    <string name="settings_keypad_preset">کی پیڈ فوری رقم بٹن</string>
+    <string name="settings_quick_actions_title">ہوم فوری بٹن</string>
+    <string name="settings_quick_actions_pick_4">ہوم کے لیے 4 شارٹ کٹس منتخب کریں (%1$d/4)</string>
+
+    <string name="settings_glass_intensity">شیشے کی جھلک</string>
+    <string name="settings_layout_density">لے آؤٹ فاصلہ</string>
+    <string name="settings_text_size">تحریر کا سائز</string>
+
+    <string name="settings_privacy_alerts_section">رازداری اور خاموش اوقات</string>
+    <string name="settings_masked_wallets_title">چھپائے گئے والٹس</string>
+    <string name="settings_masked_wallets_none">تمام والٹس کی رقم ظاہر ہے</string>
+    <string name="settings_masked_wallets_count">%1$d والٹ •••• کے پیچھے چھپے ہیں</string>
+    <string name="settings_masked_wallets_dialog_sub">منتخب والٹس ہوم پر چھپے رہیں گے جب تک آپ ظاہر نہ کریں۔</string>
+    <string name="settings_quiet_hours">خاموش اوقات</string>
+    <string name="settings_quiet_bypass_prayer_title">خاموش اوقات میں نماز الرٹ جاری رکھیں</string>
+    <string name="settings_quiet_bypass_prayer_sub">مالی یاددہانیاں روک کر اذان اور جماعت الرٹ چالو رکھیں</string>
+    <string name="settings_lock_timeout">والٹ آٹو لاک وقت</string>
+
+    <string name="ledger_books_title">کھاتہ بکس</string>
+    <string name="ledger_books_subtitle">ذاتی، گھر یا دکان کے الگ الگ کھاتے بنائیں اور بدلیں۔</string>
+    <string name="ledger_books_add_new">نیا کھاتہ بنائیں</string>
+    <string name="ledger_books_name_hint">کھاتے کا نام</string>
+
+    <string name="forecast_title">کیش فلو تخمینہ</string>
+    <string name="forecast_subtitle">آف لائن بیلنس اندازہ اور تنخواہ منصوبہ</string>
+    <string name="forecast_projected_ending">متوقع اختتامی رقم</string>
+    <string name="forecast_lowest_day">کم ترین سطح</string>
+    <string name="forecast_deficit_warning">%1$s کے قریب بیلنس منفی ہونے کا امکان ہے۔ آنے والے بل دیکھ لیں۔</string>
+    <string name="forecast_upcoming_events">آنے والے معاملات (%1$d)</string>
+
+    <string name="payday_planner_title">تنخواہ تقسیم منصوبہ</string>
+    <string name="payday_add_rule">تنخواہ اصول شامل کریں</string>
+    <string name="payday_empty">ابھی کوئی اصول نہیں۔ ایک کلک پر تنخواہ مختلف کھاتوں میں تقسیم کریں۔</string>
+    <string name="payday_run_now">ابھی چلائیں</string>
+
+    <string name="csv_import_title">بینک CSV امپورٹ کریں</string>
+    <string name="csv_import_subtitle">اجازت کے بغیر آف لائن امپورٹ اور ڈبل انٹری کی پہچان۔</string>
+    <string name="csv_pick_file">CSV فائل منتخب کریں</string>
+    <string name="csv_preview_summary">%1$d نئی · %2$d ڈپلیکیٹ · %3$d چھوڑیں</string>
+    <string name="csv_duplicate_badge">ڈپلیکیٹ</string>
+    <string name="csv_import_commit">%1$d امپورٹ کریں</string>
+
+    <string name="receipt_vault_title">رسید والٹ</string>
+    <string name="receipt_vault_subtitle">آف لائن رسیدیں اور وارنٹی الرٹ</string>
+    <string name="receipt_vault_search">رسیدیں یا نوٹ تلاش کریں</string>
+    <string name="receipt_vault_empty_title">کوئی رسید نہیں ملی</string>
+    <string name="receipt_vault_empty_body">وارنٹی اور یاددہانی کے لیے اخراجات کے ساتھ رسیدیں شامل کریں۔</string>
+    <string name="warranty_edit_title">وارنٹی تبدیل کریں</string>
+    <string name="warranty_none">وارنٹی تاریخ نہیں</string>
+    <string name="warranty_expired">وارنٹی ختم ہو گئی</string>
+    <string name="warranty_expiring_days">%1$d دن میں ختم</string>
+    <string name="warranty_until">%1$s تک کارآمد</string>
+
+    <string name="ramadan_title">رمضان اور قضا</string>
+    <string name="ramadan_subtitle">ہجری سال %1$d کا منصوبہ</string>
+    <string name="ramadan_active_now">رمضان مبارک! صدقہ اور نمازوں کا حساب رکھیں۔</string>
+    <string name="ramadan_days_left">رمضان میں %1$d دن باقی</string>
+    <string name="fitrana_calculator_title">فطرانہ کیلکولیٹر</string>
+    <string name="fitrana_household_count">گھر کے افراد</string>
+    <string name="fitrana_rate_label">فی کس رقم (روپے)</string>
+    <string name="ramadan_charity_goal_label">صدقہ ہدف (روپے)</string>
+    <string name="fitrana_total_label">کل واجب فطرانہ</string>
+    <string name="qada_tracker_title">قضا نماز لاگ</string>
+    <string name="qada_tracker_subtitle">چھوٹی ہوئی نمازوں کا نجی آف لائن حساب</string>
+
+    <string name="share_summary_card_title">خلاصہ کارڈ شیئر کریں</string>
+    <string name="share_summary_hide_amounts">حقیقی رقم چھپائیں</string>
+
+    <string name="widget_salah_streak_name">نماز اور رمضان</string>
+    <string name="widget_salah_streak_desc">اگلی نماز، ہجری تاریخ، رمضان الٹی گنتی اور قضا شمار دکھاتا ہے۔</string>
+    <string name="widget_qada_summary">باقی قضا: %1$d</string>
+
+    <string name="shortcut_expense_short">خرچ</string>
+    <string name="shortcut_expense_long">خرچ درج کریں</string>
+    <string name="shortcut_income_short">آمدنی</string>
+    <string name="shortcut_income_long">آمدنی درج کریں</string>
+    <string name="shortcut_forecast_short">تخمینہ</string>
+    <string name="shortcut_forecast_long">کیش فلو تخمینہ</string>
+    <string name="shortcut_prayer_short">نماز</string>
+    <string name="shortcut_prayer_long">اوقاتِ نماز</string>
+</resources>
