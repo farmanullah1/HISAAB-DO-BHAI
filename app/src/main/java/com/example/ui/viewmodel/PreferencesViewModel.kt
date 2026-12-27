@@ -33,7 +33,7 @@ class PreferencesDelegate(
     val privacyMode: StateFlow<Boolean> = runner.stateInSafe(repository.privacyMode, false, "privacy settings")
     val themeMode: StateFlow<ThemeMode> = runner.stateInSafe(repository.themeMode, ThemeMode.LIGHT, "theme settings")
     val amoledMode: StateFlow<Boolean> = runner.stateInSafe(repository.amoledMode, true, "display settings")
-    val accentPreset: StateFlow<AccentPreset> = runner.stateInSafe(repository.accentPreset, AccentPreset.EMERALD_NOOR, "theme accent")
+    val accentPreset: StateFlow<AccentPreset> = runner.stateInSafe(repository.accentPreset, AccentPreset.SOLAR_GOLD, "theme accent")
     val reduceMotion: StateFlow<Boolean> = runner.stateInSafe(repository.reduceMotion, false, "motion settings")
     val reduceTransparency: StateFlow<Boolean> = runner.stateInSafe(repository.reduceTransparency, false, "transparency settings")
     val useWallpaperColors: StateFlow<Boolean> = runner.stateInSafe(repository.useWallpaperColors, false, "wallpaper colors")

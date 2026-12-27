@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -119,10 +120,9 @@ fun OnboardingScreen(
     var chosenCityKey by remember(selectedCityKey) { mutableStateOf(selectedCityKey) }
 
     fun markDoneAndFinish() {
-        context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("onboarding_completed", true)
-            .apply()
+        context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE).edit {
+            putBoolean("onboarding_completed", true)
+        }
         onFinished()
     }
 
@@ -344,9 +344,10 @@ private fun StepWelcome(
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_onboarding_welcome_1797418232497),
-                        contentDescription = "Hisaab Do Bhai Emerald Glass welcome illustration",
+                        painter = painterResource(id = R.drawable.img_onboarding_gold),
+                        contentDescription = "Hisaab Do Bhai Liquid Glass welcome illustration",
                         contentScale = ContentScale.Crop,
+                        alpha = if (colors.isDark) 0.92f else 1f,
                         modifier = Modifier
                             .width(184.dp)
                             .height(138.dp)

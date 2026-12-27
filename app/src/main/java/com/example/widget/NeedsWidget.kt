@@ -24,6 +24,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -72,6 +73,14 @@ private fun NeedsContent(context: Context, data: NeedsWidgetData, privacy: Widge
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = GlanceModifier
+                    .width(6.dp)
+                    .height(6.dp)
+                    .background(palette.accent)
+                    .cornerRadius(3.dp)
+            ) {}
+            Spacer(GlanceModifier.width(6.dp))
             Text(
                 text = context.getString(R.string.widget_needs_title),
                 style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
@@ -79,13 +88,13 @@ private fun NeedsContent(context: Context, data: NeedsWidgetData, privacy: Widge
             )
             Box(
                 modifier = GlanceModifier
-                    .background(palette.rowHighlight)
+                    .background(palette.accentContainer)
                     .cornerRadius(10.dp)
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = data.totalOpen.toString(),
-                    style = TextStyle(color = palette.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    style = TextStyle(color = palette.onAccentContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 )
             }
         }
@@ -123,7 +132,7 @@ private fun NeedsContent(context: Context, data: NeedsWidgetData, privacy: Widge
             val more = data.totalOpen - visibleLines.size
             if (more > 0) {
                 Text(
-                    text = context.getString(R.string.widget_more, more),
+                    text = context.resources.getQuantityString(R.plurals.widget_more, more, more),
                     style = TextStyle(color = palette.primary, fontSize = 12.sp)
                 )
             }

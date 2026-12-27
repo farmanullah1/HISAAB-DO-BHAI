@@ -1,87 +1,93 @@
 package com.example
 
+import com.example.core.money.AmountParseResult
+import com.example.core.money.CurrencyStyle
+import com.example.core.money.Money
+import com.example.core.money.PkrFormatter
 import com.example.data.model.TransactionType
-import com.example.domain.Money
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MoneyTest {
 
     @Test
     fun testFormatPkrZero() {
-        assertEquals("Rs. 0.00", Money.formatPkr(0L))
+        assertEquals("₨ 0", PkrFormatter.format(0L))
+        assertEquals("Rs 0", PkrFormatter.format(0L, CurrencyStyle.RS))
     }
 
     @Test
     fun testFormatPkrSimple() {
-        assertEquals("Rs. 1,234.56", Money.formatPkr(123456L))
-        assertEquals("Rs. 100.00", Money.formatPkr(10000L))
-        assertEquals("Rs. 0.50", Money.formatPkr(50L))
-        assertEquals("Rs. 0.05", Money.formatPkr(5L))
+        assertEquals("₨ 1,234.56", PkrFormatter.formatPaisa(123456L))
+        assertEquals("₨ 100", PkrFormatter.formatPaisa(10000L))
+        assertEquals("₨ 0.50", PkrFormatter.formatPaisa(50L))
+        assertEquals("₨ 0.05", PkrFormatter.formatPaisa(5L))
     }
 
     @Test
-    fun testFormatPkrLarge() {
-        assertEquals("Rs. 1,000,000.00", Money.formatPkr(100000000L))
-        assertEquals("Rs. 12,345,678.90", Money.formatPkr(1234567890L))
+    fun testFormatPkrLargeLakhCrore() {
+        assertEquals("₨ 10,00,000", PkrFormatter.formatPaisa(100000000L))
+        assertEquals("₨ 1,23,45,678.90", PkrFormatter.formatPaisa(1234567890L))
     }
 
     @Test
     fun testFormatSigned() {
-        assertEquals("+Rs. 500.00", Money.formatSigned(50000L, TransactionType.INCOME))
-        assertEquals("-Rs. 250.00", Money.formatSigned(25000L, TransactionType.EXPENSE))
-        assertEquals("Rs. 300.00", Money.formatSigned(30000L, TransactionType.TRANSFER))
+        assertEquals("+₨ 500", PkrFormatter.formatSigned(50000L, TransactionType.INCOME))
+        assertEquals("-₨ 250", PkrFormatter.formatSigned(25000L, TransactionType.EXPENSE))
+        assertEquals("₨ 300", PkrFormatter.formatSigned(30000L, TransactionType.TRANSFER))
     }
 
     @Test
     fun testParseValidInputs() {
-        assertEquals(0L, Money.parsePaisa("0"))
-        assertEquals(0L, Money.parsePaisa("0.00"))
-        assertEquals(10000L, Money.parsePaisa("100"))
-        assertEquals(10050L, Money.parsePaisa("100.5"))
-        assertEquals(10050L, Money.parsePaisa("100.50"))
-        assertEquals(123456L, Money.parsePaisa("1234.56"))
-        assertEquals(50L, Money.parsePaisa("0.5"))
-        assertEquals(5L, Money.parsePaisa("0.05"))
+        assertEquals(0L, PkrFormatter.parsePaisa("0"))
+        assertEquals(0L, PkrFormatter.parsePaisa("0.00"))
+        assertEquals(10000L, PkrFormatter.parsePaisa("100"))
+        assertEquals(10050L, PkrFormatter.parsePaisa("100.5"))
+        assertEquals(10050L, PkrFormatter.parsePaisa("100.50"))
+        assertEquals(123456L, PkrFormatter.parsePaisa("1234.56"))
+        assertEquals(50L, PkrFormatter.parsePaisa("0.5"))
+        assertEquals(5L, PkrFormatter.parsePaisa("0.05"))
+        assertTrue(Money.parse("₨ 1,250.50") is AmountParseResult.Success)
     }
 
     @Test
     fun testParseRejectsInvalidPatterns() {
-        assertNull(Money.parsePaisa(""))
-        assertNull(Money.parsePaisa("   "))
-        assertNull(Money.parsePaisa("-100"))
-        assertNull(Money.parsePaisa("+100"))
-        assertNull(Money.parsePaisa("12.345")) // More than 2 decimals
-        assertNull(Money.parsePaisa("12.34.56")) // Multiple dots
-        assertNull(Money.parsePaisa("abc"))
-        assertNull(Money.parsePaisa("12a"))
-        assertNull(Money.parsePaisa(".50")) // Missing whole part
+        assertNull(PkrFormatter.parsePaisa(""))
+        assertNull(PkrFormatter.parsePaisa("   "))
+        assertNull(PkrFormatter.parsePaisa("-100"))
+        assertNull(PkrFormatter.parsePaisa("+100"))
+        assertNull(PkrFormatter.parsePaisa("12.345")) // More than 2 decimals
+        assertNull(PkrFormatter.parsePaisa("12.34.56")) // Multiple dots
+        assertNull(PkrFormatter.parsePaisa("abc"))
+        assertNull(PkrFormatter.parsePaisa("12a"))
+        assertNull(PkrFormatter.parsePaisa(".50")) // Missing whole part
     }
 
     @Test
     fun testKeypadBufferToPaisa() {
-        assertEquals(0L, Money.keypadBufferToPaisa(""))
-        assertEquals(0L, Money.keypadBufferToPaisa("."))
-        assertEquals(150000L, Money.keypadBufferToPaisa("1500"))
-        assertEquals(150050L, Money.keypadBufferToPaisa("1500.5"))
+        assertEquals(0L, PkrFormatter.keypadBufferToPaisa(""))
+        assertEquals(0L, PkrFormatter.keypadBufferToPaisa("."))
+        assertEquals(150000L, PkrFormatter.keypadBufferToPaisa("1500"))
+        assertEquals(150050L, PkrFormatter.keypadBufferToPaisa("1500.5"))
     }
 
     @Test
     fun testRoundTripParseAndFormat() {
-        val originalPaisa = 459950L // Rs. 4,599.50
-        val formatted = Money.formatPkr(originalPaisa) // "Rs. 4,599.50"
-        val rawNumberString = formatted.removePrefix("Rs. ").replace(",", "") // "4599.50"
-        val parsed = Money.parsePaisa(rawNumberString)
+        val originalPaisa = 459950L // ₨ 4,599.50
+        val formatted = PkrFormatter.formatPaisa(originalPaisa) // "₨ 4,599.50"
+        val rawNumberString = formatted.removePrefix("₨ ").replace(",", "") // "4599.50"
+        val parsed = PkrFormatter.parsePaisa(rawNumberString)
         assertEquals(originalPaisa, parsed)
     }
 
     @Test
     fun testAddRupeesToKeypadBufferPreservesDecimalsAndClampsOverflow() {
-        assertEquals("500", Money.addRupeesToKeypadBuffer("", 500L))
-        assertEquals("600.50", Money.addRupeesToKeypadBuffer("100.5", 500L))
-        assertEquals("1100.75", Money.addRupeesToKeypadBuffer("100.75", 1000L))
-        assertEquals("100.5", Money.addRupeesToKeypadBuffer("100.5", 0L))
-        assertEquals("999999999.99", Money.addRupeesToKeypadBuffer("999999990", 5000L))
+        assertEquals("500", PkrFormatter.addRupeesToKeypadBuffer("", 500L))
+        assertEquals("600.50", PkrFormatter.addRupeesToKeypadBuffer("100.5", 500L))
+        assertEquals("1100.75", PkrFormatter.addRupeesToKeypadBuffer("100.75", 1000L))
+        assertEquals("100.5", PkrFormatter.addRupeesToKeypadBuffer("100.5", 0L))
+        assertEquals("999999999.99", PkrFormatter.addRupeesToKeypadBuffer("999999990", 5000L))
     }
 }

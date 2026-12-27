@@ -3,11 +3,6 @@ package com.example.ui.security
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,7 +56,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -79,6 +73,7 @@ import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassDialog
 import com.example.ui.components.InlineErrorText
+import com.example.ui.components.IslamicGeometricLattice
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.GlassAtmosphereBackdrop
 import com.example.ui.theme.HisaabTheme
@@ -160,17 +155,6 @@ fun BiometricLockScreen(
             delay(500L)
         }
     }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseScale"
-    )
 
     fun triggerBiometricPrompt(isRecovery: Boolean = false) {
         if (activity != null && canUseBiometric) {
@@ -278,6 +262,14 @@ fun BiometricLockScreen(
             .testTag("biometric_lock_screen")
     ) {
         GlassAtmosphereBackdrop()
+        IslamicGeometricLattice(
+            modifier = Modifier.fillMaxSize(),
+            color = colors.primary,
+            accentColor = colors.accent,
+            alpha = if (glass.isTranslucent) 0.05f else 0.025f,
+            cellSize = 64.dp,
+            rightWeighted = false
+        )
 
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -319,7 +311,7 @@ fun BiometricLockScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_vault_shield_seal_1797419573046),
+                                painter = painterResource(id = R.drawable.img_vault_seal_gold),
                                 contentDescription = "Vault Locked",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -404,10 +396,9 @@ fun BiometricLockScreen(
                     if (canUseBiometric) {
                         Box(
                             modifier = Modifier
-                                .scale(pulseScale)
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(glass.cardFill)
-                                .border(1.5.dp, glass.borderEdge, RoundedCornerShape(20.dp))
+                                .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(),

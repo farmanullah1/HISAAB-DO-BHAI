@@ -4,7 +4,7 @@ import android.Manifest
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -631,7 +631,7 @@ fun PrayerSettingsScreen(
                                         onCheckedChange = { checked ->
                                             if (checked && !canExact) {
                                                 val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                                    setData(Uri.parse("package:${context.packageName}"))
+                                                    setData("package:${context.packageName}".toUri())
                                                 }
                                                 startActivitySafelyCompat(context, intent) {
                                                     onError("Unable to open Exact Alarm settings.")
@@ -777,7 +777,7 @@ fun PrayerSettingsScreen(
                                         }
                                     } else {
                                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                            setData(Uri.parse("package:${context.packageName}"))
+                                            setData("package:${context.packageName}".toUri())
                                         }
                                     }
                                     startActivitySafelyCompat(context, intent) {
@@ -807,7 +807,7 @@ fun PrayerSettingsScreen(
                                 GlassButton(
                                     onClick = {
                                         val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                            setData(Uri.parse("package:${context.packageName}"))
+                                            setData("package:${context.packageName}".toUri())
                                         }
                                         startActivitySafelyCompat(context, intent) {
                                             onError("Unable to open Exact Alarm settings.")
@@ -823,7 +823,7 @@ fun PrayerSettingsScreen(
                             GlassButton(
                                 onClick = {
                                     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                        setData(Uri.parse("package:${context.packageName}"))
+                                        setData("package:${context.packageName}".toUri())
                                     }
                                     startActivitySafelyCompat(context, intent) {
                                         onError("Unable to open App Details settings.")

@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -19,7 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.export.ZakatSummaryPngRenderer
+import com.example.core.zakat.ZakatHistoryComparator
 import com.example.core.zakat.ZakatProgressCalculator
 import com.example.data.model.AccountEntity
 import com.example.data.model.CharityCategory
@@ -48,6 +54,7 @@ fun ZakatScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(ZakatTab.CALCULATOR) }
     val charityRecords by viewModel.charityRecords.collectAsStateWithLifecycle()
     val zakatCalculations by viewModel.zakatCalculations.collectAsStateWithLifecycle()
@@ -59,6 +66,9 @@ fun ZakatScreen(
     }
     val recentCalculations = remember(zakatCalculations) {
         zakatCalculations.sortedByDescending { it.createdAtEpochMs }.take(5)
+    }
+    val comparisonPoints = remember(zakatCalculations, charityRecords) {
+        ZakatHistoryComparator.compareByYear(zakatCalculations, charityRecords)
     }
 
     var showCharityDialog by remember { mutableStateOf(false) }
@@ -100,6 +110,24 @@ fun ZakatScreen(
                 subtitle = "Nisab calculator & giving log",
                 onBack = onNavigateBack,
                 actions = {
+                    if (comparisonPoints.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                ZakatSummaryPngRenderer.writeAndShare(
+                                    context = context,
+                                    points = comparisonPoints,
+                                    includeAmounts = !privacyMode
+                                ).onFailure {
+                                    Toast.makeText(context, "Could not export Zakat summary card", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier
+                                .size(Sizes.minTouch)
+                                .testTag("zakat_share_png_button")
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = "Share Zakat Summary PNG", tint = colors.primary)
+                        }
+                    }
                     if (selectedTab == ZakatTab.CHARITY_LOG) {
                         IconButton(
                             onClick = { openCharityDialog() },
@@ -132,6 +160,7 @@ fun ZakatScreen(
                         privacyMode = privacyMode,
                         zakatProgress = zakatProgress,
                         recentCalculations = recentCalculations,
+                        comparisonPoints = comparisonPoints,
                         onSaveSnapshot = { calculation ->
                             viewModel.saveZakatCalculation(calculation)
                         },

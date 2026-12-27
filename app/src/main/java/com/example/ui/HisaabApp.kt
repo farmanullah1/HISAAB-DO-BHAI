@@ -295,6 +295,9 @@ private fun dispatchDeepLink(navController: NavHostController, link: String) {
         link.startsWith("hisaab://forecast") -> navController.navigate(NavScreen.Forecast.route)
         link.startsWith("hisaab://receipts") -> navController.navigate(NavScreen.ReceiptVault.route)
         link.startsWith("hisaab://ramadan") -> navController.navigate(NavScreen.Ramadan.route)
-        link.startsWith("hisaab://settings") -> navController.navigate(NavScreen.Settings.route)
+        link.startsWith("hisaab://settings") -> {
+            val openBackup = link.contains("openBackup=true", ignoreCase = true)
+            navController.navigate(NavScreen.Settings.createRoute(openBackup = openBackup))
+        }
     }
 }

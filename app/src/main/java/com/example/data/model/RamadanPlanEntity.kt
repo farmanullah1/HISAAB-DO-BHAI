@@ -29,5 +29,6 @@ data class RamadanPlanEntity(
     val fitranaRatePaisa: Long = 0L,
     val fitranaCommodity: String = FitranaCommodity.WHEAT.name,
     val note: String = "",
+    val khatamJuzMask: Int = 0,
     val updatedAtEpochMs: Long = System.currentTimeMillis()
 )

@@ -25,7 +25,7 @@ import com.example.data.model.RecurringRuleEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
-import com.example.domain.Money
+import com.example.core.money.PkrFormatter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -259,10 +259,10 @@ class StatementExporterAndReceiptTest {
     }
 
     @Test
-    fun domainMoney_normalizesUnicodeDigitsAndRejectsOverflow() {
-        assertEquals(12_550L, Money.parsePaisa("١٢٥.٥٠"))
-        assertEquals(120_000L, Money.parsePaisa("۱۲۰۰"))
-        assertNull(Money.parsePaisa("99999999999999999999"))
+    fun coreMoney_normalizesUnicodeDigitsAndRejectsOverflow() {
+        assertEquals(12_550L, PkrFormatter.parsePaisa("١٢٥.٥٠"))
+        assertEquals(120_000L, PkrFormatter.parsePaisa("۱۲۰۰"))
+        assertNull(PkrFormatter.parsePaisa("99999999999999999999"))
     }
 
     @Test

@@ -379,7 +379,9 @@ class DatabaseMigration5To6Test {
                 MIGRATION_5_6,
                 com.example.data.database.MIGRATION_6_7,
                 com.example.data.database.MIGRATION_7_8,
-                com.example.data.database.MIGRATION_8_9
+                com.example.data.database.MIGRATION_8_9,
+                com.example.data.database.MIGRATION_9_10,
+                com.example.data.database.MIGRATION_10_11
             )
             .allowMainThreadQueries()
             .build()

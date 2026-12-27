@@ -45,7 +45,11 @@ sealed class NavScreen(
         }
     }
     object Plans : NavScreen("plans", "Plans", Icons.Default.Savings)
-    object Settings : NavScreen("settings", "Settings", Icons.Default.Settings)
+    object Settings : NavScreen("settings", "Settings", Icons.Default.Settings) {
+        const val routePattern = "settings?openBackup={openBackup}"
+        fun createRoute(openBackup: Boolean = false): String =
+            if (openBackup) "settings?openBackup=true" else "settings"
+    }
 
     // Sub-screens (bottom navigation bar is hidden on these routes)
     object Kameti : NavScreen("kameti", "Committees", Icons.Default.Savings)
@@ -107,7 +111,8 @@ sealed class NavScreen(
             return route == Home.route ||
                 route == Karz.route ||
                 route == Plans.route ||
-                route == Settings.route
+                route == Settings.route ||
+                route?.startsWith("settings?") == true
         }
     }
 }

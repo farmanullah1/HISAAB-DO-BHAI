@@ -355,6 +355,16 @@ fun TransactionDetailScreen(
                             color = colors.ink
                         )
 
+                        if (item.currencyCode != "PKR" && item.effectiveFxRateMicros > 0L) {
+                            val pkrEq = ((tx.amountPaisa.toDouble() * item.effectiveFxRateMicros.toDouble()) / 1_000_000.0).toLong()
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "${item.currencyCode} · ≈ ${PkrFormatter.formatPaisa(pkrEq)} (rate ${com.example.core.finance.CurrencyExposureCalculator.formatRatePerUnit(item.effectiveFxRateMicros)})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accent
+                            )
+                        }
+
                         Spacer(Modifier.height(Space.xs))
 
                         Text(

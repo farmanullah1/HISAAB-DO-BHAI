@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -14,6 +17,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -21,6 +25,8 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -88,31 +94,59 @@ private fun SalahStreakContent(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "${data.nextPrayerLabel} · ${data.nextPrayerTime}",
-                style = TextStyle(color = palette.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1
-            )
-        }
-        if (privacy.showHijri && data.hijriLabel.isNotBlank()) {
-            Spacer(GlanceModifier.height(2.dp))
-            Text(
-                text = data.hijriLabel,
-                style = TextStyle(color = palette.inkSecondary, fontSize = 11.sp),
-                maxLines = 1
-            )
+            Box(
+                modifier = GlanceModifier
+                    .size(28.dp)
+                    .background(palette.accentContainer)
+                    .cornerRadius(9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_ramadan_crescent),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(palette.onAccentContainer),
+                    modifier = GlanceModifier.size(16.dp)
+                )
+            }
+            Spacer(GlanceModifier.width(8.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                Text(
+                    text = "${data.nextPrayerLabel} · ${data.nextPrayerTime}",
+                    style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1
+                )
+                if (privacy.showHijri && data.hijriLabel.isNotBlank()) {
+                    Text(
+                        text = data.hijriLabel,
+                        style = TextStyle(color = palette.inkSecondary, fontSize = 11.sp),
+                        maxLines = 1
+                    )
+                }
+            }
         }
         Spacer(GlanceModifier.height(8.dp))
-        Text(
-            text = if (data.daysToRamadan == 0) {
-                context.getString(R.string.ramadan_active_now)
-            } else {
-                context.getString(R.string.ramadan_days_left, data.daysToRamadan)
-            },
-            style = TextStyle(color = palette.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            maxLines = 1
-        )
-        Spacer(GlanceModifier.height(4.dp))
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = GlanceModifier
+                    .background(palette.rowHighlight)
+                    .cornerRadius(10.dp)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = if (data.daysToRamadan == 0) {
+                        context.getString(R.string.ramadan_active_now)
+                    } else {
+                        context.resources.getQuantityString(R.plurals.ramadan_days_left, data.daysToRamadan, data.daysToRamadan)
+                    },
+                    style = TextStyle(color = palette.onPrimaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    maxLines = 1
+                )
+            }
+        }
+        Spacer(GlanceModifier.height(5.dp))
         Text(
             text = context.getString(R.string.widget_qada_summary, data.totalQadaOwed),
             style = TextStyle(color = palette.inkSecondary, fontSize = 11.sp),

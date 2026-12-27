@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.core.content.edit
 import com.example.core.prayer.PlannedAlarm
 import java.time.ZoneId
 
@@ -44,7 +45,7 @@ class PrayerAlarmScheduler(private val context: Context) {
                 codes += a.requestCode.toString()
             }
         }
-        prefs.edit().putStringSet("codes", codes).apply()
+        prefs.edit { putStringSet("codes", codes) }
     }
 
     fun cancelAll() {
@@ -55,7 +56,7 @@ class PrayerAlarmScheduler(private val context: Context) {
                 runCatching { am.cancel(pendingIntent(code, null, defaultZone)) }
             }
         }
-        prefs.edit().remove("codes").apply()
+        prefs.edit { remove("codes") }
     }
 
     private fun pendingIntent(code: Int, a: PlannedAlarm?, zone: ZoneId): PendingIntent {

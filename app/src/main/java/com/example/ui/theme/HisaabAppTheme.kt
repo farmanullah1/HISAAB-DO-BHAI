@@ -31,7 +31,7 @@ val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ENGLISH }
 fun HisaabAppTheme(
     mode: ThemeMode = ThemeMode.LIGHT,
     amoled: Boolean = true,
-    accent: AccentPreset = AccentPreset.EMERALD_NOOR,
+    accent: AccentPreset = AccentPreset.SOLAR_GOLD,
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
     reduceTransparency: Boolean = false,

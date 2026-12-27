@@ -223,7 +223,7 @@ fun SavingsGoalsScreen(
                         title = "No savings jars yet",
                         body = "Create your first money jar for an emergency fund, family event, or planned purchase.",
                         actionLabel = "Create savings jar",
-                        illustrationRes = R.drawable.img_empty_goals_1797418232835,
+                        illustrationRes = R.drawable.img_empty_liquid_gold_1798366510551,
                         actionTestTag = "empty_create_savings_jar_button",
                         onAction = { showCreateDialog = true }
                     )

@@ -206,12 +206,147 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         runner.stateInSafe(repository.qadaLogs, emptyList(), "qada prayer log")
     val ramadanPlans: StateFlow<List<com.example.data.model.RamadanPlanEntity>> =
         runner.stateInSafe(repository.ramadanPlans, emptyList(), "ramadan plans")
+    val ramadanDailyLogs: StateFlow<List<com.example.data.model.RamadanDailyLogEntity>> =
+        runner.stateInSafe(repository.ramadanDailyLogs, emptyList(), "ramadan daily checklist")
+    val csvMappingProfiles: StateFlow<List<com.example.data.model.CsvMappingProfileEntity>> =
+        runner.stateInSafe(repository.csvMappingProfiles, emptyList(), "csv mapping profiles")
+    val snoozedPaydayMonthKeys: StateFlow<Set<String>> =
+        runner.stateInSafe(repository.snoozedPaydayMonthKeys, emptySet(), "snoozed payday banners")
+    val csvDriftThresholdPercent: StateFlow<Int> =
+        runner.stateInSafe(repository.csvDriftThresholdPercent, 15, "csv drift threshold")
+    fun setCsvDriftThresholdPercent(percent: Int) = repository.setCsvDriftThresholdPercent(percent)
     val allReceipts: StateFlow<List<com.example.data.model.ReceiptAttachmentEntity>> =
         runner.stateInSafe(repository.allReceipts, emptyList(), "receipt vault")
     val allKametiContributions: StateFlow<List<com.example.data.model.KametiContributionEntity>> =
         runner.stateInSafe(repository.getAllKametiContributionsFlow(), emptyList(), "kameti contributions")
     val allKametiPayouts: StateFlow<List<com.example.data.model.KametiPayoutEntity>> =
         runner.stateInSafe(repository.getAllKametiPayoutsFlow(), emptyList(), "kameti payouts")
+    val fxRateSnapshots: StateFlow<List<com.example.data.model.FxRateSnapshotEntity>> =
+        runner.stateInSafe(repository.fxRateSnapshots, emptyList(), "fx rate history")
+
+    fun logFxRateSnapshot(
+        currencyCode: String,
+        fxRateMicros: Long,
+        epochDay: Long = java.time.LocalDate.now().toEpochDay(),
+        note: String = "",
+        onDone: () -> Unit = {}
+    ) {
+        runner.launchSafe("Unable to log FX rate") {
+            repository.logFxRateSnapshot(currencyCode, fxRateMicros, epochDay, note)
+            reportSuccess("Logged $currencyCode FX rate")
+            onDone()
+        }
+    }
+
+    fun updateFxRateSnapshot(
+        snapshot: com.example.data.model.FxRateSnapshotEntity,
+        fxRateMicros: Long,
+        epochDay: Long,
+        note: String
+    ) {
+        runner.launchSafe("Unable to update FX snapshot") {
+            repository.updateFxRateSnapshot(snapshot, fxRateMicros, epochDay, note)
+            reportSuccess("Updated ${snapshot.currencyCode} FX rate")
+        }
+    }
+
+    fun deleteFxRateSnapshot(snapshot: com.example.data.model.FxRateSnapshotEntity) {
+        runner.launchSafe("Unable to delete FX snapshot") {
+            repository.deleteFxRateSnapshot(snapshot)
+        }
+    }
+
+    fun importFxRateSnapshots(csvText: String, onDone: (Int) -> Unit = {}) {
+        runner.launchSafe("Unable to import FX rate CSV") {
+            val inserted = repository.importFxRateSnapshots(csvText)
+            if (inserted > 0) {
+                reportSuccess("Imported $inserted FX rate ${if (inserted == 1) "entry" else "entries"}")
+            } else {
+                reportSuccess("No new FX rate rows found to import")
+            }
+            onDone(inserted)
+        }
+    }
+
+    private var lastBatchCategoryUndo: Map<Long, Long?> = emptyMap()
+
+    fun batchUpdateTransactionCategory(
+        ids: Set<Long>,
+        categoryId: Long,
+        categoryName: String,
+        onDone: (Int) -> Unit = {}
+    ) {
+        runner.launchSafe("Unable to update categories") {
+            val previousByTxId = repository.batchUpdateTransactionCategoryWithUndo(ids, categoryId)
+            val updated = previousByTxId.size
+            if (updated > 0) {
+                lastBatchCategoryUndo = previousByTxId
+                reportSuccess("Updated $updated ${if (updated == 1) "entry" else "entries"} to $categoryName")
+            } else {
+                lastBatchCategoryUndo = emptyMap()
+                reportSuccess("No matching entries for $categoryName (transfers skipped)")
+            }
+            onDone(updated)
+        }
+    }
+
+    fun undoLastBatchCategoryUpdate(onDone: (Int) -> Unit = {}) {
+        val snapshot = lastBatchCategoryUndo
+        if (snapshot.isEmpty()) return
+        lastBatchCategoryUndo = emptyMap()
+        runner.launchSafe("Unable to undo category update") {
+            val restored = repository.restoreTransactionCategories(snapshot)
+            reportSuccess("Restored categories on $restored ${if (restored == 1) "entry" else "entries"}")
+            onDone(restored)
+        }
+    }
+
+    private var lastBatchMoveUndo: Map<Long, Long> = emptyMap()
+
+    fun moveTransactionsToLedger(
+        ids: Set<Long>,
+        targetLedgerId: Long,
+        targetBookName: String? = null,
+        onDone: (Int) -> Unit = {}
+    ) {
+        runner.launchSafe("Unable to move transactions") {
+            val previousByTxId = repository.moveTransactionsToLedgerWithUndo(ids, targetLedgerId)
+            val moved = previousByTxId.size
+            if (moved > 0) {
+                lastBatchMoveUndo = previousByTxId
+                val dest = targetBookName?.takeIf { it.isNotBlank() } ?: "selected book"
+                reportSuccess("Moved $moved ${if (moved == 1) "entry" else "entries"} to $dest")
+            } else {
+                lastBatchMoveUndo = emptyMap()
+            }
+            onDone(moved)
+        }
+    }
+
+    fun undoLastBatchMoveToLedger(onDone: (Int) -> Unit = {}) {
+        val snapshot = lastBatchMoveUndo
+        if (snapshot.isEmpty()) return
+        lastBatchMoveUndo = emptyMap()
+        runner.launchSafe("Unable to undo book move") {
+            val restored = repository.restoreTransactionLedgers(snapshot)
+            reportSuccess("Moved $restored ${if (restored == 1) "entry" else "entries"} back")
+            onDone(restored)
+        }
+    }
+
+    fun moveAccountsToLedger(
+        accountIds: Set<Long>,
+        targetLedgerId: Long,
+        targetBookName: String? = null,
+        onDone: (Int) -> Unit = {}
+    ) {
+        runner.launchSafe("Unable to move wallets") {
+            val moved = repository.moveAccountsToLedger(accountIds, targetLedgerId)
+            val dest = targetBookName?.takeIf { it.isNotBlank() } ?: "selected book"
+            reportSuccess("Moved $moved ${if (moved == 1) "wallet" else "wallets"} to $dest")
+            onDone(moved)
+        }
+    }
 
     fun createLedgerBook(name: String, iconKey: String, colorHex: String, onCreated: (Long) -> Unit = {}) {
         runner.launchSafe("Unable to create book") {
@@ -226,9 +361,27 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun updateLedgerBookDetails(
+        book: com.example.data.model.LedgerBookEntity,
+        name: String,
+        iconKey: String,
+        colorHex: String,
+        onDone: () -> Unit = {}
+    ) {
+        runner.launchSafe("Unable to update book") {
+            repository.v9Features.updateLedgerBookDetails(book, name, iconKey, colorHex)
+            reportSuccess("Book updated")
+            onDone()
+        }
+    }
+
     fun archiveLedgerBook(book: com.example.data.model.LedgerBookEntity, archived: Boolean) {
         runner.launchSafe("Unable to update book") {
-            repository.v9Features.setLedgerBookArchived(book, archived)
+            val changed = repository.v9Features.setLedgerBookArchived(book, archived)
+            if (!changed) {
+                reportSuccess(if (book.isDefault) "Default book cannot be archived" else "Keep at least one active book")
+                return@launchSafe
+            }
             if (archived && activeLedgerId.value == book.id) {
                 setActiveLedgerId(1L)
             }
@@ -246,6 +399,10 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         runner.launchSafe("Unable to delete payday rule") {
             repository.v9Features.deletePaydayRule(rule)
         }
+    }
+
+    fun snoozePaydayRuleForMonth(ruleId: Long, monthKey: String = java.time.YearMonth.now().toString()) {
+        repository.snoozePaydayRuleForMonth(ruleId, monthKey)
     }
 
     fun executePaydaySplit(
@@ -276,16 +433,55 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun upsertRamadanDailyLog(entry: com.example.data.model.RamadanDailyLogEntity) {
+        runner.launchSafe("Unable to save daily checklist") {
+            repository.v9Features.upsertRamadanDailyLog(entry)
+        }
+    }
+
+    fun toggleKhatamJuz(hijriYear: Int, juzNumber: Int) {
+        runner.launchSafe("Unable to update Khatam progress") {
+            repository.v9Features.toggleKhatamJuz(hijriYear, juzNumber)
+        }
+    }
+
+    fun saveCsvMappingProfile(profile: com.example.data.model.CsvMappingProfileEntity, onDone: () -> Unit = {}) {
+        runner.launchSafe("Unable to save mapping profile") {
+            repository.v9Features.saveCsvMappingProfile(profile)
+            reportSuccess("CSV profile saved")
+            onDone()
+        }
+    }
+
+    fun deleteCsvMappingProfile(profile: com.example.data.model.CsvMappingProfileEntity) {
+        runner.launchSafe("Unable to delete mapping profile") {
+            repository.v9Features.deleteCsvMappingProfile(profile)
+            reportSuccess("CSV profile deleted")
+        }
+    }
+
     fun updateReceiptWarranty(
         receipt: com.example.data.model.ReceiptAttachmentEntity,
         itemName: String?,
         vendorName: String?,
         expiryEpochDay: Long?,
         reminderEnabled: Boolean,
+        alertLeadDays: Int = receipt.warrantyAlertLeadDays,
+        claimStatus: String = receipt.warrantyClaimStatus,
+        serviceLogNote: String = receipt.serviceLogNote,
         onDone: () -> Unit = {}
     ) {
         runner.launchSafe("Unable to update warranty") {
-            repository.v9Features.updateReceiptWarranty(receipt, itemName, vendorName, expiryEpochDay, reminderEnabled)
+            repository.v9Features.updateReceiptWarranty(
+                receipt = receipt,
+                itemName = itemName,
+                vendorName = vendorName,
+                expiryEpochDay = expiryEpochDay,
+                reminderEnabled = reminderEnabled,
+                alertLeadDays = alertLeadDays,
+                claimStatus = claimStatus,
+                serviceLogNote = serviceLogNote
+            )
             onDone()
         }
     }
@@ -298,6 +494,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         accountId: Long,
         expenseCategoryId: Long,
         incomeCategoryId: Long,
+        ledgerId: Long = activeLedgerId.value,
         onDone: (Int) -> Unit = {}
     ) {
         runner.launchSafe("CSV import failed") {
@@ -306,7 +503,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
                 accountId = accountId,
                 defaultExpenseCategoryId = expenseCategoryId,
                 defaultIncomeCategoryId = incomeCategoryId,
-                ledgerId = activeLedgerId.value
+                ledgerId = ledgerId
             )
             reportSuccess("Imported $count transactions")
             onDone(count)
@@ -449,8 +646,9 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         limitPaisa: Long,
         rolloverEnabled: Boolean = false,
         carryoverPaisa: Long = 0L,
+        ledgerId: Long = activeLedgerId.value,
         onComplete: () -> Unit = {}
-    ) = ledger.saveCategoryBudget(categoryId, monthKey, limitPaisa, rolloverEnabled, carryoverPaisa, onComplete)
+    ) = ledger.saveCategoryBudget(categoryId, monthKey, limitPaisa, rolloverEnabled, carryoverPaisa, ledgerId, onComplete)
 
     fun recordQuickExpense(title: String, amountPaisa: Long, categoryName: String, onSuccess: (String) -> Unit = {}) =
         ledger.recordQuickExpense(title, amountPaisa, categoryName, onSuccess)

@@ -17,6 +17,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
@@ -88,19 +89,33 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?, priva
             modifier = GlanceModifier.fillMaxWidth().padding(bottom = if (privacy.compactMode) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                provider = ImageProvider(R.drawable.ic_mosque),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(palette.prayer),
-                modifier = GlanceModifier.size(16.dp)
-            )
-            Spacer(GlanceModifier.width(6.dp))
+            Box(
+                modifier = GlanceModifier
+                    .size(22.dp)
+                    .background(palette.rowHighlight)
+                    .cornerRadius(7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.ic_mosque),
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(palette.onPrimaryContainer),
+                    modifier = GlanceModifier.size(13.dp)
+                )
+            }
+            Spacer(GlanceModifier.width(7.dp))
             Text(
                 text = headerTitle,
                 style = TextStyle(color = palette.inkSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight()
             )
+            Box(
+                modifier = GlanceModifier
+                    .size(6.dp)
+                    .background(palette.accent)
+                    .cornerRadius(3.dp)
+            ) {}
         }
 
         // 5 Daily Prayers (omit SUNRISE)
@@ -134,7 +149,11 @@ private fun TodayPrayersContent(context: Context, data: PrayerWidgetData?, priva
                 Text(
                     text = prefix + pName,
                     style = TextStyle(
-                        color = if (isCurrent) palette.onPrimaryContainer else palette.ink,
+                        color = when {
+                            isCurrent -> palette.onPrimaryContainer
+                            isNext -> palette.primary
+                            else -> palette.ink
+                        },
                         fontSize = 13.sp,
                         fontWeight = if (isCurrent || isNext) FontWeight.Bold else FontWeight.Normal
                     ),

@@ -101,6 +101,8 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
     composable(NavScreen.Forecast.route) {
         val totalBalance by viewModel.totalBalancePaisa.collectAsStateWithLifecycle()
         val reservedTotal by viewModel.activeReservedTotalPaisa.collectAsStateWithLifecycle()
+        val accountsWithBalances by viewModel.accountsWithBalances.collectAsStateWithLifecycle()
+        val reservedAmounts by viewModel.reservedAmounts.collectAsStateWithLifecycle()
         val recurringRules by viewModel.recurringRules.collectAsStateWithLifecycle()
         val kametiContributions by viewModel.allKametiContributions.collectAsStateWithLifecycle()
         val kametiPayouts by viewModel.allKametiPayouts.collectAsStateWithLifecycle()
@@ -108,8 +110,13 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
         val paydayRules by viewModel.paydayRules.collectAsStateWithLifecycle()
         val accounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
         val incomeCategories by viewModel.incomeCategories.collectAsStateWithLifecycle()
+        val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
         val activeLedgerId by viewModel.activeLedgerId.collectAsStateWithLifecycle()
+        val activeLedgerBooks by viewModel.activeLedgerBooks.collectAsStateWithLifecycle()
         val privacyMode by viewModel.privacyMode.collectAsStateWithLifecycle()
+        val activeBookName = remember(activeLedgerBooks, activeLedgerId) {
+            activeLedgerBooks.firstOrNull { it.id == activeLedgerId }?.name
+        }
         com.example.ui.screens.CashflowForecastScreen(
             startingBalancePaisa = totalBalance,
             reservedPaisa = reservedTotal,
@@ -126,30 +133,79 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
             onExecutePaydayRule = { rule, amt, catId ->
                 viewModel.executePaydaySplit(rule, amt, catId)
             },
-            onNavigateBack = { navController.safePopBackStack() }
+            onNavigateBack = { navController.safePopBackStack() },
+            accountsWithBalances = accountsWithBalances,
+            reservedAmounts = reservedAmounts,
+            expenseCategories = expenseCategories,
+            activeBookName = activeBookName,
+            onCreateRecurringRule = { title, type, amountPaisa, accountId, categoryId, frequency, startDateEpochMs, note ->
+                viewModel.addRecurringRule(
+                    title = title,
+                    type = type,
+                    amountPaisa = amountPaisa,
+                    accountId = accountId,
+                    categoryId = categoryId,
+                    frequency = frequency,
+                    startDateEpochMs = startDateEpochMs,
+                    note = note
+                )
+            }
         )
     }
 
     composable(NavScreen.ReceiptVault.route) {
         val receipts by viewModel.allReceipts.collectAsStateWithLifecycle()
+        val transactions by viewModel.transactions.collectAsStateWithLifecycle()
+        val context = androidx.compose.ui.platform.LocalContext.current
         com.example.ui.screens.ReceiptVaultScreen(
             receipts = receipts,
-            onUpdateWarranty = { receipt, item, vendor, expiryDay, remind ->
-                viewModel.updateReceiptWarranty(receipt, item, vendor, expiryDay, remind)
+            onUpdateWarranty = { receipt, item, vendor, expiryDay, remind, leadDays, claimStatus, serviceLog ->
+                viewModel.updateReceiptWarranty(receipt, item, vendor, expiryDay, remind, leadDays, claimStatus, serviceLog)
             },
+            onShareClaimCard = { receipt ->
+                val tx = transactions.firstOrNull { it.transaction.id == receipt.transactionId }?.transaction
+                val data = com.example.core.export.WarrantyClaimData.fromEntities(
+                    receipt = receipt,
+                    transaction = tx,
+                    filesDir = context.filesDir
+                )
+                com.example.core.export.WarrantyClaimRenderer.writeAndShare(context, data)
+            },
+            onExportPdfPacket = { selectedReceipts ->
+                val txMap = transactions.associate { it.transaction.id to it.transaction }
+                val packetItems = com.example.core.export.WarrantyPacketItem.fromEntities(
+                    receipts = selectedReceipts,
+                    transactionsById = txMap,
+                    filesDir = context.filesDir
+                )
+                com.example.core.export.WarrantyPacketPdfExporter.exportAndShare(context, packetItems)
+                    .onFailure { viewModel.reportError("Could not export PDF packet: ${it.message}") }
+            },
+            onExportCsv = { visibleReceipts ->
+                val txMap = transactions.associate { it.transaction.id to it.transaction }
+                com.example.core.export.WarrantyInventoryCsvExporter.exportAndShare(context, visibleReceipts, txMap)
+                    .onFailure { viewModel.reportError("Could not export warranty CSV: ${it.message}") }
+            },
+            transactionsById = remember(transactions) { transactions.associate { it.transaction.id to it.transaction } },
             onNavigateBack = { navController.safePopBackStack() }
         )
     }
 
     composable(NavScreen.Ramadan.route) {
         val ramadanPlans by viewModel.ramadanPlans.collectAsStateWithLifecycle()
+        val ramadanDailyLogs by viewModel.ramadanDailyLogs.collectAsStateWithLifecycle()
         val qadaLogs by viewModel.qadaLogs.collectAsStateWithLifecycle()
+        val privacyMode by viewModel.privacyMode.collectAsStateWithLifecycle()
         com.example.ui.screens.RamadanPlannerScreen(
             ramadanPlans = ramadanPlans,
             qadaLogs = qadaLogs,
+            ramadanDailyLogs = ramadanDailyLogs,
             onSaveRamadanPlan = { viewModel.upsertRamadanPlan(it) },
+            onUpsertDailyLog = { viewModel.upsertRamadanDailyLog(it) },
+            onToggleKhatamJuz = { year, juz -> viewModel.toggleKhatamJuz(year, juz) },
             onLogQadaDelta = { prayer, delta -> viewModel.logQadaDelta(prayer, delta) },
-            onNavigateBack = { navController.safePopBackStack() }
+            onNavigateBack = { navController.safePopBackStack() },
+            defaultPrivacyMode = privacyMode
         )
     }
 
@@ -309,6 +365,7 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
         val rules by viewModel.recurringRules.collectAsStateWithLifecycle()
         val accounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
         val categories by viewModel.allCategories.collectAsStateWithLifecycle()
+        val csvDriftThresholdPercent by viewModel.csvDriftThresholdPercent.collectAsStateWithLifecycle()
         com.example.ui.screens.RecurringRulesScreen(
             rules = rules,
             accounts = accounts,
@@ -331,7 +388,9 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
                     )
                 )
             },
-            onNavigateBack = { navController.safePopBackStack() }
+            onNavigateBack = { navController.safePopBackStack() },
+            driftThresholdPercent = csvDriftThresholdPercent,
+            onSelectDriftThreshold = { viewModel.setCsvDriftThresholdPercent(it) }
         )
     }
 
@@ -362,7 +421,16 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
         )
     }
 
-    composable(NavScreen.Settings.route) {
+    composable(
+        route = NavScreen.Settings.routePattern,
+        arguments = listOf(
+            navArgument("openBackup") {
+                type = NavType.BoolType
+                defaultValue = false
+            }
+        )
+    ) { backStackEntry ->
+        val openBackupArg = backStackEntry.arguments?.getBoolean("openBackup") ?: false
         val accountsWithBalances by viewModel.accountsWithBalances.collectAsStateWithLifecycle()
         val allCategories by viewModel.allCategories.collectAsStateWithLifecycle()
         val recurringRules by viewModel.recurringRules.collectAsStateWithLifecycle()
@@ -462,6 +530,10 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
             onNavigateToRecurringRules = { navController.navigate(NavScreen.RecurringRules.createRoute()) },
             onReconcileAccount = { accId, diff, note -> viewModel.reconcileAccount(accId, diff, note) },
             pinnedWalletIds = pinnedWalletIds,
+            openBackupOnStart = openBackupArg,
+            onBackupShortcutHandled = {
+                backStackEntry.arguments?.putBoolean("openBackup", false)
+            },
             onError = { viewModel.reportError(it) }
         )
     }

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.prayer.EventKind
 import com.example.core.prayer.Prayer
+import com.example.ui.components.IslamicGeometricLattice
 import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.hisaabGlass
 import com.example.ui.theme.AmountStyle
@@ -101,20 +102,38 @@ fun NextPrayerCard(
             )
             .clip(shape)
             .background(cardBrush)
-            .border(1.dp, c.onHero.copy(alpha = 0.20f), shape)
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        c.onHero.copy(alpha = 0.28f),
+                        c.accent.copy(alpha = 0.32f),
+                        c.onHero.copy(alpha = 0.10f)
+                    )
+                ),
+                shape
+            )
             .clickable(onClick = if (ui == null) onSetup else onOpen)
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_prayer_sanctuary_hero_1797419572144),
+            painter = painterResource(id = R.drawable.img_hero_prayer_gold),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = if (c.isDark) 0.36f else 0.48f,
+            alpha = if (c.isDark) 0.44f else 0.56f,
             modifier = Modifier.matchParentSize()
         )
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .background(cardScrim)
+        )
+        IslamicGeometricLattice(
+            modifier = Modifier.matchParentSize(),
+            color = c.onHero,
+            accentColor = c.accent,
+            alpha = 0.07f,
+            cellSize = 48.dp,
+            rightWeighted = true
         )
         Box(modifier = Modifier.padding(Space.l)) {
             if (ui == null) {

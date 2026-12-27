@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import com.example.data.model.AccountEntity
 import com.example.data.model.NeedEntity
 import com.example.core.money.PkrFormatter
@@ -178,7 +179,7 @@ fun BuyNeedDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         val accColor = runCatching {
-                            Color(android.graphics.Color.parseColor(acc.colorHex))
+                            Color(acc.colorHex.toColorInt())
                         }.getOrDefault(colors.primary)
                         Box(
                             modifier = Modifier

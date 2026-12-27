@@ -394,7 +394,7 @@ fun GlobalSearchScreen(
                     title = "No matching records",
                     body = "Try another keyword or reset your active filters.",
                     actionLabel = if (hasActiveFilters) "Reset filters" else null,
-                    illustrationRes = if (!hasActiveFilters) R.drawable.img_empty_ledger_1797418231367 else null,
+                    illustrationRes = if (!hasActiveFilters) R.drawable.img_empty_liquid_gold_1798366510551 else null,
                     actionTestTag = "search_reset_filters_button",
                     onAction = if (hasActiveFilters) {
                         {

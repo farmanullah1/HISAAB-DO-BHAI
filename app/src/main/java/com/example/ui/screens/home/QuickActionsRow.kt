@@ -1,11 +1,9 @@
 package com.example.ui.screens.home
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,21 +11,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Handshake
-import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.GroupWork
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.finance.HomeQuickActionKey
+import com.example.ui.components.GlassIconMedallion
 import com.example.ui.components.LocalHaptics
 import com.example.ui.components.rememberPressScale
 import com.example.ui.theme.Elev
@@ -124,7 +120,7 @@ fun QuickActionsRow(
                 )
                 HomeQuickActionKey.RECEIPTS -> ActionVisual(
                     stringResource(R.string.home_action_receipts),
-                    Icons.Default.ReceiptLong,
+                    Icons.AutoMirrored.Filled.ReceiptLong,
                     colors.primary,
                     "quick_action_receipts"
                 )
@@ -167,11 +163,11 @@ private fun QuickActionTile(
     val haptics = LocalHaptics.current
     val interaction = remember { MutableInteractionSource() }
     val scale by rememberPressScale(interaction)
-    val shape = RoundedCornerShape(Radius.m)
+    val shape = RoundedCornerShape(Radius.l)
 
     Column(
         modifier = modifier
-            .heightIn(min = 72.dp)
+            .heightIn(min = 76.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .hisaabGlass(shape = shape, variant = GlassVariant.Card, elevation = Elev.card)
             .clip(shape)
@@ -184,26 +180,19 @@ private fun QuickActionTile(
                 onClick()
             }
             .testTag(testTag)
-            .padding(horizontal = 4.dp, vertical = Space.s),
+            .padding(horizontal = 6.dp, vertical = Space.m - 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(accentColor.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        GlassIconMedallion(
+            icon = icon,
+            tint = accentColor,
+            size = 36.dp,
+            iconSize = 18.dp,
+            shape = RoundedCornerShape(Radius.m)
+        )
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
 
         Text(
             text = label,

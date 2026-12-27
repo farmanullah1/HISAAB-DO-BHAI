@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,18 +84,48 @@ fun SpendingInsightsScreen(
     onNavigateBack: () -> Unit,
     onOpenLedger: () -> Unit,
     accounts: List<AccountEntity> = emptyList(),
+    ledgerBooks: List<com.example.data.model.LedgerBookEntity> = emptyList(),
+    activeLedgerId: Long = 1L,
     onFilterLedgerByCategory: (String) -> Unit = {},
     onFilterLedgerByTag: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     var selectedPeriod by remember { mutableStateOf(SpendingPeriod.THIS_MONTH) }
+    var selectedLedgerId by remember(ledgerBooks, activeLedgerId) {
+        mutableStateOf<Long?>(if (ledgerBooks.size >= 2) activeLedgerId else null)
+    }
     var selectedAccountId by remember { mutableStateOf<Long?>(null) }
     val today = remember { java.time.LocalDate.now() }
     var customStartDate by remember { mutableStateOf(today.minusDays(29)) }
     var customEndDate by remember { mutableStateOf(today) }
+    val budgetCycleStartDay = com.example.ui.theme.LocalBudgetCycleStartDay.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val customFmt = remember { java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy") }
+
+    val scopedTransactions = remember(transactions, selectedLedgerId) {
+        if (selectedLedgerId == null) transactions
+        else transactions.filter { it.transaction.ledgerId == selectedLedgerId }
+    }
+    val scopedAccounts = remember(accounts, selectedLedgerId) {
+        if (selectedLedgerId == null) accounts
+        else accounts.filter { it.ledgerId == selectedLedgerId }
+    }
+    val bookOptions = remember(ledgerBooks) {
+        listOf(
+            FilterPillOption<Long?>(
+                value = null,
+                label = "All Books",
+                testTag = "insights_book_all"
+            )
+        ) + ledgerBooks.map { book ->
+            FilterPillOption<Long?>(
+                value = book.id,
+                label = book.name,
+                testTag = "insights_book_${book.id}"
+            )
+        }
+    }
 
     val snapshot by produceState(
         initialValue = SpendingInsightsCalculator.calculate(
@@ -102,19 +133,21 @@ fun SpendingInsightsScreen(
             selectedPeriod,
             accountId = selectedAccountId,
             customStartDate = customStartDate,
-            customEndDate = customEndDate
+            customEndDate = customEndDate,
+            cycleStartDayOfMonth = budgetCycleStartDay
         ),
-        key1 = transactions,
+        key1 = scopedTransactions,
         key2 = selectedPeriod,
-        key3 = Triple(selectedAccountId, customStartDate, customEndDate)
+        key3 = listOf(selectedAccountId, customStartDate, customEndDate, budgetCycleStartDay)
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             SpendingInsightsCalculator.calculate(
-                transactions = transactions,
+                transactions = scopedTransactions,
                 period = selectedPeriod,
                 accountId = selectedAccountId,
                 customStartDate = customStartDate,
-                customEndDate = customEndDate
+                customEndDate = customEndDate,
+                cycleStartDayOfMonth = budgetCycleStartDay
             )
         }
     }
@@ -129,14 +162,14 @@ fun SpendingInsightsScreen(
         }
     }
 
-    val walletOptions = remember(accounts) {
+    val walletOptions = remember(scopedAccounts) {
         listOf(
             FilterPillOption<Long?>(
                 value = null,
                 label = "All Wallets",
                 testTag = "insights_wallet_all"
             )
-        ) + accounts.map { acc ->
+        ) + scopedAccounts.map { acc ->
             FilterPillOption<Long?>(
                 value = acc.id,
                 label = acc.name,
@@ -144,8 +177,8 @@ fun SpendingInsightsScreen(
             )
         }
     }
-    val selectedWalletName = remember(accounts, selectedAccountId) {
-        accounts.firstOrNull { it.id == selectedAccountId }?.name
+    val selectedWalletName = remember(scopedAccounts, selectedAccountId) {
+        scopedAccounts.firstOrNull { it.id == selectedAccountId }?.name
     }
 
     val fallbackPalette = remember(colors) {
@@ -238,7 +271,21 @@ fun SpendingInsightsScreen(
                 }
             }
 
-            if (accounts.size > 1) {
+            if (ledgerBooks.size >= 2) {
+                HisaabFilterRow(
+                    options = bookOptions,
+                    selectedValue = selectedLedgerId,
+                    onSelect = { nextBookId ->
+                        selectedLedgerId = nextBookId
+                        selectedAccountId = null
+                    },
+                    modifier = Modifier
+                        .widthIn(max = Sizes.maxFormWidth)
+                        .padding(bottom = Space.xs)
+                )
+            }
+
+            if (scopedAccounts.size > 1) {
                 HisaabFilterRow(
                     options = walletOptions,
                     selectedValue = selectedAccountId,
@@ -269,7 +316,7 @@ fun SpendingInsightsScreen(
                             "Log income or expenses in your ledger to unlock category trends, burn rate projections, and tag summaries."
                         },
                         actionLabel = if (selectedWalletName != null) "Show All Wallets" else "Open Ledger",
-                        illustrationRes = R.drawable.img_empty_ledger_1797418231367,
+                        illustrationRes = R.drawable.img_empty_liquid_gold_1798366510551,
                         actionTestTag = "insights_empty_action_button",
                         onAction = {
                             if (selectedWalletName != null) {
@@ -529,7 +576,7 @@ fun SpendingInsightsScreen(
                             val slices = remember(snapshot.categoryShares, fallbackPalette) {
                                 snapshot.categoryShares.mapIndexed { idx, share ->
                                     val parsedColor = share.colorHex
-                                        ?.let { hex -> runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull() }
+                                        ?.let { hex -> runCatching { Color(hex.toColorInt()) }.getOrNull() }
                                         ?: fallbackPalette[idx % fallbackPalette.size]
                                     ChartSlice(
                                         label = share.categoryName,

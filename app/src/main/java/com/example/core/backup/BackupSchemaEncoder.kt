@@ -59,7 +59,7 @@ suspend fun HisaabDatabase.exportAllDataAsJson(): JSONObject = withContext(Dispa
     val goalDao = goalDao()
 
     root.put("app", "Hisaab Do Bhai")
-    root.put("schemaVersion", 9)
+    root.put("schemaVersion", 11)
     root.put("exportedAtEpochMs", System.currentTimeMillis())
 
     // 1. Accounts
@@ -355,6 +355,9 @@ suspend fun HisaabDatabase.exportAllDataAsJson(): JSONObject = withContext(Dispa
             r.warrantyExpiryEpochDay?.let { put("warrantyExpiryEpochDay", it) }
             put("warrantyReminderEnabled", r.warrantyReminderEnabled)
             r.linkedReminderId?.let { put("linkedReminderId", it) }
+            put("warrantyAlertLeadDays", r.warrantyAlertLeadDays)
+            put("warrantyClaimStatus", r.warrantyClaimStatus)
+            put("serviceLogNote", r.serviceLogNote)
         })
     }
     root.put("receiptAttachments", receiptsArray)
@@ -570,15 +573,65 @@ suspend fun HisaabDatabase.exportAllDataAsJson(): JSONObject = withContext(Dispa
             put("fitranaRatePaisa", rp.fitranaRatePaisa)
             put("fitranaCommodity", rp.fitranaCommodity)
             put("note", rp.note)
+            put("khatamJuzMask", rp.khatamJuzMask)
             put("updatedAtEpochMs", rp.updatedAtEpochMs)
         })
     }
     root.put("ramadanPlans", ramadanPlansArray)
 
+    // 19. Ramadan Daily Logs & CSV Mapping Profiles (v10)
+    val ramadanDailyLogsArray = JSONArray()
+    dao.getAllRamadanDailyLogsOnce().forEach { log ->
+        ramadanDailyLogsArray.put(JSONObject().apply {
+            put("id", log.id)
+            put("hijriYear", log.hijriYear)
+            put("dayOfMonth", log.dayOfMonth)
+            put("fasted", log.fasted)
+            put("taraweeh", log.taraweeh)
+            put("charityDone", log.charityDone)
+            put("note", log.note)
+            put("updatedAtEpochMs", log.updatedAtEpochMs)
+        })
+    }
+    root.put("ramadanDailyLogs", ramadanDailyLogsArray)
+
+    val csvProfilesArray = JSONArray()
+    dao.getAllCsvMappingProfilesOnce().forEach { p ->
+        csvProfilesArray.put(JSONObject().apply {
+            put("id", p.id)
+            put("name", p.name)
+            put("dateColumn", p.dateColumn)
+            put("descriptionColumn", p.descriptionColumn)
+            p.amountColumn?.let { put("amountColumn", it) }
+            p.debitColumn?.let { put("debitColumn", it) }
+            p.creditColumn?.let { put("creditColumn", it) }
+            put("datePattern", p.datePattern)
+            put("hasHeaderRow", p.hasHeaderRow)
+            put("updatedAtEpochMs", p.updatedAtEpochMs)
+            p.defaultLedgerId?.let { put("defaultLedgerId", it) }
+            p.defaultAccountId?.let { put("defaultAccountId", it) }
+        })
+    }
+    root.put("csvMappingProfiles", csvProfilesArray)
+
+    // 20. FX Rate Snapshots (v11)
+    val fxSnapshotsArray = JSONArray()
+    dao.getAllFxRateSnapshotsOnce().forEach { snap ->
+        fxSnapshotsArray.put(JSONObject().apply {
+            put("id", snap.id)
+            put("currencyCode", snap.currencyCode)
+            put("rateMicros", snap.rateMicros)
+            put("epochDay", snap.epochDay)
+            put("note", snap.note)
+            put("createdAtEpochMs", snap.createdAtEpochMs)
+        })
+    }
+    root.put("fxRateSnapshots", fxSnapshotsArray)
+
     root
 }
 
 /**
- * Restores all 26 tables from JSON. Must be invoked inside a Room `withTransaction { ... }`
+ * Restores all 33 tables from JSON. Must be invoked inside a Room `withTransaction { ... }`
  * block after `BackupJsonValidator.validate(root)`.
  */

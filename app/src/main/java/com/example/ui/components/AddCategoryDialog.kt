@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import com.example.data.model.CategoryEntity
 import com.example.data.model.CategoryType
 import com.example.core.money.PkrFormatter
@@ -210,7 +211,7 @@ fun AddCategoryDialog(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             colorPalette.forEach { hex ->
-                val color = Color(android.graphics.Color.parseColor(hex))
+                val color = Color(hex.toColorInt())
                 val isSelected = selectedColor == hex
 
                 Box(

@@ -11,7 +11,9 @@ data class TransactionItem(
     val categoryIconKey: String?,
     val categoryColorHex: String?,
     val fromAccountName: String?,
-    val toAccountName: String?
+    val toAccountName: String?,
+    val currencyCode: String = "PKR",
+    val effectiveFxRateMicros: Long = 1_000_000L
 )
 
 data class MonthlySummary(

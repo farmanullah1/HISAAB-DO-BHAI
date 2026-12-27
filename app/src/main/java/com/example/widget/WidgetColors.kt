@@ -15,6 +15,9 @@ data class WidgetPalette(
     val inkSecondary: ColorProvider,
     val prayer: ColorProvider,
     val primary: ColorProvider,
+    val accent: ColorProvider,
+    val accentContainer: ColorProvider,
+    val onAccentContainer: ColorProvider,
     val warning: ColorProvider,
     val expense: ColorProvider,
     val income: ColorProvider,
@@ -33,6 +36,9 @@ object WidgetColors {
     val inkSecondary = ColorProvider(day = HisaabLight.inkSecondary, night = HisaabAmoled.inkSecondary)
     val prayer = ColorProvider(day = HisaabLight.prayer, night = HisaabAmoled.prayer)
     val primary = ColorProvider(day = HisaabLight.primary, night = HisaabAmoled.primary)
+    val accent = ColorProvider(day = HisaabLight.accent, night = HisaabAmoled.accent)
+    val accentContainer = ColorProvider(day = HisaabLight.accentContainer, night = HisaabAmoled.accentContainer)
+    val onAccentContainer = ColorProvider(day = HisaabLight.ink, night = HisaabAmoled.accent)
     val warning = ColorProvider(day = HisaabLight.warning, night = HisaabAmoled.warning)
     val expense = ColorProvider(day = HisaabLight.expense, night = HisaabAmoled.expense)
     val income = ColorProvider(day = HisaabLight.income, night = HisaabAmoled.income)
@@ -50,6 +56,9 @@ object WidgetColors {
         inkSecondary = inkSecondary,
         prayer = prayer,
         primary = primary,
+        accent = accent,
+        accentContainer = accentContainer,
+        onAccentContainer = onAccentContainer,
         warning = warning,
         expense = expense,
         income = income,
@@ -68,6 +77,9 @@ object WidgetColors {
         inkSecondary = ColorProvider(day = HisaabLight.inkSecondary, night = HisaabLight.inkSecondary),
         prayer = ColorProvider(day = HisaabLight.prayer, night = HisaabLight.prayer),
         primary = ColorProvider(day = HisaabLight.primary, night = HisaabLight.primary),
+        accent = ColorProvider(day = HisaabLight.accent, night = HisaabLight.accent),
+        accentContainer = ColorProvider(day = HisaabLight.accentContainer, night = HisaabLight.accentContainer),
+        onAccentContainer = ColorProvider(day = HisaabLight.ink, night = HisaabLight.ink),
         warning = ColorProvider(day = HisaabLight.warning, night = HisaabLight.warning),
         expense = ColorProvider(day = HisaabLight.expense, night = HisaabLight.expense),
         income = ColorProvider(day = HisaabLight.income, night = HisaabLight.income),
@@ -86,6 +98,9 @@ object WidgetColors {
         inkSecondary = ColorProvider(day = HisaabAmoled.inkSecondary, night = HisaabAmoled.inkSecondary),
         prayer = ColorProvider(day = HisaabAmoled.prayer, night = HisaabAmoled.prayer),
         primary = ColorProvider(day = HisaabAmoled.primary, night = HisaabAmoled.primary),
+        accent = ColorProvider(day = HisaabAmoled.accent, night = HisaabAmoled.accent),
+        accentContainer = ColorProvider(day = HisaabAmoled.accentContainer, night = HisaabAmoled.accentContainer),
+        onAccentContainer = ColorProvider(day = HisaabAmoled.accent, night = HisaabAmoled.accent),
         warning = ColorProvider(day = HisaabAmoled.warning, night = HisaabAmoled.warning),
         expense = ColorProvider(day = HisaabAmoled.expense, night = HisaabAmoled.expense),
         income = ColorProvider(day = HisaabAmoled.income, night = HisaabAmoled.income),

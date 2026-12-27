@@ -11,6 +11,7 @@ import java.util.Locale
 import kotlin.math.roundToLong
 
 enum class SpendingPeriod(val label: String) {
+    CURRENT_CYCLE("Current Cycle"),
     THIS_MONTH("This Month"),
     LAST_MONTH("Last Month"),
     THREE_MONTHS("3 Months"),
@@ -88,10 +89,33 @@ object SpendingInsightsCalculator {
         today: LocalDate = LocalDate.now(zoneId),
         accountId: Long? = null,
         customStartDate: LocalDate? = null,
-        customEndDate: LocalDate? = null
+        customEndDate: LocalDate? = null,
+        cycleStartDayOfMonth: Int = 1
     ): SpendingInsightsSnapshot {
         val currentYm = YearMonth.from(today)
+        val currentCycleWindow = BudgetCycleCalculator.currentCycle(
+            today = today,
+            startDayOfMonth = cycleStartDayOfMonth,
+            zoneId = zoneId
+        )
         val (startDate, endDateInclusive, prevStartDate, prevEndDateInclusive) = when (period) {
+            SpendingPeriod.CURRENT_CYCLE -> {
+                val prevWindow = BudgetCycleCalculator.currentCycle(
+                    today = currentCycleWindow.startDate.minusDays(1),
+                    startDayOfMonth = cycleStartDayOfMonth,
+                    zoneId = zoneId
+                )
+                val elapsed = java.time.temporal.ChronoUnit.DAYS.between(currentCycleWindow.startDate, today).coerceAtLeast(0L)
+                val prevEnd = prevWindow.startDate.plusDays(elapsed).let {
+                    if (it.isAfter(prevWindow.endDate)) prevWindow.endDate else it
+                }
+                DateBounds(
+                    start = currentCycleWindow.startDate,
+                    end = today,
+                    prevStart = prevWindow.startDate,
+                    prevEnd = prevEnd
+                )
+            }
             SpendingPeriod.THIS_MONTH -> {
                 val prevYm = currentYm.minusMonths(1)
                 DateBounds(
@@ -251,6 +275,8 @@ object SpendingInsightsCalculator {
 
         val daysElapsed = java.time.temporal.ChronoUnit.DAYS.between(startDate, endDateInclusive).toInt().coerceAtLeast(0) + 1
         val daysInPeriod = when (period) {
+            SpendingPeriod.CURRENT_CYCLE ->
+                (java.time.temporal.ChronoUnit.DAYS.between(currentCycleWindow.startDate, currentCycleWindow.endDate).toInt() + 1).coerceAtLeast(1)
             SpendingPeriod.THIS_MONTH -> currentYm.lengthOfMonth()
             SpendingPeriod.LAST_MONTH -> currentYm.minusMonths(1).lengthOfMonth()
             SpendingPeriod.THREE_MONTHS,
@@ -259,7 +285,7 @@ object SpendingInsightsCalculator {
             SpendingPeriod.CUSTOM -> daysElapsed
         }
         val dailyBurnRatePaisa = (expensePaisa.toDouble() / daysElapsed.coerceAtLeast(1)).roundToLong()
-        val projectedMonthEnd = if (period == SpendingPeriod.THIS_MONTH) {
+        val projectedMonthEnd = if (period == SpendingPeriod.THIS_MONTH || period == SpendingPeriod.CURRENT_CYCLE) {
             dailyBurnRatePaisa * daysInPeriod
         } else {
             expensePaisa

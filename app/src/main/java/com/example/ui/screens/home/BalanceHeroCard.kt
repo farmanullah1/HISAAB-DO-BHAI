@@ -1,6 +1,5 @@
 package com.example.ui.screens.home
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -30,10 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -46,7 +44,10 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.finance.HeroDateWindow
 import com.example.core.money.PkrFormatter
+import com.example.ui.charts.MiniSparkline
 import com.example.ui.components.AnimatedAmountText
+import com.example.ui.components.HeroGoldSheen
+import com.example.ui.components.IslamicGeometricLattice
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.Elev
 import com.example.ui.theme.HisaabTheme
@@ -70,6 +71,7 @@ fun BalanceHeroCard(
     heroDateWindow: HeroDateWindow = HeroDateWindow.CALENDAR_MONTH,
     onToggleHeroDateWindow: (() -> Unit)? = null,
     onManageReserves: (() -> Unit)? = null,
+    trendPoints: List<Long> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -83,9 +85,9 @@ fun BalanceHeroCard(
     val heroRim = remember(colors.onHero, colors.accent) {
         Brush.linearGradient(
             listOf(
-                colors.onHero.copy(alpha = 0.28f),
-                colors.accent.copy(alpha = 0.24f),
-                colors.onHero.copy(alpha = 0.08f)
+                colors.onHero.copy(alpha = 0.48f),
+                colors.accent.copy(alpha = 0.34f),
+                colors.onHero.copy(alpha = 0.12f)
             )
         )
     }
@@ -109,31 +111,22 @@ fun BalanceHeroCard(
             )
             .clip(shape)
             .background(gradient)
-            .border(1.dp, heroRim, shape)
-            .padding(horizontal = Space.xl, vertical = Space.l)
+            .border(1.25.dp, heroRim, shape)
+            .padding(horizontal = Space.xl, vertical = Space.xl - 4.dp)
     ) {
-        Canvas(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .fillMaxWidth(0.5f)
-                .height(110.dp)
-        ) {
-            val center = Offset(size.width * 0.85f, size.height * 0.7f)
-            val outerRadius = size.minDimension * 0.85f
-            val innerRadius = outerRadius * 0.78f
-
-            drawCircle(
-                color = colors.onHero.copy(alpha = 0.06f),
-                radius = outerRadius,
-                center = center,
-                style = Stroke(width = 16.dp.toPx())
-            )
-            drawCircle(
-                color = colors.onHero.copy(alpha = 0.04f),
-                radius = innerRadius,
-                center = center.copy(x = center.x - 12.dp.toPx(), y = center.y - 8.dp.toPx())
-            )
-        }
+        IslamicGeometricLattice(
+            modifier = Modifier.matchParentSize(),
+            color = colors.onHero,
+            accentColor = colors.accent,
+            alpha = if (glass.isTranslucent) 0.08f else 0.04f,
+            cellSize = 54.dp,
+            rightWeighted = true
+        )
+        HeroGoldSheen(
+            modifier = Modifier.matchParentSize(),
+            goldColor = colors.accent,
+            highlightColor = colors.onHero
+        )
 
         Column(
             modifier = Modifier.fillMaxWidth()
@@ -222,12 +215,30 @@ fun BalanceHeroCard(
                 }
             }
 
-            AnimatedAmountText(
-                paisa = totalBalancePaisa,
-                hidden = privacyMode,
-                style = AmountStyle.hero,
-                color = colors.onHero
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AnimatedAmountText(
+                    paisa = totalBalancePaisa,
+                    hidden = privacyMode,
+                    style = AmountStyle.hero,
+                    color = colors.onHero,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (trendPoints.size >= 2 && !privacyMode) {
+                    Spacer(Modifier.width(Space.s))
+                    MiniSparkline(
+                        values = trendPoints,
+                        lineColor = colors.accent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier
+                            .width(72.dp)
+                            .height(28.dp)
+                    )
+                }
+            }
 
             Spacer(Modifier.height(Space.xs))
 

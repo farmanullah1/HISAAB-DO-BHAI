@@ -20,5 +20,8 @@ data class ReceiptAttachmentEntity(
     val vendorName: String? = null,
     val warrantyExpiryEpochDay: Long? = null,
     val warrantyReminderEnabled: Boolean = false,
-    val linkedReminderId: Long? = null
+    val linkedReminderId: Long? = null,
+    val warrantyAlertLeadDays: Int = 14,
+    val warrantyClaimStatus: String = "ACTIVE",
+    val serviceLogNote: String = ""
 )

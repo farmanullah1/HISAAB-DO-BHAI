@@ -84,6 +84,14 @@ private fun BalanceBudgetContent(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = GlanceModifier
+                    .width(6.dp)
+                    .height(6.dp)
+                    .background(palette.accent)
+                    .cornerRadius(3.dp)
+            ) {}
+            Spacer(GlanceModifier.width(6.dp))
             Text(
                 text = context.getString(R.string.widget_balance_title),
                 style = TextStyle(color = palette.inkSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium),
@@ -92,14 +100,14 @@ private fun BalanceBudgetContent(
             )
             Box(
                 modifier = GlanceModifier
-                    .background(palette.rowHighlight)
+                    .background(palette.accentContainer)
                     .cornerRadius(12.dp)
                     .clickable(openApp(context, "hisaab://add/expense"))
                     .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = "+ ${context.getString(R.string.action_expense)}",
-                    style = TextStyle(color = palette.onPrimaryContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = palette.onAccentContainer, fontSize = 11.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1
                 )
             }

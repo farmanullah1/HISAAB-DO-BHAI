@@ -18,23 +18,23 @@ object Space {
 }
 
 object Radius {
-    val s = 12.dp
-    val m = 16.dp
-    val l = 20.dp
-    val xl = 28.dp
+    val s = 14.dp
+    val m = 18.dp
+    val l = 24.dp
+    val xl = 30.dp
     val pill = 999.dp
 }
 
 object Elev {
-    val card = 3.dp
-    val raised = 6.dp
-    val sheet = 12.dp
+    val card = 2.dp
+    val raised = 8.dp
+    val sheet = 16.dp
 }
 
 object Sizes {
     val minTouch = 48.dp
-    val fab = 64.dp
-    val navBar = 72.dp
+    val fab = 60.dp
+    val navBar = 68.dp
     val topBar = 56.dp
     val maxFormWidth = 640.dp
     val maxContentWidth = 1200.dp
@@ -42,11 +42,11 @@ object Sizes {
 }
 
 val HisaabShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 object Motion {

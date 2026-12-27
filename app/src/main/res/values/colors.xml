@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="white">#FFFFFFFF</color>
-    <color name="widget_preview_bg">#FF1E1E1E</color>
-    <color name="widget_preview_card">#FF2A2A2A</color>
-    <color name="widget_preview_text">#FFEAEAEA</color>
-    <color name="widget_preview_subtext">#FFA0A0A0</color>
-    <color name="widget_preview_prayer">#FF10B981</color>
-    <color name="widget_preview_primary">#FF3B82F6</color>
-    <color name="widget_preview_expense">#FFEF4444</color>
-    <color name="widget_preview_income">#FF10B981</color>
-    <color name="widget_preview_transfer">#FF6366F1</color>
-    <color name="widget_preview_debt">#FFF59E0B</color>
+    <color name="widget_preview_bg">#FF0B0B0D</color>
+    <color name="widget_preview_card">#FF18181D</color>
+    <color name="widget_preview_text">#FFF7F5EE</color>
+    <color name="widget_preview_subtext">#FFBEB9AC</color>
+    <color name="widget_preview_prayer">#FFF6CA44</color>
+    <color name="widget_preview_primary">#FFE5B420</color>
+    <color name="widget_preview_expense">#FFE46D69</color>
+    <color name="widget_preview_income">#FF28A879</color>
+    <color name="widget_preview_transfer">#FF6497E8</color>
+    <color name="widget_preview_debt">#FFFAD868</color>
 </resources>

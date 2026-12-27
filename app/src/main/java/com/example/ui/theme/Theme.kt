@@ -9,7 +9,7 @@ import com.example.core.money.MoneyFormatConfig
 fun HisaabTheme(
     mode: ThemeMode = ThemeMode.LIGHT,
     amoled: Boolean = true,
-    accent: AccentPreset = AccentPreset.EMERALD_NOOR,
+    accent: AccentPreset = AccentPreset.SOLAR_GOLD,
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
     reduceTransparency: Boolean = false,
@@ -42,7 +42,7 @@ fun HisaabTheme(
 fun HisaabTheme(
     darkTheme: Boolean,
     amoled: Boolean = true,
-    accent: AccentPreset = AccentPreset.EMERALD_NOOR,
+    accent: AccentPreset = AccentPreset.SOLAR_GOLD,
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
     reduceTransparency: Boolean = false,

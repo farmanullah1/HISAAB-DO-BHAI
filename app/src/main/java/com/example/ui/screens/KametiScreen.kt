@@ -174,7 +174,7 @@ fun KametiScreen(
                     title = "No Committees Registered",
                     body = "Track monthly, weekly, or irregular committees, member turns, payout variance, and receipts.",
                     actionLabel = "Create Committee",
-                    illustrationRes = R.drawable.img_empty_kameti_prayer_1797418231726,
+                    illustrationRes = R.drawable.img_empty_liquid_gold_1798366510551,
                     actionTestTag = "empty_create_kameti_button",
                     onAction = { showAddSheet = true }
                 )

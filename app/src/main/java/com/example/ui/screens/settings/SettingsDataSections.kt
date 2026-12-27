@@ -55,6 +55,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import com.example.R
 import com.example.data.model.AccountEntity
 import com.example.data.model.AccountType
@@ -98,7 +99,7 @@ fun SettingsAccountsSectionCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             accounts.forEach { item ->
                 val color = runCatching {
-                    Color(android.graphics.Color.parseColor(item.account.colorHex))
+                    Color(item.account.colorHex.toColorInt())
                 }.getOrDefault(colors.primary)
                 val isPinned = item.account.id in pinnedWalletIds
 
@@ -614,7 +615,7 @@ fun SettingsBackupRestoreCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_vault_shield_seal_1797419573046),
+                    painter = painterResource(id = R.drawable.img_vault_seal_gold),
                     contentDescription = "Encrypted Offline Vault",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

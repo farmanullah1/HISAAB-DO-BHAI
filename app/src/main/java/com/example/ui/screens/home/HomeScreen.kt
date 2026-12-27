@@ -145,19 +145,38 @@ fun RedesignedHomeScreen(
     homeQuickActionSlots: List<com.example.core.finance.HomeQuickActionKey> = com.example.core.finance.HomeQuickActionKey.DEFAULT_SLOTS,
     onQuickActionSlot: ((com.example.core.finance.HomeQuickActionKey) -> Unit)? = null,
     ledgerBooks: List<com.example.data.model.LedgerBookEntity> = emptyList(),
+    allLedgerBooks: List<com.example.data.model.LedgerBookEntity> = ledgerBooks,
     activeLedgerId: Long = 1L,
+    budgetCycleStartDay: Int = 1,
     onSelectLedgerBook: ((Long) -> Unit)? = null,
     onCreateLedgerBook: ((name: String, iconKey: String, colorHex: String) -> Unit)? = null,
+    onUpdateLedgerBook: ((com.example.data.model.LedgerBookEntity, String, String, String) -> Unit)? = null,
+    onArchiveLedgerBook: ((com.example.data.model.LedgerBookEntity, Boolean) -> Unit)? = null,
+    onMoveAccountsToLedger: ((Set<Long>, Long, String) -> Unit)? = null,
+    paydayRules: List<com.example.data.model.PaydayRuleEntity> = emptyList(),
+    snoozedPaydayMonthKeys: Set<String> = emptySet(),
+    onExecutePaydayRule: ((com.example.data.model.PaydayRuleEntity) -> Unit)? = null,
+    onSnoozePaydayRule: ((Long) -> Unit)? = null,
+    onNavigateToPayday: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val windowClass = rememberWindowClass()
     val entranceTracker = remember { EntranceTracker() }
     var showCustomizeSheet by remember { mutableStateOf(false) }
     var showBookSwitcher by remember { mutableStateOf(false) }
+    var showBookManager by remember { mutableStateOf(false) }
     var inspectingWalletId by remember { mutableStateOf<Long?>(null) }
     var editingWallet by remember { mutableStateOf<com.example.data.model.AccountEntity?>(null) }
     var showReconcileWalletDialog by remember { mutableStateOf(false) }
     var showReservedMoneyDialog by remember { mutableStateOf(false) }
+    var reserveInitialAccountId by remember { mutableStateOf<Long?>(null) }
+    val duePaydayRules = remember(paydayRules, snoozedPaydayMonthKeys, activeLedgerId) {
+        com.example.core.finance.PaydayDueEvaluator.dueRules(
+            rules = paydayRules,
+            snoozedKeys = snoozedPaydayMonthKeys,
+            activeLedgerId = activeLedgerId
+        )
+    }
 
     val visibleSections = remember(homeSections) {
         homeSections.filter { it.visible }
@@ -206,6 +225,48 @@ fun RedesignedHomeScreen(
     val heroIncomePaisa = scopedSummary.incomePaisa
     val heroSpentPaisa = scopedSummary.expensePaisa
     val scopeName = selectedAccount?.account?.name
+
+    val heroTrendPoints = remember(scopedTransactions, heroTotalBalance, selectedAccount) {
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        val dailyNet = LongArray(7)
+        val scopedId = selectedAccount?.account?.id
+        scopedTransactions.forEach { item ->
+            val tx = item.transaction
+            if (tx.voidedAtEpochMs != null) return@forEach
+            val d = java.time.Instant.ofEpochMilli(tx.dateEpochMs).atZone(zone).toLocalDate()
+            val daysAgo = java.time.temporal.ChronoUnit.DAYS.between(d, today).toInt()
+            if (daysAgo in 0..6) {
+                val idx = 6 - daysAgo
+                val delta = when (tx.type) {
+                    com.example.data.model.TransactionType.INCOME,
+                    com.example.data.model.TransactionType.DEBT_BORROWED,
+                    com.example.data.model.TransactionType.DEBT_REPAYMENT_IN -> tx.amountPaisa
+                    com.example.data.model.TransactionType.EXPENSE,
+                    com.example.data.model.TransactionType.DEBT_LENT,
+                    com.example.data.model.TransactionType.DEBT_REPAYMENT_OUT -> -tx.amountPaisa
+                    com.example.data.model.TransactionType.TRANSFER -> when {
+                        scopedId == null -> 0L
+                        tx.toAccountId == scopedId -> tx.amountPaisa
+                        tx.fromAccountId == scopedId -> -tx.amountPaisa
+                        else -> 0L
+                    }
+                }
+                dailyNet[idx] += delta
+            }
+        }
+        val hasActivity = dailyNet.any { it != 0L }
+        if (!hasActivity) {
+            emptyList()
+        } else {
+            val totalDelta = dailyNet.sum()
+            var running = heroTotalBalance - totalDelta
+            dailyNet.map { d ->
+                running += d
+                running
+            }
+        }
+    }
 
     @Composable
     fun RenderSection(key: HomeSectionKey) {
@@ -273,7 +334,8 @@ fun RedesignedHomeScreen(
                 onAccountSelected = onAccountSelected,
                 privacyMode = privacyMode,
                 pinnedWalletIds = pinnedWalletIds,
-                onInspectWallet = { inspectingWalletId = it }
+                onInspectWallet = { inspectingWalletId = it },
+                onStaleFxClick = onUpdateAccount?.let { _ -> { acc -> editingWallet = acc } }
             )
             HomeSectionKey.MONTH_SUMMARY -> MonthSummaryCard(
                 summary = scopedSummary,
@@ -364,8 +426,28 @@ fun RedesignedHomeScreen(
                             netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null,
                             heroDateWindow = heroDateWindow,
                             onToggleHeroDateWindow = onToggleHeroDateWindow,
-                            onManageReserves = onAddReservedAmount?.let { { showReservedMoneyDialog = true } }
+                            onManageReserves = onAddReservedAmount?.let {
+                                {
+                                    reserveInitialAccountId = selectedAccount?.account?.id
+                                    showReservedMoneyDialog = true
+                                }
+                            },
+                            trendPoints = heroTrendPoints
                         )
+                    }
+
+                    if (duePaydayRules.isNotEmpty() && onExecutePaydayRule != null && onSnoozePaydayRule != null) {
+                        val firstDue = duePaydayRules.first()
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            PaydayDueBanner(
+                                rule = firstDue,
+                                extraDueCount = duePaydayRules.size - 1,
+                                privacyMode = privacyMode,
+                                onExecute = { onExecutePaydayRule(firstDue) },
+                                onEdit = { onNavigateToPayday?.invoke() },
+                                onDismiss = { onSnoozePaydayRule(firstDue.id) }
+                            )
+                        }
                     }
 
                     if (onNavigateToBackup != null && onSnoozeBackupReminder != null) {
@@ -410,8 +492,8 @@ fun RedesignedHomeScreen(
                         .fillMaxSize()
                         .widthIn(max = 600.dp)
                         .padding(horizontal = Space.l),
-                    contentPadding = PaddingValues(top = Space.xs, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(Space.m)
+                    contentPadding = PaddingValues(top = Space.s, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(Space.l)
                 ) {
                     item(key = "home_hero_card") {
                         BalanceHeroCard(
@@ -427,9 +509,29 @@ fun RedesignedHomeScreen(
                             netWorthPaisa = if (selectedAccount == null) netWorthPaisa else null,
                             heroDateWindow = heroDateWindow,
                             onToggleHeroDateWindow = onToggleHeroDateWindow,
-                            onManageReserves = onAddReservedAmount?.let { { showReservedMoneyDialog = true } },
+                            onManageReserves = onAddReservedAmount?.let {
+                                {
+                                    reserveInitialAccountId = selectedAccount?.account?.id
+                                    showReservedMoneyDialog = true
+                                }
+                            },
+                            trendPoints = heroTrendPoints,
                             modifier = Modifier.staggeredEntrance(0, entranceTracker)
                         )
+                    }
+
+                    if (duePaydayRules.isNotEmpty() && onExecutePaydayRule != null && onSnoozePaydayRule != null) {
+                        val firstDue = duePaydayRules.first()
+                        item(key = "home_payday_due_banner") {
+                            PaydayDueBanner(
+                                rule = firstDue,
+                                extraDueCount = duePaydayRules.size - 1,
+                                privacyMode = privacyMode,
+                                onExecute = { onExecutePaydayRule(firstDue) },
+                                onEdit = { onNavigateToPayday?.invoke() },
+                                onDismiss = { onSnoozePaydayRule(firstDue.id) }
+                            )
+                        }
                     }
 
                     if (onNavigateToBackup != null && onSnoozeBackupReminder != null) {
@@ -482,11 +584,34 @@ fun RedesignedHomeScreen(
                 showBookSwitcher = false
             },
             onCreateBook = onCreateLedgerBook,
+            onManageBooks = if (onUpdateLedgerBook != null && onArchiveLedgerBook != null) {
+                { showBookManager = true }
+            } else null,
             onDismiss = { showBookSwitcher = false }
         )
     }
 
+    if (showBookManager && onSelectLedgerBook != null && onCreateLedgerBook != null && onUpdateLedgerBook != null && onArchiveLedgerBook != null) {
+        com.example.ui.components.LedgerBookManagerSheet(
+            allBooks = allLedgerBooks,
+            activeLedgerId = activeLedgerId,
+            transactions = transactions.map { it.transaction },
+            budgetCycleStartDay = budgetCycleStartDay,
+            privacyMode = privacyMode,
+            onSelectBook = onSelectLedgerBook,
+            onCreateBook = onCreateLedgerBook,
+            onUpdateBook = onUpdateLedgerBook,
+            onArchiveBook = onArchiveLedgerBook,
+            onDismiss = { showBookManager = false },
+            accounts = accounts.map { it.account },
+            onMoveAccountsToLedger = onMoveAccountsToLedger
+        )
+    }
+
     inspectingWalletId?.let { walletId ->
+        val walletReserved = remember(reservedAmounts, walletId) {
+            reservedAmounts.filter { it.isActive && it.accountId == walletId }.sumOf { it.amountPaisa }
+        }
         WalletDetailSheet(
             accounts = accounts,
             initialAccountId = walletId,
@@ -498,6 +623,13 @@ fun RedesignedHomeScreen(
             onTogglePinWallet = onTogglePinWallet,
             onEditAccount = onUpdateAccount?.let { _ -> { acc -> editingWallet = acc } },
             onReconcileAccount = onReconcileAccount?.let { _ -> { showReconcileWalletDialog = true } },
+            onManageReserves = onAddReservedAmount?.let {
+                { accId ->
+                    reserveInitialAccountId = accId
+                    showReservedMoneyDialog = true
+                }
+            },
+            walletReservedPaisa = walletReserved,
             onTransactionClick = onTransactionClick,
             onDismiss = { inspectingWalletId = null }
         )
@@ -548,15 +680,19 @@ fun RedesignedHomeScreen(
         com.example.ui.components.ReservedMoneyDialog(
             reservedAmounts = reservedAmounts,
             accounts = accounts.map { it.account },
+            initialAccountId = reserveInitialAccountId,
             onAddReserve = { title, amountPaisa, note ->
-                onAddReservedAmount(title, amountPaisa, note, selectedAccount?.account?.id)
+                onAddReservedAmount(title, amountPaisa, note, reserveInitialAccountId ?: selectedAccount?.account?.id)
             },
             onAddReserveScoped = { title, amountPaisa, note, accountId ->
                 onAddReservedAmount(title, amountPaisa, note, accountId)
             },
             onToggleActive = { item -> onToggleReservedActive?.invoke(item) },
             onDelete = { item -> onDeleteReservedAmount?.invoke(item) },
-            onDismiss = { showReservedMoneyDialog = false }
+            onDismiss = {
+                showReservedMoneyDialog = false
+                reserveInitialAccountId = null
+            }
         )
     }
 }

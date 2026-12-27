@@ -85,7 +85,8 @@ fun BookSwitcherDialog(
     activeLedgerId: Long,
     onSelectBook: (Long) -> Unit,
     onCreateBook: (name: String, iconKey: String, colorHex: String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onManageBooks: (() -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
@@ -152,7 +153,9 @@ fun BookSwitcherDialog(
                 if (!showCreateInput) {
                     TextButton(
                         onClick = { showCreateInput = true },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Sizes.minTouch)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -204,8 +207,26 @@ fun BookSwitcherDialog(
                 }
             }
         },
+        dismissButton = if (onManageBooks != null) {
+            {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        onManageBooks()
+                    },
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("book_switcher_manage_button")
+                ) {
+                    Text("Manage Books")
+                }
+            }
+        } else null,
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
                 Text(stringResource(R.string.action_done))
             }
         }

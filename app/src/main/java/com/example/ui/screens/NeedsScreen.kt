@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -218,7 +218,7 @@ fun NeedsScreen(
                             title = "Nothing on your wishlist yet",
                             description = "Track planned purchases with estimated prices without affecting your real balances.",
                             actionTitle = "+ Add Item",
-                            illustrationRes = R.drawable.img_empty_goals_1797418232835,
+                            illustrationRes = R.drawable.img_empty_liquid_gold_1798366510551,
                             actionTestTag = "empty_add_need_button",
                             onAction = { showAddDialog = true }
                         )
@@ -249,7 +249,7 @@ fun NeedsScreen(
                                     } else {
                                         trimmed
                                     }
-                                    val uri = Uri.parse(fixedUrl)
+                                    val uri = fixedUrl.toUri()
                                     require(!uri.host.isNullOrBlank()) { "Invalid link address." }
                                     val intent = Intent(Intent.ACTION_VIEW, uri)
                                     val ok = com.example.ui.util.startActivitySafelyCompat(context, intent)

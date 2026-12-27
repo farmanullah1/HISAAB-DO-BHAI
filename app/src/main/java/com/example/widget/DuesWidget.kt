@@ -70,6 +70,14 @@ private fun DuesContent(context: Context, data: DuesWidgetData, privacy: WidgetP
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(
+                modifier = GlanceModifier
+                    .width(6.dp)
+                    .height(6.dp)
+                    .background(palette.accent)
+                    .cornerRadius(3.dp)
+            ) {}
+            Spacer(GlanceModifier.width(6.dp))
             Text(
                 text = context.getString(R.string.widget_dues_title),
                 style = TextStyle(color = palette.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold),
@@ -77,20 +85,24 @@ private fun DuesContent(context: Context, data: DuesWidgetData, privacy: WidgetP
             )
             Box(
                 modifier = GlanceModifier
-                    .background(palette.rowHighlight)
+                    .background(if (data.overdueCount > 0) palette.accentContainer else palette.rowHighlight)
                     .cornerRadius(10.dp)
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = data.dueCount.toString(),
-                    style = TextStyle(color = palette.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    style = TextStyle(
+                        color = if (data.overdueCount > 0) palette.onAccentContainer else palette.onPrimaryContainer,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 )
             }
         }
 
         if (data.overdueCount > 0) {
             Text(
-                text = context.getString(R.string.widget_dues_overdue, data.overdueCount),
+                text = context.resources.getQuantityString(R.plurals.widget_dues_overdue, data.overdueCount, data.overdueCount),
                 style = TextStyle(color = palette.warning, fontSize = 11.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1
             )

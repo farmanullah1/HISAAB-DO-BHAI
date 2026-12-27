@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/widget_preview_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:padding="14dp"
+    tools:ignore="Overdraw">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -15,7 +17,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Available balance"
+            android:text="@string/widget_preview_available_balance"
             android:textColor="@color/widget_preview_subtext"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -23,7 +25,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="+ Expense"
+            android:text="@string/widget_preview_plus_expense"
             android:textColor="@color/widget_preview_primary"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -33,7 +35,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="₨ ••••"
+        android:text="@string/widget_preview_masked_amount"
         android:textColor="@color/widget_preview_text"
         android:textSize="20sp"
         android:textStyle="bold" />
@@ -48,14 +50,14 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="In ₨ ••••"
+            android:text="@string/widget_preview_in_masked"
             android:textColor="@color/widget_preview_income"
             android:textSize="11sp" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Out ₨ ••••"
+            android:text="@string/widget_preview_out_masked"
             android:textColor="@color/widget_preview_expense"
             android:textSize="11sp" />
     </LinearLayout>
@@ -64,7 +66,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Groceries budget · 64%"
+        android:text="@string/widget_preview_budget_sample"
         android:textColor="@color/widget_preview_subtext"
         android:textSize="11sp" />
 </LinearLayout>

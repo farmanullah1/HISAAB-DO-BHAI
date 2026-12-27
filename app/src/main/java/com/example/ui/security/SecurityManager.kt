@@ -17,6 +17,7 @@ import android.util.Base64
 import android.view.WindowManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.work.WorkManager
 import com.example.core.finance.android.FinanceReminderScheduler
 import com.example.data.database.HisaabDatabase
@@ -167,7 +168,7 @@ class SecurityManager internal constructor(
     }
 
     fun setLockTimeoutPreset(preset: VaultLockTimeoutPreset) {
-        prefs.edit().putString(KEY_LOCK_TIMEOUT_PRESET, preset.name).apply()
+        prefs.edit { putString(KEY_LOCK_TIMEOUT_PRESET, preset.name) }
         _lockTimeoutPreset.value = preset
     }
 
@@ -192,13 +193,14 @@ class SecurityManager internal constructor(
     private fun migrateLegacyPlaintextPinIfPresent() {
         synchronized(pinLock) {
             val legacyPin = prefs.getString(KEY_LEGACY_PLAINTEXT_PIN, null) ?: return
-            val editor = prefs.edit().remove(KEY_LEGACY_PLAINTEXT_PIN)
-            if (VaultPinCodec.isValidPinFormat(legacyPin) && prefs.getString(KEY_PIN_HASH, null).isNullOrBlank()) {
-                editor.putString(KEY_PIN_HASH, VaultPinCodec.hashPin(legacyPin, pinIterations))
-                editor.putInt(KEY_PIN_LENGTH, legacyPin.length)
-                editor.putInt(KEY_PIN_ITERATIONS, pinIterations)
+            prefs.edit {
+                remove(KEY_LEGACY_PLAINTEXT_PIN)
+                if (VaultPinCodec.isValidPinFormat(legacyPin) && prefs.getString(KEY_PIN_HASH, null).isNullOrBlank()) {
+                    putString(KEY_PIN_HASH, VaultPinCodec.hashPin(legacyPin, pinIterations))
+                    putInt(KEY_PIN_LENGTH, legacyPin.length)
+                    putInt(KEY_PIN_ITERATIONS, pinIterations)
+                }
             }
-            editor.apply()
         }
     }
 
@@ -206,14 +208,14 @@ class SecurityManager internal constructor(
         if (rawUntilMs <= 0L) return 0L
         val now = wallClockMs()
         if (now >= rawUntilMs) {
-            prefs.edit().putLong(KEY_LOCKOUT_UNTIL_MS, 0L).apply()
+            prefs.edit { putLong(KEY_LOCKOUT_UNTIL_MS, 0L) }
             return 0L
         }
         val diff = rawUntilMs - now
         if (diff > MAX_LOCKOUT_MS) {
             // Protect against manual/system wall clock jumping backward
             val clamped = now + MAX_LOCKOUT_MS
-            prefs.edit().putLong(KEY_LOCKOUT_UNTIL_MS, clamped).apply()
+            prefs.edit { putLong(KEY_LOCKOUT_UNTIL_MS, clamped) }
             return clamped
         }
         return rawUntilMs
@@ -332,12 +334,12 @@ class SecurityManager internal constructor(
             val recordedIter = prefs.getInt(KEY_PIN_ITERATIONS, 0)
             if (actualIter < pinIterations) {
                 val upgradedHash = VaultPinCodec.hashPin(pin, pinIterations)
-                prefs.edit()
-                    .putString(KEY_PIN_HASH, upgradedHash)
-                    .putInt(KEY_PIN_ITERATIONS, pinIterations)
-                    .apply()
+                prefs.edit {
+                    putString(KEY_PIN_HASH, upgradedHash)
+                    putInt(KEY_PIN_ITERATIONS, pinIterations)
+                }
             } else if (recordedIter != actualIter) {
-                prefs.edit().putInt(KEY_PIN_ITERATIONS, actualIter).apply()
+                prefs.edit { putInt(KEY_PIN_ITERATIONS, actualIter) }
             }
             clearFailedAttemptState()
             PinVerificationResult.Success
@@ -345,10 +347,10 @@ class SecurityManager internal constructor(
             val nextFailures = _failedAttempts.value + 1
             val cooldownMs = lockoutDurationForFailures(nextFailures)
             val untilMs = if (cooldownMs > 0L) wallClockMs() + cooldownMs else 0L
-            prefs.edit()
-                .putInt(KEY_FAILED_ATTEMPTS, nextFailures)
-                .putLong(KEY_LOCKOUT_UNTIL_MS, untilMs)
-                .apply()
+            prefs.edit {
+                putInt(KEY_FAILED_ATTEMPTS, nextFailures)
+                putLong(KEY_LOCKOUT_UNTIL_MS, untilMs)
+            }
             _failedAttempts.value = nextFailures
             _lockoutUntilEpochMs.value = untilMs
             if (cooldownMs > 0L) {
@@ -366,10 +368,10 @@ class SecurityManager internal constructor(
     }
 
     private fun clearFailedAttemptState() {
-        prefs.edit()
-            .putInt(KEY_FAILED_ATTEMPTS, 0)
-            .putLong(KEY_LOCKOUT_UNTIL_MS, 0L)
-            .apply()
+        prefs.edit {
+            putInt(KEY_FAILED_ATTEMPTS, 0)
+            putLong(KEY_LOCKOUT_UNTIL_MS, 0L)
+        }
         _failedAttempts.value = 0
         _lockoutUntilEpochMs.value = 0L
     }
@@ -381,14 +383,14 @@ class SecurityManager internal constructor(
     fun setVaultPin(newPin: String) = synchronized(pinLock) {
         require(VaultPinCodec.isValidPinFormat(newPin)) { "Vault PIN must be 4 to 6 numeric digits" }
         val hash = VaultPinCodec.hashPin(newPin, pinIterations)
-        prefs.edit()
-            .remove(KEY_LEGACY_PLAINTEXT_PIN)
-            .putString(KEY_PIN_HASH, hash)
-            .putInt(KEY_PIN_LENGTH, newPin.length)
-            .putInt(KEY_PIN_ITERATIONS, pinIterations)
-            .putInt(KEY_FAILED_ATTEMPTS, 0)
-            .putLong(KEY_LOCKOUT_UNTIL_MS, 0L)
-            .apply()
+        prefs.edit {
+            remove(KEY_LEGACY_PLAINTEXT_PIN)
+            putString(KEY_PIN_HASH, hash)
+            putInt(KEY_PIN_LENGTH, newPin.length)
+            putInt(KEY_PIN_ITERATIONS, pinIterations)
+            putInt(KEY_FAILED_ATTEMPTS, 0)
+            putLong(KEY_LOCKOUT_UNTIL_MS, 0L)
+        }
         _pinLength.value = newPin.length
         _failedAttempts.value = 0
         _lockoutUntilEpochMs.value = 0L
@@ -403,7 +405,7 @@ class SecurityManager internal constructor(
         if (enabled && !hasVaultPin()) {
             return false
         }
-        prefs.edit().putBoolean(KEY_LOCK_ENABLED, enabled).apply()
+        prefs.edit { putBoolean(KEY_LOCK_ENABLED, enabled) }
         _isLockConfigured.value = enabled
         if (!enabled) {
             _isLocked.value = false
@@ -413,12 +415,12 @@ class SecurityManager internal constructor(
     }
 
     fun setBiometricEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply()
+        prefs.edit { putBoolean(KEY_BIOMETRIC_ENABLED, enabled) }
         _isBiometricEnabled.value = enabled
     }
 
     fun setFlagSecureEnabled(activity: Activity?, enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_FLAG_SECURE_ENABLED, enabled).apply()
+        prefs.edit { putBoolean(KEY_FLAG_SECURE_ENABLED, enabled) }
         _isFlagSecureEnabled.value = enabled
         activity?.let { applyFlagSecure(it, enabled) }
     }
@@ -552,6 +554,7 @@ class SecurityManager internal constructor(
      * clears all database tables, local receipt/export/statement files, background finance reminders,
      * and app/security preferences, then resets the app lock cleanly.
      */
+    @android.annotation.SuppressLint("ApplySharedPref")
     suspend fun eraseVaultAndReset(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             cancelBiometricPrompt()
@@ -572,9 +575,10 @@ class SecurityManager internal constructor(
                 }
             }
 
-            context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-            context.getSharedPreferences("prayer_alarm_codes", Context.MODE_PRIVATE).edit().clear().commit()
-            prefs.edit().clear().commit()
+            // Intentional synchronous commit() on IO dispatcher to guarantee wipe persistence before reset completes.
+            context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE).edit(commit = true) { clear() }
+            context.getSharedPreferences("prayer_alarm_codes", Context.MODE_PRIVATE).edit(commit = true) { clear() }
+            prefs.edit(commit = true) { clear() }
 
             backgroundElapsedMs = 0L
             _isLocked.value = false

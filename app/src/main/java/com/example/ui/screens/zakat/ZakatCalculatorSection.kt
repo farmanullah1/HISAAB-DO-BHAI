@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,10 +54,14 @@ import com.example.core.money.PkrFormatter
 import com.example.core.zakat.NisabCalculator
 import com.example.core.zakat.ZakatProgressCalculator
 import com.example.core.zakat.ZakatProgressSnapshot
+import com.example.core.zakat.ZakatYearComparisonPoint
 import com.example.data.model.ZakatCalculationEntity
+import com.example.R
+import com.example.ui.charts.ZakatHistoryComparisonChart
 import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.GlassProgress
 import com.example.ui.components.InlineErrorText
+import com.example.ui.components.SanctuaryHeroBanner
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
@@ -76,6 +81,7 @@ fun ZakatCalculatorContent(
     privacyMode: Boolean,
     zakatProgress: ZakatProgressSnapshot = ZakatProgressCalculator.calculate(emptyList(), emptyList()),
     recentCalculations: List<ZakatCalculationEntity> = emptyList(),
+    comparisonPoints: List<ZakatYearComparisonPoint> = emptyList(),
     onSaveSnapshot: (ZakatCalculationEntity) -> Unit,
     onPayZakatNow: ((Long, Long?) -> Unit)? = null
 ) {
@@ -113,6 +119,16 @@ fun ZakatCalculatorContent(
             contentPadding = PaddingValues(horizontal = if (isWideScreen) 24.dp else 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item(key = "zakat_hero_banner") {
+                SanctuaryHeroBanner(
+                    imageRes = R.drawable.img_hero_zakat_gold_1798366490936,
+                    title = "Zakat & Nisab",
+                    subtitle = "Private offline calculation with Gold & Silver standards",
+                    icon = Icons.Default.Balance,
+                    height = 116.dp,
+                    badgeLabel = if (isSilverStandard) "Silver" else "Gold"
+                )
+            }
             if (zakatProgress.latestCalculation != null) {
                 item(key = "zakat_fulfillment_progress") {
                     ZakatFulfillmentProgressCard(
@@ -488,6 +504,15 @@ fun ZakatCalculatorContent(
                             color = textColor.copy(alpha = 0.78f)
                         )
                     }
+                }
+            }
+
+            if (comparisonPoints.isNotEmpty()) {
+                item(key = "zakat_yoy_comparison_chart") {
+                    ZakatHistoryComparisonChart(
+                        points = comparisonPoints,
+                        privacyMode = privacyMode
+                    )
                 }
             }
 

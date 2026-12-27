@@ -47,11 +47,15 @@ class LedgerFilterStateHolder(
     var customEndDate by mutableStateOf(java.time.LocalDate.now())
     var selectedTag by mutableStateOf(initialTag)
     var selectedTxId by mutableStateOf<Long?>(null)
+    var onlyUncategorized by mutableStateOf(false)
+    var onlyMissingReceipts by mutableStateOf(false)
 
     var isSelectionMode by mutableStateOf(false)
     var batchSelectedIds by mutableStateOf<Set<Long>>(emptySet())
     var showBatchTagDialog by mutableStateOf(false)
+    var showBatchCategoryDialog by mutableStateOf(false)
     var showBatchDeleteConfirm by mutableStateOf(false)
+    var showBatchMoveBookDialog by mutableStateOf(false)
     var showImportDialog by mutableStateOf(false)
     var showExportDialog by mutableStateOf(false)
     var showMoreFiltersSheet by mutableStateOf(false)
@@ -63,7 +67,9 @@ class LedgerFilterStateHolder(
             selectedCategoryFilter != null ||
             selectedAccountId != null ||
             selectedDateWindow != DateWindowFilter.ALL ||
-            selectedTag != null
+            selectedTag != null ||
+            onlyUncategorized ||
+            onlyMissingReceipts
     }
 
     val advancedFilterCount: Int by derivedStateOf {
@@ -72,7 +78,7 @@ class LedgerFilterStateHolder(
             selectedAccountId,
             selectedDateWindow.takeIf { it != DateWindowFilter.ALL },
             selectedTag
-        ).size
+        ).size + (if (onlyUncategorized) 1 else 0) + (if (onlyMissingReceipts) 1 else 0)
     }
 
     fun resetAllFilters() {
@@ -83,6 +89,8 @@ class LedgerFilterStateHolder(
         selectedAccountId = null
         selectedDateWindow = DateWindowFilter.ALL
         selectedTag = null
+        onlyUncategorized = false
+        onlyMissingReceipts = false
     }
 
     fun exitSelectionMode() {
@@ -195,7 +203,10 @@ internal fun filterAndGroupTransactions(
     cutoffStartMs: Long?,
     cutoffEndMs: Long? = null,
     tag: String?,
-    locale: Locale
+    locale: Locale,
+    onlyUncategorized: Boolean = false,
+    onlyMissingReceipts: Boolean = false,
+    receiptTxIds: Set<Long> = emptySet()
 ): LedgerComputedState {
     val dateFmt = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", locale)
     val q = query.trim()
@@ -220,7 +231,12 @@ internal fun filterAndGroupTransactions(
         val matchesDate = (cutoffStartMs == null || tx.dateEpochMs >= cutoffStartMs) &&
             (cutoffEndMs == null || tx.dateEpochMs <= cutoffEndMs)
         val matchesTag = tag == null || tag in parsed.tags
-        matchesQuery && matchesType && matchesCategory && matchesAccount && matchesDate && matchesTag
+        val matchesUncategorized = !onlyUncategorized ||
+            (tx.type != TransactionType.TRANSFER && tx.categoryId == null && item.categoryName.isNullOrBlank())
+        val matchesMissingReceipt = !onlyMissingReceipts ||
+            (tx.type == TransactionType.EXPENSE && tx.id !in receiptTxIds && tx.receiptPath.isNullOrBlank())
+        matchesQuery && matchesType && matchesCategory && matchesAccount &&
+            matchesDate && matchesTag && matchesUncategorized && matchesMissingReceipt
     }
     val grouped = filtered.groupBy { item ->
         runCatching {

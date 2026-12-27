@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Hisaab Do Bhai</string>
 
     <!-- Navigation Labels -->
@@ -119,12 +119,18 @@
     <string name="widget_needs_title">What I Need</string>
     <string name="widget_needs_empty">Nothing to buy</string>
     <string name="widget_need_hidden">Item (hidden)</string>
-    <string name="widget_more">+%1$d more</string>
+    <plurals name="widget_more">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
     <string name="widget_dues_name">Dues This Week</string>
     <string name="widget_dues_desc">Shows upcoming and overdue payments this week</string>
     <string name="widget_dues_title">Due this week</string>
     <string name="widget_dues_empty">Nothing due this week</string>
-    <string name="widget_dues_overdue">%1$d overdue</string>
+    <plurals name="widget_dues_overdue">
+        <item quantity="one">%1$d overdue</item>
+        <item quantity="other">%1$d overdue</item>
+    </plurals>
     <string name="widget_quick_add_name">Quick Add</string>
     <string name="widget_quick_add_desc">Quick shortcuts to add expense, income, transfer, or debt</string>
     <string name="widget_balance_budget_name">Balance &amp; Budget Pace</string>
@@ -161,7 +167,10 @@
     <!-- Finance Reminders -->
     <string name="finance_reminders_channel_name">Finance Reminders</string>
     <string name="finance_reminders_channel_desc">Daily reminders for bills, debts, and payments due today</string>
-    <string name="finance_reminder_title_generic">You have %1$d items due today</string>
+    <plurals name="finance_reminder_title_generic">
+        <item quantity="one">You have %1$d item due today</item>
+        <item quantity="other">You have %1$d items due today</item>
+    </plurals>
     <string name="finance_reminder_body_generic">Tap to review your dues in Hisaab</string>
     <string name="finance_reminder_setting_title">Daily dues reminder</string>
     <string name="finance_reminder_setting_sub">Notify every morning about bills, debts, and committees due today</string>
@@ -174,8 +183,6 @@
     <string name="settings_language_subtitle" formatted="false">Switch instantly between English, Urdu (RTL), and Roman Urdu — 100% offline.</string>
     <string name="settings_appearance_section">APPEARANCE &amp; THEME</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_recurring_rules">Recurring Bills &amp; Income</string>
-    <string name="settings_recurring_rules_sub">Manage scheduled rent, salary, and utility templates</string>
 
     <!-- Onboarding -->
     <string name="onboarding_greeting">Assalam-o-Alaikum</string>
@@ -189,8 +196,6 @@
     <string name="onboarding_get_started">Get Started</string>
 
     <!-- Budgets & Envelopes -->
-    <string name="budget_section_title">Monthly Budgets</string>
-    <string name="budget_edit_title">Edit Monthly Budget</string>
     <string name="budget_rollover_label">Roll over unused balance</string>
     <string name="budget_rollover_sub">Carry leftover funds into next month\'s envelope</string>
     <string name="budget_carryover_chip">+%1$s rolled over</string>
@@ -199,7 +204,6 @@
     <!-- Backup Reminder -->
     <string name="backup_reminder_action">Back Up Now</string>
     <string name="backup_reminder_snooze">Remind Next Month</string>
-    <string name="backup_passphrase_strength">Passphrase strength: %1$s</string>
 
     <!-- Recurring Rules -->
     <string name="recurring_screen_title">Recurring Rules</string>
@@ -211,11 +215,9 @@
     <string name="recurring_log_now">Log Now</string>
 
     <!-- Date Range & Reserved -->
-    <string name="filter_custom_range">Custom</string>
     <string name="reserved_scope_all">All wallets</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
-    <string name="action_delete">Delete</string>
 
     <!-- Room v9 Features & Customizations -->
     <string name="action_done">Done</string>
@@ -249,7 +251,10 @@
     <string name="settings_privacy_alerts_section">Privacy &amp; Quiet Hours</string>
     <string name="settings_masked_wallets_title">Masked wallets</string>
     <string name="settings_masked_wallets_none">All wallet balances visible</string>
-    <string name="settings_masked_wallets_count">%1$d wallet(s) hidden behind ••••</string>
+    <plurals name="settings_masked_wallets_count">
+        <item quantity="one">%1$d wallet hidden behind ••••</item>
+        <item quantity="other">%1$d wallets hidden behind ••••</item>
+    </plurals>
     <string name="settings_masked_wallets_dialog_sub">Selected wallets stay hidden on Home until unlocked or toggled.</string>
     <string name="settings_quiet_hours">Quiet hours</string>
     <string name="settings_quiet_bypass_prayer_title">Allow prayer alerts in quiet hours</string>
@@ -272,11 +277,16 @@
     <string name="payday_add_rule">Add Payday Rule</string>
     <string name="payday_empty">No payday rules yet. Split salary into envelopes automatically when you tap Run Now.</string>
     <string name="payday_run_now">Run Now</string>
+    <string name="payday_to_bill_rule">Bill Rule</string>
+    <string name="payday_bill_dialog_title">Create Recurring Bill Rule</string>
 
     <string name="csv_import_title">Import Bank CSV</string>
     <string name="csv_import_subtitle">Zero-permission offline import with duplicate detection.</string>
     <string name="csv_pick_file">Choose CSV file</string>
-    <string name="csv_preview_summary">%1$d new · %2$d duplicates · %3$d skipped</string>
+    <plurals name="csv_preview_summary">
+        <item quantity="one">%1$d new · %2$d duplicate · %3$d skipped</item>
+        <item quantity="other">%1$d new · %2$d duplicates · %3$d skipped</item>
+    </plurals>
     <string name="csv_duplicate_badge">Duplicate</string>
     <string name="csv_import_commit">Import %1$d</string>
 
@@ -288,13 +298,19 @@
     <string name="warranty_edit_title">Edit Warranty</string>
     <string name="warranty_none">No warranty date</string>
     <string name="warranty_expired">Warranty expired</string>
-    <string name="warranty_expiring_days">Expires in %1$d day(s)</string>
+    <plurals name="warranty_expiring_days">
+        <item quantity="one">Expires in %1$d day</item>
+        <item quantity="other">Expires in %1$d days</item>
+    </plurals>
     <string name="warranty_until">Valid until %1$s</string>
 
     <string name="ramadan_title">Ramadan &amp; Qada</string>
-    <string name="ramadan_subtitle">Hijri year %1$d planner</string>
+    <string name="ramadan_subtitle" tools:ignore="PluralsCandidate">Hijri year %1$d planner</string>
     <string name="ramadan_active_now">Ramadan Mubarak! Track giving and prayers.</string>
-    <string name="ramadan_days_left">%1$d days until Ramadan</string>
+    <plurals name="ramadan_days_left">
+        <item quantity="one">%1$d day until Ramadan</item>
+        <item quantity="other">%1$d days until Ramadan</item>
+    </plurals>
     <string name="fitrana_calculator_title">Fitrana Calculator</string>
     <string name="fitrana_household_count">Household members</string>
     <string name="fitrana_rate_label">Rate per person (PKR)</string>
@@ -318,4 +334,34 @@
     <string name="shortcut_forecast_long">Cashflow Forecast</string>
     <string name="shortcut_prayer_short">Prayer</string>
     <string name="shortcut_prayer_long">Prayer Times</string>
+
+    <!-- Widget Preview Layouts -->
+    <string name="widget_preview_available_balance">Available balance</string>
+    <string name="widget_preview_plus_expense">+ Expense</string>
+    <string name="widget_preview_masked_amount">₨ ••••</string>
+    <string name="widget_preview_in_masked">In ₨ ••••</string>
+    <string name="widget_preview_out_masked">Out ₨ ••••</string>
+    <string name="widget_preview_budget_sample">Groceries budget · 64%</string>
+    <string name="widget_preview_dues_title">Due this week</string>
+    <string name="widget_preview_dues_count">2</string>
+    <string name="widget_preview_dues_row1">Bill due · Electricity · ₨ ••••</string>
+    <string name="widget_preview_dues_row2">Kameti due · Monthly slot · ₨ ••••</string>
+    <string name="widget_preview_needs_title">What I Need</string>
+    <string name="widget_preview_needs_count">3</string>
+    <string name="widget_preview_needs_row1">•  Milk and tea</string>
+    <string name="widget_preview_needs_row2">•  Notebooks</string>
+    <string name="widget_preview_needs_row3">•  Medicine</string>
+    <string name="widget_preview_asr_jamaat">Asr jamaat</string>
+    <string name="widget_preview_asr_time">4:45 PM</string>
+    <string name="widget_preview_mosque_sample">Masjid Bilal</string>
+    <string name="widget_preview_expense">Expense</string>
+    <string name="widget_preview_income">Income</string>
+    <string name="widget_preview_transfer">Transfer</string>
+    <string name="widget_preview_karz">Karz</string>
+    <string name="widget_preview_today_title">Karachi · Today\'s Namaz</string>
+    <string name="widget_preview_fajr_row">Fajr   5:19 AM  ·  5:45 AM Masjid Bilal</string>
+    <string name="widget_preview_dhuhr_row">Dhuhr  12:16 PM  ·  1:30 PM Masjid Bilal</string>
+    <string name="widget_preview_asr_row">▶ Asr  4:19 PM  ·  4:45 PM Masjid Bilal</string>
+    <string name="widget_preview_maghrib_row">Maghrib 5:55 PM  ·  5:58 PM Masjid Bilal</string>
+    <string name="widget_preview_isha_row">Isha   7:12 PM  ·  8:00 PM Masjid Bilal</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -90,6 +92,8 @@ fun RecurringRulesScreen(
     onDeleteRule: (RecurringRuleEntity) -> Unit,
     onLogNow: (RecurringRuleEntity) -> Unit = {},
     onNavigateBack: () -> Unit,
+    driftThresholdPercent: Int = 15,
+    onSelectDriftThreshold: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -138,6 +142,7 @@ fun RecurringRulesScreen(
                     title = stringResource(R.string.recurring_empty_title),
                     body = stringResource(R.string.recurring_empty_body),
                     actionLabel = stringResource(R.string.recurring_add_rule),
+                    illustrationRes = R.drawable.img_empty_liquid_gold_1798366510551,
                     onAction = { showAddDialog = true },
                     actionTestTag = "recurring_empty_add_button"
                 )
@@ -155,6 +160,66 @@ fun RecurringRulesScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(Space.m)
                 ) {
+                    if (onSelectDriftThreshold != null) {
+                        item(key = "drift_threshold_presets") {
+                            Surface(
+                                shape = RoundedCornerShape(Radius.m),
+                                color = HisaabTheme.glass.subtleFill,
+                                border = BorderStroke(1.dp, HisaabTheme.glass.borderEdge),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("recurring_drift_threshold_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
+                                    verticalArrangement = Arrangement.spacedBy(Space.xs)
+                                ) {
+                                    Text(
+                                        text = "CSV Bill Drift Alert Threshold",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.ink
+                                    )
+                                    Text(
+                                        text = "Flag imported bills that jump above budgeted amount by at least $driftThresholdPercent%.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkSecondary
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                                    ) {
+                                        listOf(5, 10, 15, 25).forEach { pct ->
+                                            val selected = driftThresholdPercent == pct
+                                            Surface(
+                                                shape = RoundedCornerShape(Radius.pill),
+                                                color = if (selected) colors.primaryContainer else HisaabTheme.glass.cardFill,
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.5.dp else 1.dp,
+                                                    color = if (selected) colors.primary else HisaabTheme.glass.borderEdge
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = Sizes.minTouch)
+                                                    .clip(RoundedCornerShape(Radius.pill))
+                                                    .clickable { onSelectDriftThreshold(pct) }
+                                                    .testTag("recurring_drift_preset_$pct")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = "$pct%",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (selected) colors.onPrimaryContainer else colors.ink
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     items(orderedRules, key = { it.id }) { rule ->
                         val isHighlighted = highlightRuleId != null && rule.id == highlightRuleId
                         val isIncome = rule.type == TransactionType.INCOME

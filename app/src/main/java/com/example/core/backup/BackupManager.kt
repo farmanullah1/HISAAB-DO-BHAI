@@ -34,7 +34,7 @@ data class BackupRestoreSummary(
 
 object BackupManager {
     private const val SUPPORTED_FORMAT_VERSION = 1
-    private const val SUPPORTED_MAX_SCHEMA_VERSION = 9
+    private const val SUPPORTED_MAX_SCHEMA_VERSION = 11
 
     private fun sha256(data: ByteArray): String {
         val md = MessageDigest.getInstance("SHA-256")

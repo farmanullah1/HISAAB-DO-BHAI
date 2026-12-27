@@ -7,11 +7,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -127,14 +127,14 @@ class FinanceReminderWorker(
                     val pendingIntent = PendingIntent.getActivity(
                         context,
                         101,
-                        Intent(Intent.ACTION_VIEW, Uri.parse("hisaab://dues"))
+                        Intent(Intent.ACTION_VIEW, "hisaab://dues".toUri())
                             .setClass(context, MainActivity::class.java)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
 
                     val count = dues.size
-                    val genericTitle = context.getString(R.string.finance_reminder_title_generic, count)
+                    val genericTitle = context.resources.getQuantityString(R.plurals.finance_reminder_title_generic, count, count)
                     val genericBody = context.getString(R.string.finance_reminder_body_generic)
 
                     val publicNotif = NotificationCompat.Builder(context, FinanceReminderScheduler.CHANNEL_ID)

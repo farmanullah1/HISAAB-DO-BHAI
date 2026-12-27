@@ -1,6 +1,5 @@
 package com.example.ui.screens.home
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,11 +32,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.theme.Elev
+import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabIcons
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
+import com.example.ui.theme.hisaabGlass
 
 @Composable
 fun HomeTopBar(
@@ -54,7 +55,6 @@ fun HomeTopBar(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
-    val glass = HisaabTheme.glass
 
     Row(
         modifier = modifier
@@ -110,15 +110,16 @@ fun HomeTopBar(
             }
         }
 
-        Surface(
-            shape = CircleShape,
-            color = glass.subtleFill,
-            border = BorderStroke(1.dp, glass.borderEdge)
+        Row(
+            modifier = Modifier
+                .hisaabGlass(
+                    shape = CircleShape,
+                    variant = GlassVariant.Chrome,
+                    elevation = Elev.card
+                )
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 IconButton(
                     onClick = onOpenSearch,
                     modifier = Modifier
@@ -163,4 +164,3 @@ fun HomeTopBar(
             }
         }
     }
-}

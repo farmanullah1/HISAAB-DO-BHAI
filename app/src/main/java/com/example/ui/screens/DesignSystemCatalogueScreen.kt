@@ -88,7 +88,7 @@ fun DesignSystemCatalogueScreen(
     var previewAmoled by remember { mutableStateOf(false) }
     var previewReduceTransparency by remember { mutableStateOf(false) }
     var previewReduceMotion by remember { mutableStateOf(false) }
-    var previewAccent by remember { mutableStateOf(AccentPreset.EMERALD_NOOR) }
+    var previewAccent by remember { mutableStateOf(AccentPreset.SOLAR_GOLD) }
 
     HisaabTheme(
         mode = if (previewDark) ThemeMode.DARK else ThemeMode.LIGHT,

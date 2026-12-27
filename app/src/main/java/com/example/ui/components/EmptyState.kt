@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.Elev
 import com.example.ui.theme.HisaabTheme
 import com.example.ui.theme.LocalReduceMotion
 import com.example.ui.theme.Radius
@@ -52,7 +54,8 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     illustrationRes: Int? = null,
-    actionTestTag: String = "empty_state_action"
+    actionTestTag: String = "empty_state_action",
+    secondaryActions: (@Composable () -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
@@ -172,6 +175,10 @@ fun EmptyState(
             ) {
                 Text(text = actionLabel)
             }
+        }
+        if (secondaryActions != null) {
+            Spacer(Modifier.height(Space.s))
+            secondaryActions()
         }
     }
 }

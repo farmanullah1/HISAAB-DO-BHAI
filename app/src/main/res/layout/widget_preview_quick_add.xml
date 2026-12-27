@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/widget_preview_bg"
     android:orientation="horizontal"
     android:gravity="center"
-    android:padding="8dp">
+    android:padding="8dp"
+    tools:ignore="Overdraw">
 
     <TextView
         android:layout_width="0dp"
@@ -14,7 +16,7 @@
         android:layout_marginEnd="4dp"
         android:background="@color/widget_preview_expense"
         android:gravity="center"
-        android:text="Expense"
+        android:text="@string/widget_preview_expense"
         android:textColor="@color/white"
         android:textSize="12sp"
         android:textStyle="bold" />
@@ -26,7 +28,7 @@
         android:layout_marginEnd="4dp"
         android:background="@color/widget_preview_income"
         android:gravity="center"
-        android:text="Income"
+        android:text="@string/widget_preview_income"
         android:textColor="@color/white"
         android:textSize="12sp"
         android:textStyle="bold" />
@@ -38,7 +40,7 @@
         android:layout_marginEnd="4dp"
         android:background="@color/widget_preview_transfer"
         android:gravity="center"
-        android:text="Transfer"
+        android:text="@string/widget_preview_transfer"
         android:textColor="@color/white"
         android:textSize="12sp"
         android:textStyle="bold" />
@@ -49,7 +51,7 @@
         android:layout_weight="1"
         android:background="@color/widget_preview_debt"
         android:gravity="center"
-        android:text="Karz"
+        android:text="@string/widget_preview_karz"
         android:textColor="@color/white"
         android:textSize="12sp"
         android:textStyle="bold" />

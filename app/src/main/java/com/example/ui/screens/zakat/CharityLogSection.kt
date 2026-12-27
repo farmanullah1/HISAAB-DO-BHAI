@@ -105,7 +105,7 @@ fun CharityLogContent(
                         title = "No Charity or Sadqah Recorded",
                         body = "Record and keep private logs of your Zakat, Sadqah, Fitrana, and Khairat disbursements.",
                         actionLabel = "Record Charity Payment",
-                        illustrationRes = R.drawable.img_empty_kameti_prayer_1797418231726,
+                        illustrationRes = R.drawable.img_empty_liquid_gold_1798366510551,
                         actionTestTag = "empty_record_charity_button",
                         onAction = onAddClick
                     )

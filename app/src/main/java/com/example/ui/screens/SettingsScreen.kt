@@ -93,7 +93,7 @@ fun SettingsScreen(
     recurringRules: List<RecurringRuleEntity>,
     themeMode: ThemeMode = ThemeMode.LIGHT,
     amoledMode: Boolean = true,
-    accentPreset: AccentPreset = AccentPreset.EMERALD_NOOR,
+    accentPreset: AccentPreset = AccentPreset.SOLAR_GOLD,
     useWallpaperColors: Boolean = false,
     reduceMotion: Boolean = false,
     reduceTransparency: Boolean = false,
@@ -161,6 +161,8 @@ fun SettingsScreen(
     onNavigateToRecurringRules: (() -> Unit)? = null,
     onReconcileAccount: ((accountId: Long, diffPaisa: Long, note: String) -> Unit)? = null,
     pinnedWalletIds: Set<Long> = emptySet(),
+    openBackupOnStart: Boolean = false,
+    onBackupShortcutHandled: () -> Unit = {},
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -199,6 +201,13 @@ fun SettingsScreen(
     var restoreSummary by remember { mutableStateOf<BackupRestoreSummary?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var isExportingEncrypted by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(openBackupOnStart) {
+        if (openBackupOnStart) {
+            showEncryptedBackupDialog = true
+            onBackupShortcutHandled()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),

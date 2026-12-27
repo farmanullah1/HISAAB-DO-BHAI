@@ -116,7 +116,7 @@ class DatabaseMigration7To8Test {
         }
 
         val roomDb = Room.databaseBuilder(context, HisaabDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, com.example.data.database.MIGRATION_8_9)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, com.example.data.database.MIGRATION_8_9, com.example.data.database.MIGRATION_9_10, com.example.data.database.MIGRATION_10_11)
             .allowMainThreadQueries()
             .build()
 

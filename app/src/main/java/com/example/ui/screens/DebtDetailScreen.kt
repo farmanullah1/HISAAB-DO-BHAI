@@ -49,6 +49,7 @@ import com.example.data.model.DebtKind
 import com.example.data.model.DebtStatus
 import com.example.data.model.DebtWithDetails
 import com.example.data.model.KarzInstallmentEntity
+import com.example.ui.charts.KarzRepaymentTrendCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassButton
 import com.example.ui.components.GlassButtonVariant
@@ -260,6 +261,17 @@ fun DebtDetailScreen(
                     },
                     onAddAdvance = { showAdvanceDialog = true }
                 )
+            }
+
+            if (debtDetails.events.size >= 2) {
+                item(key = "karz_repayment_trend") {
+                    KarzRepaymentTrendCard(
+                        events = debtDetails.events,
+                        originalPrincipalPaisa = debt.originalPrincipalPaisa,
+                        progressFraction = progress,
+                        privacyMode = privacyMode
+                    )
+                }
             }
 
             if (debt.kind == DebtKind.MONEY && !isSettled) {

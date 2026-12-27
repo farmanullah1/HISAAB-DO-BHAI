@@ -2,10 +2,10 @@ package com.example.core.shortcuts
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.net.toUri
 import com.example.MainActivity
 import com.example.R
 
@@ -20,7 +20,7 @@ object AppShortcuts {
                 .setIntent(
                     Intent(context, MainActivity::class.java).apply {
                         action = Intent.ACTION_VIEW
-                        data = Uri.parse("hisaab://add/expense")
+                        data = "hisaab://add/expense".toUri()
                     }
                 )
                 .build()
@@ -32,7 +32,7 @@ object AppShortcuts {
                 .setIntent(
                     Intent(context, MainActivity::class.java).apply {
                         action = Intent.ACTION_VIEW
-                        data = Uri.parse("hisaab://add/income")
+                        data = "hisaab://add/income".toUri()
                     }
                 )
                 .build()
@@ -44,7 +44,7 @@ object AppShortcuts {
                 .setIntent(
                     Intent(context, MainActivity::class.java).apply {
                         action = Intent.ACTION_VIEW
-                        data = Uri.parse("hisaab://add/karz")
+                        data = "hisaab://add/karz".toUri()
                     }
                 )
                 .build()
@@ -56,7 +56,7 @@ object AppShortcuts {
                 .setIntent(
                     Intent(context, MainActivity::class.java).apply {
                         action = Intent.ACTION_VIEW
-                        data = Uri.parse("hisaab://prayer")
+                        data = "hisaab://prayer".toUri()
                     }
                 )
                 .build()

@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,8 @@ import com.example.ui.theme.Sizes
 @Composable
 fun MonthlySummaryPngDialog(
     data: MonthlySummaryCardData,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    allBooksData: MonthlySummaryCardData? = null
 ) {
     val context = LocalContext.current
     val colors = HisaabTheme.colors
@@ -52,12 +54,16 @@ fun MonthlySummaryPngDialog(
 
     var template by remember { mutableStateOf(SummaryCardTemplate.EMERALD_HERO) }
     var hideAmounts by remember { mutableStateOf(data.hideExactAmounts) }
+    var useAllBooks by remember { mutableStateOf(false) }
 
-    val previewBitmap = remember(data, template, hideAmounts, moneyFmt) {
+    val activeData = if (useAllBooks && allBooksData != null) allBooksData else data
+
+    val previewBitmap = remember(activeData, template, hideAmounts, moneyFmt, context) {
         MonthlySummaryPngRenderer.render(
-            data = data.copy(hideExactAmounts = hideAmounts),
+            data = activeData.copy(hideExactAmounts = hideAmounts),
             template = template,
-            moneyFormat = moneyFmt
+            moneyFormat = moneyFmt,
+            context = context
         )
     }
 
@@ -67,6 +73,41 @@ fun MonthlySummaryPngDialog(
         title = { Text(stringResource(R.string.share_summary_card_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (allBooksData != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(false to data.bookName, true to "All Books").forEach { (allFlag, label) ->
+                            val selected = useAllBooks == allFlag
+                            Surface(
+                                shape = RoundedCornerShape(Radius.pill),
+                                color = if (selected) colors.primaryContainer else glass.subtleFill,
+                                border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) colors.primary else glass.borderEdge),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = Sizes.minTouch)
+                                    .clip(RoundedCornerShape(Radius.pill))
+                                    .clickable { useAllBooks = allFlag }
+                                    .testTag(if (allFlag) "summary_card_scope_all" else "summary_card_scope_book")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) colors.onPrimaryContainer else colors.ink,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)

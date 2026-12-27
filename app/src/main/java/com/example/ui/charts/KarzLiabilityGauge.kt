@@ -33,9 +33,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,18 +134,41 @@ fun KarzLiabilityGauge(
             val trackColor = colors.surfaceSunken
             val incomeColor = colors.income
             val expenseColor = colors.expense
+            val goldAccent = colors.accent
+            val tickColor = colors.outlineStrong.copy(alpha = 0.55f)
             Box(
-                modifier = Modifier.size(width = 220.dp, height = 120.dp),
+                modifier = Modifier.size(width = 232.dp, height = 128.dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Canvas(
-                    modifier = Modifier.size(width = 220.dp, height = 120.dp)
+                    modifier = Modifier.size(width = 232.dp, height = 128.dp)
                 ) {
-                    val strokeWidth = 24.dp.toPx()
-                    val arcDim = size.width - strokeWidth
+                    val strokeWidth = 22.dp.toPx()
+                    val pad = 12.dp.toPx()
+                    val arcDim = size.width - strokeWidth - pad * 2f
                     if (arcDim <= 0f || size.height <= 0f) return@Canvas
                     val arcSize = Size(arcDim, arcDim)
-                    val topLeft = Offset(strokeWidth / 2f, 0f)
+                    val topLeft = Offset((size.width - arcDim) / 2f, pad)
+                    val cx = size.width / 2f
+                    val cy = pad + arcDim / 2f
+                    val outerTickR = arcDim / 2f + strokeWidth / 2f + 6.dp.toPx()
+
+                    // Subtle outer dial ticks
+                    for (t in 0..10) {
+                        val angleRad = Math.PI + (t / 10.0) * Math.PI
+                        val tickLen = if (t % 5 == 0) 6.dp.toPx() else 3.5.dp.toPx()
+                        val sx = cx + (cos(angleRad) * (outerTickR - tickLen)).toFloat()
+                        val sy = cy + (sin(angleRad) * (outerTickR - tickLen)).toFloat()
+                        val ex = cx + (cos(angleRad) * outerTickR).toFloat()
+                        val ey = cy + (sin(angleRad) * outerTickR).toFloat()
+                        drawLine(
+                            color = if (t == 5) goldAccent.copy(alpha = 0.7f) else tickColor,
+                            start = Offset(sx, sy),
+                            end = Offset(ex, ey),
+                            strokeWidth = if (t % 5 == 0) 2.dp.toPx() else 1.2.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
 
                     drawArc(
                         color = trackColor,
@@ -158,7 +184,16 @@ fun KarzLiabilityGauge(
                         val recSweep = 180f * receivableRatio * animationProgress.value
                         if (recSweep > 0f) {
                             drawArc(
-                                color = incomeColor,
+                                color = incomeColor.copy(alpha = 0.16f),
+                                startAngle = 180f,
+                                sweepAngle = recSweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth + 6.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                brush = Brush.horizontalGradient(listOf(incomeColor, goldAccent.copy(alpha = 0.85f))),
                                 startAngle = 180f,
                                 sweepAngle = recSweep,
                                 useCenter = false,
@@ -170,6 +205,15 @@ fun KarzLiabilityGauge(
 
                         val paySweep = 180f * (1f - receivableRatio) * animationProgress.value
                         if (paySweep > 0f) {
+                            drawArc(
+                                color = expenseColor.copy(alpha = 0.14f),
+                                startAngle = 0f,
+                                sweepAngle = -paySweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth + 6.dp.toPx(), cap = StrokeCap.Round)
+                            )
                             drawArc(
                                 color = expenseColor,
                                 startAngle = 0f,

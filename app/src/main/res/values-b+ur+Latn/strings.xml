@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Hisaab Do Bhai</string>
 
     <!-- Navigation Labels -->
@@ -62,8 +62,6 @@
     <string name="settings_language_subtitle">English, Urdu (RTL), aur Roman Urdu mein foran tabdeeli — mukammal offline.</string>
     <string name="settings_appearance_section">ZAHIRI SHAKAL AUR THEME</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_recurring_rules">Mahana Bills aur Amdan</string>
-    <string name="settings_recurring_rules_sub">Kiraya, tankhwa aur bills ke recurring rules</string>
 
     <!-- Onboarding -->
     <string name="onboarding_greeting">Assalam-o-Alaikum</string>
@@ -77,8 +75,6 @@
     <string name="onboarding_get_started">Shuru karein</string>
 
     <!-- Budgets & Envelopes -->
-    <string name="budget_section_title">Mahana Budget</string>
-    <string name="budget_edit_title">Mahana Budget Badlein</string>
     <string name="budget_rollover_label">Bachi hui raqam agay bhejein</string>
     <string name="budget_rollover_sub">Is mahinay ki bachi raqam agle mahinay mein shamil karein</string>
     <string name="budget_carryover_chip">+%1$s pichle maah se</string>
@@ -87,7 +83,6 @@
     <!-- Backup Reminder -->
     <string name="backup_reminder_action">Abhi Backup Lein</string>
     <string name="backup_reminder_snooze">Agle Mahinay Yaad Dilayein</string>
-    <string name="backup_passphrase_strength">Passphrase ki taaqat: %1$s</string>
 
     <!-- Recurring Rules -->
     <string name="recurring_screen_title">Recurring Rules</string>
@@ -99,11 +94,9 @@
     <string name="recurring_log_now">Abhi Darj Karein</string>
 
     <!-- Date Range & Reserved -->
-    <string name="filter_custom_range">Custom</string>
     <string name="reserved_scope_all">Tamam wallets</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
-    <string name="action_delete">Delete</string>
     <string name="action_expense">Kharch</string>
     <string name="action_income">Amdan</string>
     <string name="action_transfer">Transfer</string>
@@ -166,12 +159,18 @@
     <string name="widget_needs_title">Zaroori Cheezein</string>
     <string name="widget_needs_empty">Kuch khareedna nahi</string>
     <string name="widget_need_hidden">Cheez (hidden)</string>
-    <string name="widget_more">+%1$d aur</string>
+    <plurals name="widget_more">
+        <item quantity="one">+%1$d aur</item>
+        <item quantity="other">+%1$d aur</item>
+    </plurals>
     <string name="widget_dues_name">Is Hafte ke Dues</string>
     <string name="widget_dues_desc">Is hafte ki aanay wali aur overdue payments dikhata hai</string>
     <string name="widget_dues_title">Is hafte due</string>
     <string name="widget_dues_empty">Is hafte kuch due nahi</string>
-    <string name="widget_dues_overdue">%1$d overdue</string>
+    <plurals name="widget_dues_overdue">
+        <item quantity="one">%1$d overdue</item>
+        <item quantity="other">%1$d overdue</item>
+    </plurals>
     <string name="widget_quick_add_name">Quick Add</string>
     <string name="widget_quick_add_desc">Kharch, amdan, transfer ya karz add karne ke shortcuts</string>
     <string name="widget_balance_budget_name">Balance aur Budget</string>
@@ -199,7 +198,10 @@
     <string name="widget_pin_instructions">Home screen ko press karke rakhein → Widgets → Hisaab.</string>
     <string name="finance_reminders_channel_name">Finance Reminders</string>
     <string name="finance_reminders_channel_desc">Aaj due bills, karz aur payments ke rozana reminders</string>
-    <string name="finance_reminder_title_generic">Aaj %1$d cheezein due hain</string>
+    <plurals name="finance_reminder_title_generic">
+        <item quantity="one">Aaj %1$d cheez due hai</item>
+        <item quantity="other">Aaj %1$d cheezein due hain</item>
+    </plurals>
     <string name="finance_reminder_body_generic">Hisaab mein dekhne ke liye tap karein</string>
     <string name="finance_reminder_setting_title">Rozana dues reminder</string>
     <string name="finance_reminder_setting_sub">Har subah aaj due bills, karz aur kameti ki ittela dein</string>
@@ -239,7 +241,10 @@
     <string name="settings_privacy_alerts_section">Privacy &amp; Quiet Hours</string>
     <string name="settings_masked_wallets_title">Chhupaye hue wallets</string>
     <string name="settings_masked_wallets_none">Tamam wallet balances dikh rahe hain</string>
-    <string name="settings_masked_wallets_count">%1$d wallet •••• ke peeche chhupaye gaye</string>
+    <plurals name="settings_masked_wallets_count">
+        <item quantity="one">%1$d wallet •••• ke peeche chhupaya gaya</item>
+        <item quantity="other">%1$d wallets •••• ke peeche chhupaye gaye</item>
+    </plurals>
     <string name="settings_masked_wallets_dialog_sub">Chune hue wallets Home par chhupay rahenge jab tak aap na kholein.</string>
     <string name="settings_quiet_hours">Khamosh auqat</string>
     <string name="settings_quiet_bypass_prayer_title">Khamosh auqat mein namaz alerts on rakhein</string>
@@ -262,11 +267,16 @@
     <string name="payday_add_rule">Payday Rule Add Karein</string>
     <string name="payday_empty">Abhi koi rule nahi. Run Now dabane par salary khud envelopes mein bant jayegi.</string>
     <string name="payday_run_now">Abhi Chalayein</string>
+    <string name="payday_to_bill_rule">Bill Rule</string>
+    <string name="payday_bill_dialog_title">Recurring Bill Rule Banayein</string>
 
     <string name="csv_import_title">Bank CSV Import</string>
     <string name="csv_import_subtitle">Zero-permission offline import aur duplicate detection.</string>
     <string name="csv_pick_file">CSV file chunein</string>
-    <string name="csv_preview_summary">%1$d nayi · %2$d duplicate · %3$d skipped</string>
+    <plurals name="csv_preview_summary">
+        <item quantity="one">%1$d nayi · %2$d duplicate · %3$d skipped</item>
+        <item quantity="other">%1$d nayi · %2$d duplicates · %3$d skipped</item>
+    </plurals>
     <string name="csv_duplicate_badge">Duplicate</string>
     <string name="csv_import_commit">%1$d Import</string>
 
@@ -278,13 +288,19 @@
     <string name="warranty_edit_title">Warranty Edit Karein</string>
     <string name="warranty_none">Warranty date nahi</string>
     <string name="warranty_expired">Warranty khatam</string>
-    <string name="warranty_expiring_days">%1$d din mein khatam</string>
+    <plurals name="warranty_expiring_days">
+        <item quantity="one">%1$d din mein khatam</item>
+        <item quantity="other">%1$d din mein khatam</item>
+    </plurals>
     <string name="warranty_until">%1$s tak valid</string>
 
     <string name="ramadan_title">Ramadan &amp; Qada</string>
-    <string name="ramadan_subtitle">Hijri saal %1$d planner</string>
+    <string name="ramadan_subtitle" tools:ignore="PluralsCandidate">Hijri saal %1$d planner</string>
     <string name="ramadan_active_now">Ramadan Mubarak! Sadaqah aur namazon ka hisaab rakhein.</string>
-    <string name="ramadan_days_left">Ramadan mein %1$d din baqi</string>
+    <plurals name="ramadan_days_left">
+        <item quantity="one">Ramadan mein %1$d din baqi</item>
+        <item quantity="other">Ramadan mein %1$d din baqi</item>
+    </plurals>
     <string name="fitrana_calculator_title">Fitrana Calculator</string>
     <string name="fitrana_household_count">Ghar ke afraad</string>
     <string name="fitrana_rate_label">Fi kas rate (PKR)</string>
@@ -308,4 +324,34 @@
     <string name="shortcut_forecast_long">Cashflow Forecast</string>
     <string name="shortcut_prayer_short">Namaz</string>
     <string name="shortcut_prayer_long">Namaz Times</string>
+
+    <!-- Widget Preview Layouts -->
+    <string name="widget_preview_available_balance">Dastiyab balance</string>
+    <string name="widget_preview_plus_expense">+ Kharch</string>
+    <string name="widget_preview_masked_amount">₨ ••••</string>
+    <string name="widget_preview_in_masked">In ₨ ••••</string>
+    <string name="widget_preview_out_masked">Out ₨ ••••</string>
+    <string name="widget_preview_budget_sample">Groceries budget · 64%</string>
+    <string name="widget_preview_dues_title">Is hafte due</string>
+    <string name="widget_preview_dues_count">2</string>
+    <string name="widget_preview_dues_row1">Bill due · Bijli · ₨ ••••</string>
+    <string name="widget_preview_dues_row2">Kameti due · Mahana slot · ₨ ••••</string>
+    <string name="widget_preview_needs_title">Kya Chahiye</string>
+    <string name="widget_preview_needs_count">3</string>
+    <string name="widget_preview_needs_row1">•  Doodh aur chai</string>
+    <string name="widget_preview_needs_row2">•  Notebooks</string>
+    <string name="widget_preview_needs_row3">•  Dawai</string>
+    <string name="widget_preview_asr_jamaat">Asr jamaat</string>
+    <string name="widget_preview_asr_time">4:45 PM</string>
+    <string name="widget_preview_mosque_sample">Masjid Bilal</string>
+    <string name="widget_preview_expense">Kharch</string>
+    <string name="widget_preview_income">Amdan</string>
+    <string name="widget_preview_transfer">Transfer</string>
+    <string name="widget_preview_karz">Karz</string>
+    <string name="widget_preview_today_title">Karachi · Aaj ki Namazein</string>
+    <string name="widget_preview_fajr_row">Fajr   5:19 AM  ·  5:45 AM Masjid Bilal</string>
+    <string name="widget_preview_dhuhr_row">Zuhar  12:16 PM  ·  1:30 PM Masjid Bilal</string>
+    <string name="widget_preview_asr_row">▶ Asr  4:19 PM  ·  4:45 PM Masjid Bilal</string>
+    <string name="widget_preview_maghrib_row">Maghrib 5:55 PM  ·  5:58 PM Masjid Bilal</string>
+    <string name="widget_preview_isha_row">Isha   7:12 PM  ·  8:00 PM Masjid Bilal</string>
 </resources>

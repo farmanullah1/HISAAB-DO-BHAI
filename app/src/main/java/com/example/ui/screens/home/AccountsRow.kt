@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,11 +30,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import com.example.R
 import com.example.core.finance.WalletActivityCalculator
+import com.example.data.model.AccountEntity
 import com.example.data.model.AccountWithBalance
 import com.example.ui.components.AnimatedAmountText
 import com.example.ui.components.LocalHaptics
@@ -54,6 +59,7 @@ fun AccountsRow(
     privacyMode: Boolean,
     pinnedWalletIds: Set<Long> = emptySet(),
     onInspectWallet: ((Long) -> Unit)? = null,
+    onStaleFxClick: ((AccountEntity) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -105,7 +111,7 @@ fun AccountsRow(
             val accShape = RoundedCornerShape(Radius.m)
 
             val parsedColor = try {
-                Color(android.graphics.Color.parseColor(accWithBal.account.colorHex))
+                Color(accWithBal.account.colorHex.toColorInt())
             } catch (_: Exception) {
                 colors.primary
             }
@@ -164,6 +170,41 @@ fun AccountsRow(
                                 fontWeight = FontWeight.Bold,
                                 color = if (isSelected) colors.onPrimaryContainer else colors.primary
                             )
+                            val ageDays = com.example.core.finance.FxRateHistoryCalculator.rateAgeDays(
+                                accWithBal.account.rateUpdatedEpochDay
+                            )
+                            val isRateStale = ageDays == null ||
+                                ageDays > com.example.core.finance.CurrencyExposureCalculator.STALE_THRESHOLD_DAYS
+                            if (isRateStale) {
+                                val badgeShape = RoundedCornerShape(Radius.pill)
+                                val staleLabel = if (ageDays != null) "${ageDays}d" else "FX?"
+                                Text(
+                                    text = staleLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.warning,
+                                    modifier = Modifier
+                                        .clip(badgeShape)
+                                        .then(
+                                            if (onStaleFxClick != null) {
+                                                Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .semantics {
+                                                        contentDescription = "Stale exchange rate for ${accWithBal.account.name}. Tap to update."
+                                                    }
+                                                    .clickable(role = Role.Button) {
+                                                        haptics?.tick()
+                                                        onStaleFxClick(accWithBal.account)
+                                                    }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .background(colors.warning.copy(alpha = 0.16f))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        .testTag("wallet_stale_fx_badge_${accWithBal.account.id}")
+                                )
+                            }
                         }
                     }
 

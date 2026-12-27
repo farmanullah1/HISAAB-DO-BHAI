@@ -20,7 +20,20 @@ enum class ForecastEventKind {
     KAMETI_CONTRIBUTION,
     KAMETI_PAYOUT,
     KARZ_RECEIVABLE,
-    KARZ_PAYABLE
+    KARZ_PAYABLE,
+    SCENARIO_BONUS,
+    SCENARIO_EXPENSE
+}
+
+data class ForecastScenarioOptions(
+    val delayKametiDays: Int = 0,
+    val bonusIncomePaisa: Long = 0L,
+    val bonusDayOffset: Int = 15,
+    val oneTimeExpensePaisa: Long = 0L,
+    val oneTimeExpenseDayOffset: Int = 10
+) {
+    val isActive: Boolean
+        get() = delayKametiDays > 0 || bonusIncomePaisa > 0L || oneTimeExpensePaisa > 0L
 }
 
 data class ForecastEvent(
@@ -67,7 +80,8 @@ object CashflowForecastEngine {
         debts: List<DebtEntity> = emptyList(),
         outstandingByDebtId: Map<Long, Long> = emptyMap(),
         today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        scenario: ForecastScenarioOptions = ForecastScenarioOptions()
     ): CashflowForecastSnapshot {
         val safeHorizon = horizonDays.coerceIn(7, 180)
         val endDate = today.plusDays(safeHorizon.toLong())
@@ -114,21 +128,46 @@ object CashflowForecastEngine {
             }
         }
 
-        // 3. Expected Kameti payouts
+        // 3. Expected Kameti payouts (optionally delayed by what-if scenario)
+        val kametiDelay = scenario.delayKametiDays.coerceIn(0, 120).toLong()
         for (p in kametiPayouts) {
             if (p.status == PayoutStatus.RECEIVED) continue
             val expected = p.expectedPaisa ?: continue
             if (expected <= 0L) continue
-            val date = LocalDate.ofEpochDay(p.expectedDateEpochDay)
+            val date = LocalDate.ofEpochDay(p.expectedDateEpochDay).plusDays(kametiDelay)
             if (date in today..endDate) {
                 events += ForecastEvent(
                     date = date,
-                    title = "Kameti Payout",
+                    title = if (kametiDelay > 0L) "Kameti Payout (+${kametiDelay}d)" else "Kameti Payout",
                     amountPaisa = expected,
                     isInflow = true,
                     kind = ForecastEventKind.KAMETI_PAYOUT
                 )
             }
+        }
+
+        // 3b. Optional one-time bonus inflow for what-if scenario
+        if (scenario.bonusIncomePaisa > 0L) {
+            val bonusDate = today.plusDays(scenario.bonusDayOffset.coerceIn(0, safeHorizon).toLong())
+            events += ForecastEvent(
+                date = bonusDate,
+                title = "Scenario Bonus Inflow",
+                amountPaisa = scenario.bonusIncomePaisa,
+                isInflow = true,
+                kind = ForecastEventKind.SCENARIO_BONUS
+            )
+        }
+
+        // 3c. Optional one-time unexpected expense for what-if scenario
+        if (scenario.oneTimeExpensePaisa > 0L) {
+            val expDate = today.plusDays(scenario.oneTimeExpenseDayOffset.coerceIn(0, safeHorizon).toLong())
+            events += ForecastEvent(
+                date = expDate,
+                title = "Scenario One-Time Expense",
+                amountPaisa = scenario.oneTimeExpensePaisa,
+                isInflow = false,
+                kind = ForecastEventKind.SCENARIO_EXPENSE
+            )
         }
 
         // 4. Open Karz due dates

@@ -146,6 +146,33 @@ fun MonthSummaryCard(
             )
         }
 
+        if (!privacyMode && totalFlow > 0L) {
+            val incomePct = ((summary.incomePaisa.toDouble() / totalFlow.toDouble()) * 100.0).toInt()
+            val outPct = (100 - incomePct).coerceAtLeast(0)
+            val daysElapsed = java.time.LocalDate.now().dayOfMonth.coerceAtLeast(1)
+            val dailyOutPaisa = summary.expensePaisa / daysElapsed.toLong()
+            Spacer(Modifier.height(Space.xs))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "$incomePct% in · $outPct% out",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary
+                )
+                if (summary.expensePaisa > 0L) {
+                    Text(
+                        text = "Pace ${PkrFormatter.format(dailyOutPaisa)}/day",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary,
+                        modifier = Modifier.testTag("month_summary_daily_pace")
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(Space.m))
         HorizontalDivider(color = colors.outline.copy(alpha = 0.3f))
         Spacer(Modifier.height(Space.s))

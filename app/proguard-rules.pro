@@ -24,7 +24,7 @@
     private final *** __db;
 }
 
-# Preserve data models, widgets, and BuildConfig
+# Preserve data models, widgets, and BuildConfig (audited for Room v10: 32 tables including RamadanDailyLogEntity and CsvMappingProfileEntity)
 -keep class com.example.data.model.** { *; }
 -keep class com.example.widget.** { *; }
 -keep class com.example.BuildConfig { *; }

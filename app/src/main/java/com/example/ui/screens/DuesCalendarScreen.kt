@@ -612,7 +612,7 @@ private fun AgendaSection(
                     "Tap + to add a reminder or select another day."
                 },
                 actionLabel = if (overdueItems.isNotEmpty()) "Jump to Overdue" else null,
-                illustrationRes = if (overdueItems.isEmpty()) R.drawable.img_empty_ledger_1797418231367 else null,
+                illustrationRes = if (overdueItems.isEmpty()) R.drawable.img_empty_liquid_gold_1798366510551 else null,
                 actionTestTag = "dues_jump_overdue_empty_action",
                 onAction = if (overdueItems.isNotEmpty()) onJumpToOverdue else null
             )

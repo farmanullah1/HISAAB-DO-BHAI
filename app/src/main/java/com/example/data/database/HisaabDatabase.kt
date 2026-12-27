@@ -37,6 +37,9 @@ import com.example.data.model.LedgerBookEntity
 import com.example.data.model.PaydayRuleEntity
 import com.example.data.model.QadaPrayerLogEntity
 import com.example.data.model.RamadanPlanEntity
+import com.example.data.model.RamadanDailyLogEntity
+import com.example.data.model.CsvMappingProfileEntity
+import com.example.data.model.FxRateSnapshotEntity
 import com.example.data.database.PrayerDao
 import com.example.data.database.SettingDao
 import com.example.data.database.TemplateDao
@@ -524,6 +527,105 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
     }
 }
 
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Ramadan Daily Checklist log (Roza, Taraweeh, Charity)
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `ramadan_daily_log` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `hijriYear` INTEGER NOT NULL,
+                `dayOfMonth` INTEGER NOT NULL,
+                `fasted` INTEGER NOT NULL,
+                `taraweeh` INTEGER NOT NULL,
+                `charityDone` INTEGER NOT NULL,
+                `note` TEXT NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ramadan_daily_log_hijriYear_dayOfMonth` ON `ramadan_daily_log` (`hijriYear`, `dayOfMonth`)")
+
+        // 2. Saved CSV bank statement mapping profiles
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `csv_mapping_profiles` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `dateColumn` INTEGER NOT NULL,
+                `descriptionColumn` INTEGER NOT NULL,
+                `amountColumn` INTEGER,
+                `debitColumn` INTEGER,
+                `creditColumn` INTEGER,
+                `datePattern` TEXT NOT NULL,
+                `hasHeaderRow` INTEGER NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_csv_mapping_profiles_name` ON `csv_mapping_profiles` (`name`)")
+
+        // 3. Extend ramadan_plan with 30-Juz Quran Khatam bitmask
+        db.execSQL("ALTER TABLE `ramadan_plan` ADD COLUMN `khatamJuzMask` INTEGER NOT NULL DEFAULT 0")
+
+        // 4. Extend receipt_attachments with warranty pre-expiry alert lead days
+        db.execSQL("ALTER TABLE `receipt_attachments` ADD COLUMN `warrantyAlertLeadDays` INTEGER NOT NULL DEFAULT 14")
+    }
+}
+
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Dated offline FX exchange rate snapshot history
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `fx_rate_snapshots` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `currencyCode` TEXT NOT NULL,
+                `rateMicros` INTEGER NOT NULL,
+                `epochDay` INTEGER NOT NULL,
+                `note` TEXT NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_fx_rate_snapshots_currencyCode_epochDay` ON `fx_rate_snapshots` (`currencyCode`, `epochDay`)")
+
+        // 2. Rebuild category_budget with unique index (categoryId, monthKey, ledgerId) for per-book budgets
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `category_budget_new` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `categoryId` INTEGER NOT NULL,
+                `monthKey` TEXT NOT NULL,
+                `limitPaisa` INTEGER NOT NULL,
+                `rolloverEnabled` INTEGER NOT NULL,
+                `carryoverPaisa` INTEGER NOT NULL,
+                `ledgerId` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO `category_budget_new` (`id`, `categoryId`, `monthKey`, `limitPaisa`, `rolloverEnabled`, `carryoverPaisa`, `ledgerId`)
+            SELECT `id`, `categoryId`, `monthKey`, `limitPaisa`, `rolloverEnabled`, `carryoverPaisa`, `ledgerId` FROM `category_budget`
+            """.trimIndent()
+        )
+        db.execSQL("DROP TABLE IF EXISTS `category_budget`")
+        db.execSQL("ALTER TABLE `category_budget_new` RENAME TO `category_budget`")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_category_budget_categoryId_monthKey_ledgerId` ON `category_budget` (`categoryId`, `monthKey`, `ledgerId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_category_budget_ledgerId` ON `category_budget` (`ledgerId`)")
+    }
+}
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `receipt_attachments` ADD COLUMN `warrantyClaimStatus` TEXT NOT NULL DEFAULT 'ACTIVE'")
+        db.execSQL("ALTER TABLE `receipt_attachments` ADD COLUMN `serviceLogNote` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `csv_mapping_profiles` ADD COLUMN `defaultLedgerId` INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE `csv_mapping_profiles` ADD COLUMN `defaultAccountId` INTEGER DEFAULT NULL")
+    }
+}
+
 @Database(
     entities = [
         AccountEntity::class,
@@ -555,9 +657,12 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         LedgerBookEntity::class,
         PaydayRuleEntity::class,
         QadaPrayerLogEntity::class,
-        RamadanPlanEntity::class
+        RamadanPlanEntity::class,
+        RamadanDailyLogEntity::class,
+        CsvMappingProfileEntity::class,
+        FxRateSnapshotEntity::class
     ],
-    version = 9,
+    version = 12,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -743,7 +848,7 @@ abstract class HisaabDatabase : RoomDatabase() {
                     HisaabDatabase::class.java,
                     "hisaab_database.db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                     .addCallback(schemaCallback())
                     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)
                     .build()

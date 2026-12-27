@@ -12,6 +12,8 @@ import com.example.data.database.MIGRATION_5_6
 import com.example.data.database.MIGRATION_6_7
 import com.example.data.database.MIGRATION_7_8
 import com.example.data.database.MIGRATION_8_9
+import com.example.data.database.MIGRATION_9_10
+import com.example.data.database.MIGRATION_10_11
 import com.example.data.model.LedgerBookEntity
 import com.example.data.model.PaydayRuleEntity
 import com.example.data.model.QadaPrayerLogEntity
@@ -88,7 +90,7 @@ class DatabaseMigration8To9Test {
         }
 
         val roomDb = Room.databaseBuilder(context, HisaabDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
             .allowMainThreadQueries()
             .build()
 
@@ -109,7 +111,10 @@ class DatabaseMigration8To9Test {
                     val nameIdx = c.getColumnIndex("name")
                     while (c.moveToNext()) actualCols.add(c.getString(nameIdx))
                 }
-                assertEquals("Column mismatch on $table after MIGRATION_8_9", expectedCols, actualCols)
+                assertTrue(
+                    "Missing v9 columns on $table after v8->v9->v10 migration: expected $expectedCols in $actualCols",
+                    actualCols.containsAll(expectedCols)
+                )
             }
 
             writableDb.query("PRAGMA foreign_key_check").use { fk ->

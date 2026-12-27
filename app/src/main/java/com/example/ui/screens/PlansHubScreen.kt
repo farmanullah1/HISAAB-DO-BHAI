@@ -34,7 +34,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timeline
@@ -72,13 +72,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.money.PkrFormatter
+import com.example.data.model.TransactionType
 import com.example.ui.components.GlassEmptyState
 import com.example.ui.components.FilterPillOption
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassFilterChip
 import com.example.ui.components.GlassFilterRow
+import com.example.ui.components.GlassIconMedallion
 import com.example.ui.components.GlassSnackbar
 import com.example.ui.components.GlassTopBar
+import com.example.ui.components.IslamicGeometricLattice
 import com.example.ui.components.StatementExportDialog
 import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.theme.GlassVariant
@@ -196,6 +199,9 @@ fun PlansHubScreen(
     val categorySpendingList by viewModel.categorySpendingList.collectAsStateWithLifecycle()
     val activeBooks by viewModel.activeLedgerBooks.collectAsStateWithLifecycle()
     val activeLedgerId by viewModel.activeLedgerId.collectAsStateWithLifecycle()
+    val csvMappingProfiles by viewModel.csvMappingProfiles.collectAsStateWithLifecycle()
+    val recurringRules by viewModel.recurringRules.collectAsStateWithLifecycle()
+    val csvDriftThresholdPercent by viewModel.csvDriftThresholdPercent.collectAsStateWithLifecycle()
 
     var showExportDialog by remember { mutableStateOf(false) }
     var showCsvImportDialog by remember { mutableStateOf(false) }
@@ -317,7 +323,7 @@ fun PlansHubScreen(
                 title = "Receipt Vault",
                 subtitle = "Warranties & expiry alerts",
                 keywords = "receipt warranty gallery photo expiry",
-                icon = Icons.Default.ReceiptLong,
+                icon = Icons.AutoMirrored.Filled.ReceiptLong,
                 iconBg = colors.primary.copy(alpha = 0.12f),
                 iconTint = colors.primary,
                 badge = "Vault",
@@ -492,6 +498,34 @@ fun PlansHubScreen(
             onCommit = { rows, accId, expId, incId ->
                 viewModel.commitCsvImport(rows, accId, expId, incId)
             },
+            onCommitWithLedger = { rows, accId, expId, incId, lid ->
+                viewModel.commitCsvImport(rows, accId, expId, incId, ledgerId = lid)
+            },
+            ledgerBooks = activeBooks,
+            activeLedgerId = activeLedgerId,
+            recurringRules = recurringRules,
+            savedProfiles = csvMappingProfiles,
+            onSaveProfile = { profile -> viewModel.saveCsvMappingProfile(profile) },
+            onDeleteProfile = { profile -> viewModel.deleteCsvMappingProfile(profile) },
+            onCreateRecurringRule = { title, amountPaisa, accId, catId, freq, startMs ->
+                viewModel.addRecurringRule(
+                    title = title,
+                    type = TransactionType.EXPENSE,
+                    amountPaisa = amountPaisa,
+                    accountId = accId,
+                    categoryId = catId,
+                    frequency = freq,
+                    startDateEpochMs = startMs,
+                    note = "From CSV import suggestion"
+                )
+                scope.launch { snackbarHostState.showSnackbar("Recurring rule added: $title") }
+            },
+            driftThresholdPercent = csvDriftThresholdPercent,
+            onSelectDriftThreshold = { pct -> viewModel.setCsvDriftThresholdPercent(pct) },
+            onUpdateRecurringRule = { updated ->
+                viewModel.updateRecurringRule(updated)
+                scope.launch { snackbarHostState.showSnackbar("Updated rule amount: ${updated.title}") }
+            },
             onDismiss = { showCsvImportDialog = false }
         )
     }
@@ -499,15 +533,44 @@ fun PlansHubScreen(
     if (showShareCardDialog) {
         val bookName = activeBooks.firstOrNull { it.id == activeLedgerId }?.name ?: "Personal"
         val periodLabel = java.time.YearMonth.now().toString()
+        val nowYm = java.time.YearMonth.now()
+        val zone = java.time.ZoneId.systemDefault()
+        val monthStartMs = nowYm.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val monthTxns = remember(transactions, monthStartMs) {
+            transactions.filter { it.transaction.dateEpochMs >= monthStartMs && it.transaction.voidedAtEpochMs == null }
+        }
+        val bookTxns = remember(monthTxns, activeLedgerId) {
+            monthTxns.filter { it.transaction.ledgerId == activeLedgerId }
+        }
+        val bookIncome = bookTxns.filter { it.transaction.type == TransactionType.INCOME }.sumOf { it.transaction.amountPaisa }
+        val bookExpense = bookTxns.filter { it.transaction.type == TransactionType.EXPENSE }.sumOf { it.transaction.amountPaisa }
+        val bookTopCats = bookTxns
+            .filter { it.transaction.type == TransactionType.EXPENSE }
+            .groupBy { it.categoryName ?: "Other" }
+            .mapValues { (_, list) -> list.sumOf { it.transaction.amountPaisa } }
+            .entries
+            .sortedByDescending { it.value }
+            .take(5)
+            .map { it.key to it.value }
+        val allBooksCard = com.example.core.export.MonthlySummaryCardData(
+            bookName = "All Books",
+            periodLabel = periodLabel,
+            incomePaisa = monthlySummary.incomePaisa,
+            expensePaisa = monthlySummary.expensePaisa,
+            topCategories = categorySpendingList.take(5).map { it.category.name to it.spentPaisa },
+            hideExactAmounts = privacyMode
+        )
+        val scopedCard = com.example.core.export.MonthlySummaryCardData(
+            bookName = bookName,
+            periodLabel = periodLabel,
+            incomePaisa = bookIncome,
+            expensePaisa = bookExpense,
+            topCategories = bookTopCats,
+            hideExactAmounts = privacyMode
+        )
         com.example.ui.components.MonthlySummaryPngDialog(
-            data = com.example.core.export.MonthlySummaryCardData(
-                bookName = bookName,
-                periodLabel = periodLabel,
-                incomePaisa = monthlySummary.incomePaisa,
-                expensePaisa = monthlySummary.expensePaisa,
-                topCategories = categorySpendingList.take(5).map { it.category.name to it.spentPaisa },
-                hideExactAmounts = privacyMode
-            ),
+            data = if (activeBooks.size >= 2) scopedCard else allBooksCard.copy(bookName = bookName),
+            allBooksData = if (activeBooks.size >= 2) allBooksCard else null,
             onDismiss = { showShareCardDialog = false }
         )
     }
@@ -580,16 +643,24 @@ fun PlansHubScreen(
                         .testTag("plans_workspace_hero_card")
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_plans_workspace_hero_1797419571455),
+                        painter = painterResource(id = R.drawable.img_hero_plans_gold),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        alpha = 0.72f,
+                        alpha = 0.80f,
                         modifier = Modifier.matchParentSize()
                     )
                     Box(
                         modifier = Modifier
                             .matchParentSize()
                             .background(heroScrim)
+                    )
+                    IslamicGeometricLattice(
+                        modifier = Modifier.matchParentSize(),
+                        color = colors.onHero,
+                        accentColor = colors.accent,
+                        alpha = 0.06f,
+                        cellSize = 52.dp,
+                        rightWeighted = true
                     )
                     Column(
                         modifier = Modifier
@@ -737,7 +808,7 @@ fun PlansHubScreen(
                                 searchQuery = ""
                             }
                         },
-                        illustrationRes = R.drawable.img_empty_ledger_1797418231367,
+                        illustrationRes = R.drawable.img_empty_liquid_gold_1798366510551,
                         actionTestTag = "plans_empty_reset_button"
                     )
                 }
@@ -872,20 +943,14 @@ private fun PlanTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(Radius.m))
-                        .background(iconBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                GlassIconMedallion(
+                    icon = icon,
+                    tint = iconTint,
+                    containerColor = iconBg,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    shape = RoundedCornerShape(Radius.m)
+                )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (badge != null) {

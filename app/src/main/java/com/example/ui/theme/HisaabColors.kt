@@ -18,6 +18,7 @@ enum class AccentPreset(
     val description: String,
     val swatchHex: Long
 ) {
+    SOLAR_GOLD("Solar Gold", "Liquid yellow-gold on white or obsidian", 0xFFE5B420),
     EMERALD_NOOR("Emerald Noor", "Frosted emerald glass & warm ivory", 0xFF176B4B),
     AMBER_SAFFRON("Amber Saffron", "Warm antique gold & sandstone", 0xFFB8740E),
     SLATE_INDIGO("Slate Indigo", "Crisp editorial indigo & cool ink", 0xFF33499E),
@@ -62,90 +63,90 @@ data class HisaabColors(
     val surfaceVariant: Color get() = surfaceSunken
 }
 
-/** Light Glass — warm ivory canvas (#F5F6F3) paired with frosted emerald (#176B4B) & restrained gold (#D7AD55). */
+/** Light Liquid Glass — pure white canvas (#FFFFFF) paired with luminous golden-yellow accents. */
 val HisaabLight = HisaabColors(
-    canvas = Color(0xFFF5F6F3),
-    surface = Color(0xFFFFFFFF),
-    surfaceRaised = Color(0xFFFCFDFA),
-    surfaceSunken = Color(0xFFE7EDE8),
-    ink = Color(0xFF131B16),
-    inkSecondary = Color(0xFF3B4D43),
-    outline = Color(0xFFC8D6CC),
-    outlineStrong = Color(0xFF9EB3A5),
-    primary = Color(0xFF176B4B),
+    canvas = Color(0xFFFFFFFF),
+    surface = Color(0xFFFAF9F6),
+    surfaceRaised = Color(0xFFFFFFFF),
+    surfaceSunken = Color(0xFFF3F0E6),
+    ink = Color(0xFF151411),
+    inkSecondary = Color(0xFF575246),
+    outline = Color(0xFFEAE4D5),
+    outlineStrong = Color(0xFFD2C8B0),
+    primary = Color(0xFF8A6100),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD1ECE0),
-    onPrimaryContainer = Color(0xFF073623),
-    accent = Color(0xFFD7AD55),
-    onAccent = Color(0xFF211700),
-    accentContainer = Color(0xFFF9EED2),
-    income = Color(0xFF1A875F),
-    expense = Color(0xFFC9403C),
-    transfer = Color(0xFF2764C7),
+    primaryContainer = Color(0xFFFFF0AE),
+    onPrimaryContainer = Color(0xFF332400),
+    accent = Color(0xFFF5C83B),
+    onAccent = Color(0xFF1E1600),
+    accentContainer = Color(0xFFFFF5CC),
+    income = Color(0xFF157F56),
+    expense = Color(0xFFC63B37),
+    transfer = Color(0xFF235FC4),
     debt = Color(0xFF1E3A8A),
     committee = Color(0xFF6D28D9),
     charity = Color(0xFF047857),
-    prayer = Color(0xFF0F6B51),
-    warning = Color(0xFFAD6809),
+    prayer = Color(0xFF8A6100),
+    warning = Color(0xFF9C5A00),
     error = Color(0xFFC62828),
-    success = Color(0xFF1A875F),
-    heroTop = Color(0xFF176B4B),
-    heroBottom = Color(0xFF0C422D),
+    success = Color(0xFF157F56),
+    heroTop = Color(0xFF855E00),
+    heroBottom = Color(0xFF4D3600),
     onHero = Color(0xFFFFFFFF),
-    onHeroSecondary = Color(0xFFA4D7BE),
+    onHeroSecondary = Color(0xFFFFECAB),
     isDark = false
 )
 
-/** Dark Glass — deep charcoal canvas (#101512) with pine-tinted frosted glass (#202923) & mint emerald (#A4D7BE). */
+/** Dark Liquid Glass — deep obsidian canvas (#0B0B0D) with smoked glass & luminous solar yellow (#F6CA44). */
 val HisaabDark = HisaabColors(
-    canvas = Color(0xFF101512),
-    surface = Color(0xFF171E1A),
-    surfaceRaised = Color(0xFF202923),
-    surfaceSunken = Color(0xFF0A0E0B),
-    ink = Color(0xFFEEF3EF),
-    inkSecondary = Color(0xFFC0CEC4),
-    outline = Color(0xFF2D3A32),
-    outlineStrong = Color(0xFF475B4E),
-    primary = Color(0xFFA4D7BE),
-    onPrimary = Color(0xFF072E1E),
-    primaryContainer = Color(0xFF164734),
-    onPrimaryContainer = Color(0xFFD6F3E4),
-    accent = Color(0xFFD7AD55),
-    onAccent = Color(0xFF231800),
-    accentContainer = Color(0xFF3E3012),
-    income = Color(0xFF28A879),
-    expense = Color(0xFFE46D69),
-    transfer = Color(0xFF6497E8),
-    debt = Color(0xFFE3B866),
-    committee = Color(0xFFC4A8EE),
+    canvas = Color(0xFF0B0B0D),
+    surface = Color(0xFF151518),
+    surfaceRaised = Color(0xFF1E1E24),
+    surfaceSunken = Color(0xFF070709),
+    ink = Color(0xFFF7F5EE),
+    inkSecondary = Color(0xFFBEB9AC),
+    outline = Color(0xFF2D2C28),
+    outlineStrong = Color(0xFF4A473E),
+    primary = Color(0xFFF6CA44),
+    onPrimary = Color(0xFF1C1400),
+    primaryContainer = Color(0xFF3F3108),
+    onPrimaryContainer = Color(0xFFFFEDA8),
+    accent = Color(0xFFFAD868),
+    onAccent = Color(0xFF1C1400),
+    accentContainer = Color(0xFF33280A),
+    income = Color(0xFF32B583),
+    expense = Color(0xFFEA726E),
+    transfer = Color(0xFF6B9FF0),
+    debt = Color(0xFFE8C16A),
+    committee = Color(0xFFC8AEF2),
     charity = Color(0xFF7CD4B2),
-    prayer = Color(0xFF7CCBD6),
-    warning = Color(0xFFE5A845),
+    prayer = Color(0xFFF6CA44),
+    warning = Color(0xFFF2B649),
     error = Color(0xFFF2B8B5),
-    success = Color(0xFF28A879),
-    heroTop = Color(0xFF195840),
-    heroBottom = Color(0xFF0D3022),
-    onHero = Color(0xFFF4F7F5),
-    onHeroSecondary = Color(0xFFA4D7BE),
+    success = Color(0xFF32B583),
+    heroTop = Color(0xFF523C08),
+    heroBottom = Color(0xFF261B03),
+    onHero = Color(0xFFFFFDF5),
+    onHeroSecondary = Color(0xFFFFE594),
     isDark = true
 )
 
-/** True black for AMOLED with crisp 1dp border hierarchy so glass cards remain clearly layered. */
+/** True black for AMOLED with crisp 1dp border hierarchy so liquid glass cards remain clearly layered. */
 val HisaabAmoled = HisaabDark.copy(
     canvas = Color(0xFF000000),
-    surface = Color(0xFF0A0F0C),
-    surfaceRaised = Color(0xFF131B16),
-    surfaceSunken = Color(0xFF050806),
-    outline = Color(0xFF222E27),
-    outlineStrong = Color(0xFF394D41),
-    heroTop = Color(0xFF144633),
-    heroBottom = Color(0xFF081F16)
+    surface = Color(0xFF0E0E11),
+    surfaceRaised = Color(0xFF18181D),
+    surfaceSunken = Color(0xFF050507),
+    outline = Color(0xFF262521),
+    outlineStrong = Color(0xFF403D35),
+    heroTop = Color(0xFF423006),
+    heroBottom = Color(0xFF1D1502)
 )
 
 fun tokensFor(
     dark: Boolean,
     amoled: Boolean,
-    accent: AccentPreset = AccentPreset.EMERALD_NOOR
+    accent: AccentPreset = AccentPreset.SOLAR_GOLD
 ): HisaabColors {
     val base = when {
         !dark -> HisaabLight
@@ -153,7 +154,48 @@ fun tokensFor(
         else -> HisaabDark
     }
     return when (accent) {
-        AccentPreset.EMERALD_NOOR -> base
+        AccentPreset.SOLAR_GOLD -> base
+        AccentPreset.EMERALD_NOOR -> if (!dark) base.copy(
+            canvas = Color(0xFFF5F6F3),
+            surface = Color(0xFFFFFFFF),
+            surfaceRaised = Color(0xFFFCFDFA),
+            surfaceSunken = Color(0xFFE7EDE8),
+            ink = Color(0xFF131B16),
+            inkSecondary = Color(0xFF3B4D43),
+            outline = Color(0xFFC8D6CC),
+            outlineStrong = Color(0xFF9EB3A5),
+            primary = Color(0xFF176B4B),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFD1ECE0),
+            onPrimaryContainer = Color(0xFF073623),
+            accent = Color(0xFFD7AD55),
+            onAccent = Color(0xFF211700),
+            accentContainer = Color(0xFFF9EED2),
+            prayer = Color(0xFF0F6B51),
+            heroTop = Color(0xFF176B4B),
+            heroBottom = Color(0xFF0C422D),
+            onHeroSecondary = Color(0xFFA4D7BE)
+        ) else base.copy(
+            canvas = if (amoled) Color(0xFF000000) else Color(0xFF101512),
+            surface = if (amoled) Color(0xFF0A0F0C) else Color(0xFF171E1A),
+            surfaceRaised = if (amoled) Color(0xFF131B16) else Color(0xFF202923),
+            surfaceSunken = if (amoled) Color(0xFF050806) else Color(0xFF0A0E0B),
+            ink = Color(0xFFEEF3EF),
+            inkSecondary = Color(0xFFC0CEC4),
+            outline = if (amoled) Color(0xFF222E27) else Color(0xFF2D3A32),
+            outlineStrong = if (amoled) Color(0xFF394D41) else Color(0xFF475B4E),
+            primary = Color(0xFFA4D7BE),
+            onPrimary = Color(0xFF072E1E),
+            primaryContainer = Color(0xFF164734),
+            onPrimaryContainer = Color(0xFFD6F3E4),
+            accent = Color(0xFFD7AD55),
+            onAccent = Color(0xFF231800),
+            accentContainer = Color(0xFF3E3012),
+            prayer = Color(0xFF7CCBD6),
+            heroTop = if (amoled) Color(0xFF144633) else Color(0xFF195840),
+            heroBottom = if (amoled) Color(0xFF081F16) else Color(0xFF0D3022),
+            onHeroSecondary = Color(0xFFA4D7BE)
+        )
         AccentPreset.AMBER_SAFFRON -> if (!dark) base.copy(
             primary = Color(0xFF9C5E08),
             onPrimary = Color(0xFFFFFFFF),

@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">حساب دو بھائی</string>
 
     <!-- Navigation Labels -->
@@ -62,8 +62,6 @@
     <string name="settings_language_subtitle">انگریزی، اردو (دائیں سے بائیں)، اور رومن اردو کے درمیان فوری تبدیلی کریں — مکمل آف لائن۔</string>
     <string name="settings_appearance_section">ظاہری شکل اور تھیم</string>
     <string name="settings_title">ترتیبات</string>
-    <string name="settings_recurring_rules">ماہانہ بل اور آمدن</string>
-    <string name="settings_recurring_rules_sub">کرایہ، تنخواہ اور یوٹیلیٹی بل کے مستقل اصول</string>
 
     <!-- Onboarding -->
     <string name="onboarding_greeting">السلام علیکم</string>
@@ -77,8 +75,6 @@
     <string name="onboarding_get_started">شروع کریں</string>
 
     <!-- Budgets & Envelopes -->
-    <string name="budget_section_title">ماہانہ بجٹ</string>
-    <string name="budget_edit_title">ماہانہ بجٹ میں ترمیم</string>
     <string name="budget_rollover_label">بچ جانے والی رقم آگے منتقل کریں</string>
     <string name="budget_rollover_sub">اس مہینے کی بچی رقم اگلے مہینے کے بجٹ میں شامل کریں</string>
     <string name="budget_carryover_chip">+%1$s پچھلے ماہ سے</string>
@@ -87,7 +83,6 @@
     <!-- Backup Reminder -->
     <string name="backup_reminder_action">ابھی بیک اپ لیں</string>
     <string name="backup_reminder_snooze">اگلے مہینے یاد دلائیں</string>
-    <string name="backup_passphrase_strength">پاس فریز کی طاقت: %1$s</string>
 
     <!-- Recurring Rules -->
     <string name="recurring_screen_title">مسلسل اصول</string>
@@ -99,11 +94,9 @@
     <string name="recurring_log_now">ابھی درج کریں</string>
 
     <!-- Date Range & Reserved -->
-    <string name="filter_custom_range">مخصوص تاریخ</string>
     <string name="reserved_scope_all">تمام بٹوے</string>
     <string name="action_cancel">منسوخ</string>
     <string name="action_save">محفوظ کریں</string>
-    <string name="action_delete">حذف کریں</string>
     <string name="action_expense">خرچ</string>
     <string name="action_income">آمدن</string>
     <string name="action_transfer">منتقلی</string>
@@ -166,12 +159,18 @@
     <string name="widget_needs_title">ضروری اشیاء</string>
     <string name="widget_needs_empty">کچھ خریدنا باقی نہیں</string>
     <string name="widget_need_hidden">چیز (پوشیدہ)</string>
-    <string name="widget_more">+%1$d مزید</string>
+    <plurals name="widget_more">
+        <item quantity="one">+%1$d مزید</item>
+        <item quantity="other">+%1$d مزید</item>
+    </plurals>
     <string name="widget_dues_name">اس ہفتے کے واجبات</string>
     <string name="widget_dues_desc">اس ہفتے کی آنے والی اور گزری ہوئی ادائیگیاں دکھاتا ہے</string>
     <string name="widget_dues_title">اس ہفتے واجب الادا</string>
     <string name="widget_dues_empty">اس ہفتے کچھ واجب نہیں</string>
-    <string name="widget_dues_overdue">%1$d تاخیر کا شکار</string>
+    <plurals name="widget_dues_overdue">
+        <item quantity="one">%1$d تاخیر کا شکار</item>
+        <item quantity="other">%1$d تاخیر کا شکار</item>
+    </plurals>
     <string name="widget_quick_add_name">فوری اندراج</string>
     <string name="widget_quick_add_desc">خرچ، آمدن، منتقلی یا قرض درج کرنے کے شارٹ کٹس</string>
     <string name="widget_balance_budget_name">بیلنس اور بجٹ کی رفتار</string>
@@ -199,7 +198,10 @@
     <string name="widget_pin_instructions">دستی طور پر شامل کرنے کے لیے ہوم اسکرین کو دبا کر رکھیں ← Widgets ← Hisaab۔</string>
     <string name="finance_reminders_channel_name">مالی یاددہانیاں</string>
     <string name="finance_reminders_channel_desc">آج واجب الادا بلوں، قرضوں اور ادائیگیوں کی روزانہ یاددہانی</string>
-    <string name="finance_reminder_title_generic">آج آپ کی %1$d ادائیگیاں واجب ہیں</string>
+    <plurals name="finance_reminder_title_generic">
+        <item quantity="one">آج آپ کی %1$d ادائیگی واجب ہے</item>
+        <item quantity="other">آج آپ کی %1$d ادائیگیاں واجب ہیں</item>
+    </plurals>
     <string name="finance_reminder_body_generic">حساب دو بھائی میں جائزہ لینے کے لیے ٹیپ کریں</string>
     <string name="finance_reminder_setting_title">روزانہ واجبات کی یاددہانی</string>
     <string name="finance_reminder_setting_sub">ہر صبح آج واجب الادا بل، قرض اور کمیٹی کی اطلاع دیں</string>
@@ -239,7 +241,10 @@
     <string name="settings_privacy_alerts_section">رازداری اور خاموش اوقات</string>
     <string name="settings_masked_wallets_title">چھپائے گئے والٹس</string>
     <string name="settings_masked_wallets_none">تمام والٹس کی رقم ظاہر ہے</string>
-    <string name="settings_masked_wallets_count">%1$d والٹ •••• کے پیچھے چھپے ہیں</string>
+    <plurals name="settings_masked_wallets_count">
+        <item quantity="one">%1$d والٹ •••• کے پیچھے چھپا ہے</item>
+        <item quantity="other">%1$d والٹس •••• کے پیچھے چھپے ہیں</item>
+    </plurals>
     <string name="settings_masked_wallets_dialog_sub">منتخب والٹس ہوم پر چھپے رہیں گے جب تک آپ ظاہر نہ کریں۔</string>
     <string name="settings_quiet_hours">خاموش اوقات</string>
     <string name="settings_quiet_bypass_prayer_title">خاموش اوقات میں نماز الرٹ جاری رکھیں</string>
@@ -262,11 +267,16 @@
     <string name="payday_add_rule">تنخواہ اصول شامل کریں</string>
     <string name="payday_empty">ابھی کوئی اصول نہیں۔ ایک کلک پر تنخواہ مختلف کھاتوں میں تقسیم کریں۔</string>
     <string name="payday_run_now">ابھی چلائیں</string>
+    <string name="payday_to_bill_rule">بل اصول</string>
+    <string name="payday_bill_dialog_title">بار بار بل کا اصول بنائیں</string>
 
     <string name="csv_import_title">بینک CSV امپورٹ کریں</string>
     <string name="csv_import_subtitle">اجازت کے بغیر آف لائن امپورٹ اور ڈبل انٹری کی پہچان۔</string>
     <string name="csv_pick_file">CSV فائل منتخب کریں</string>
-    <string name="csv_preview_summary">%1$d نئی · %2$d ڈپلیکیٹ · %3$d چھوڑیں</string>
+    <plurals name="csv_preview_summary">
+        <item quantity="one">%1$d نئی · %2$d ڈپلیکیٹ · %3$d چھوڑیں</item>
+        <item quantity="other">%1$d نئی · %2$d ڈپلیکیٹ · %3$d چھوڑیں</item>
+    </plurals>
     <string name="csv_duplicate_badge">ڈپلیکیٹ</string>
     <string name="csv_import_commit">%1$d امپورٹ کریں</string>
 
@@ -278,13 +288,19 @@
     <string name="warranty_edit_title">وارنٹی تبدیل کریں</string>
     <string name="warranty_none">وارنٹی تاریخ نہیں</string>
     <string name="warranty_expired">وارنٹی ختم ہو گئی</string>
-    <string name="warranty_expiring_days">%1$d دن میں ختم</string>
+    <plurals name="warranty_expiring_days">
+        <item quantity="one">%1$d دن میں ختم</item>
+        <item quantity="other">%1$d دن میں ختم</item>
+    </plurals>
     <string name="warranty_until">%1$s تک کارآمد</string>
 
     <string name="ramadan_title">رمضان اور قضا</string>
-    <string name="ramadan_subtitle">ہجری سال %1$d کا منصوبہ</string>
+    <string name="ramadan_subtitle" tools:ignore="PluralsCandidate">ہجری سال %1$d کا منصوبہ</string>
     <string name="ramadan_active_now">رمضان مبارک! صدقہ اور نمازوں کا حساب رکھیں۔</string>
-    <string name="ramadan_days_left">رمضان میں %1$d دن باقی</string>
+    <plurals name="ramadan_days_left">
+        <item quantity="one">رمضان میں %1$d دن باقی</item>
+        <item quantity="other">رمضان میں %1$d دن باقی</item>
+    </plurals>
     <string name="fitrana_calculator_title">فطرانہ کیلکولیٹر</string>
     <string name="fitrana_household_count">گھر کے افراد</string>
     <string name="fitrana_rate_label">فی کس رقم (روپے)</string>
@@ -308,4 +324,34 @@
     <string name="shortcut_forecast_long">کیش فلو تخمینہ</string>
     <string name="shortcut_prayer_short">نماز</string>
     <string name="shortcut_prayer_long">اوقاتِ نماز</string>
+
+    <!-- Widget Preview Layouts -->
+    <string name="widget_preview_available_balance">دستیاب رقم</string>
+    <string name="widget_preview_plus_expense">+ خرچ</string>
+    <string name="widget_preview_masked_amount">₨ ••••</string>
+    <string name="widget_preview_in_masked">آمد ₨ ••••</string>
+    <string name="widget_preview_out_masked">خرچ ₨ ••••</string>
+    <string name="widget_preview_budget_sample">گروسری بجٹ · 64%</string>
+    <string name="widget_preview_dues_title">اس ہفتے واجب الادا</string>
+    <string name="widget_preview_dues_count">2</string>
+    <string name="widget_preview_dues_row1">بل واجب الادا · بجلی · ₨ ••••</string>
+    <string name="widget_preview_dues_row2">کمیٹی واجب الادا · ماہانہ قسط · ₨ ••••</string>
+    <string name="widget_preview_needs_title">ضروری اشیاء</string>
+    <string name="widget_preview_needs_count">3</string>
+    <string name="widget_preview_needs_row1">•  دودھ اور چائے</string>
+    <string name="widget_preview_needs_row2">•  کاپیاں</string>
+    <string name="widget_preview_needs_row3">•  دوائی</string>
+    <string name="widget_preview_asr_jamaat">عصر جماعت</string>
+    <string name="widget_preview_asr_time">4:45 PM</string>
+    <string name="widget_preview_mosque_sample">مسجد بلال</string>
+    <string name="widget_preview_expense">خرچ</string>
+    <string name="widget_preview_income">آمدن</string>
+    <string name="widget_preview_transfer">منتقلی</string>
+    <string name="widget_preview_karz">قرض</string>
+    <string name="widget_preview_today_title">کراچی · آج کی نمازیں</string>
+    <string name="widget_preview_fajr_row">فجر   5:19 AM  ·  5:45 AM مسجد بلال</string>
+    <string name="widget_preview_dhuhr_row">ظہر  12:16 PM  ·  1:30 PM مسجد بلال</string>
+    <string name="widget_preview_asr_row">◀ عصر  4:19 PM  ·  4:45 PM مسجد بلال</string>
+    <string name="widget_preview_maghrib_row">مغرب 5:55 PM  ·  5:58 PM مسجد بلال</string>
+    <string name="widget_preview_isha_row">عشاء   7:12 PM  ·  8:00 PM مسجد بلال</string>
 </resources>

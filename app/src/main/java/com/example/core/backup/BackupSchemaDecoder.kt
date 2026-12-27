@@ -23,6 +23,9 @@ import com.example.data.model.LedgerBookEntity
 import com.example.data.model.PaydayRuleEntity
 import com.example.data.model.QadaPrayerLogEntity
 import com.example.data.model.RamadanPlanEntity
+import com.example.data.model.RamadanDailyLogEntity
+import com.example.data.model.CsvMappingProfileEntity
+import com.example.data.model.FxRateSnapshotEntity
 import com.example.data.model.ImportFingerprintEntity
 import com.example.data.model.InstallmentStatus
 import com.example.data.model.KametiCadence
@@ -63,7 +66,7 @@ suspend fun HisaabDatabase.restoreAllDataFromJson(root: JSONObject) {
     val templateDao = templateDao()
     val goalDao = goalDao()
 
-    // 1. Clear all 26 tables in strict FK-safe child-before-parent order
+    // 1. Clear all 33 tables in strict FK-safe child-before-parent order
     goalDao.clearAllEntries()
     goalDao.clearAllGoals()
     templateDao.clearAll()
@@ -92,7 +95,10 @@ suspend fun HisaabDatabase.restoreAllDataFromJson(root: JSONObject) {
     dao.clearAllAccounts()
     dao.clearAllPaydayRules()
     dao.clearAllQadaLogs()
+    dao.clearAllRamadanDailyLogs()
     dao.clearAllRamadanPlans()
+    dao.clearAllCsvMappingProfiles()
+    dao.clearAllFxRateSnapshots()
     dao.clearAllLedgerBooks()
 
     val now = System.currentTimeMillis()
@@ -489,7 +495,10 @@ suspend fun HisaabDatabase.restoreAllDataFromJson(root: JSONObject) {
                     vendorName = obj.optNullableString("vendorName"),
                     warrantyExpiryEpochDay = obj.optNullableLong("warrantyExpiryEpochDay"),
                     warrantyReminderEnabled = obj.optBoolean("warrantyReminderEnabled", false),
-                    linkedReminderId = obj.optNullableLong("linkedReminderId")
+                    linkedReminderId = obj.optNullableLong("linkedReminderId"),
+                    warrantyAlertLeadDays = obj.optInt("warrantyAlertLeadDays", 14).let { if (it in setOf(7, 14, 30)) it else 14 },
+                    warrantyClaimStatus = obj.optString("warrantyClaimStatus", "ACTIVE").ifBlank { "ACTIVE" },
+                    serviceLogNote = obj.optString("serviceLogNote", "")
                 )
             )
         }
@@ -709,7 +718,68 @@ suspend fun HisaabDatabase.restoreAllDataFromJson(root: JSONObject) {
                     fitranaRatePaisa = obj.optLong("fitranaRatePaisa", 0L),
                     fitranaCommodity = obj.optString("fitranaCommodity", "WHEAT"),
                     note = obj.optString("note", ""),
+                    khatamJuzMask = obj.optInt("khatamJuzMask", 0),
                     updatedAtEpochMs = obj.optLong("updatedAtEpochMs", now)
+                )
+            )
+        }
+    }
+
+    // 13. Restore Ramadan Daily Logs & CSV Mapping Profiles (v10)
+    root.optJSONArray("ramadanDailyLogs")?.let { logs ->
+        for (i in 0 until logs.length()) {
+            val obj = logs.getJSONObject(i)
+            dao.upsertRamadanDailyLog(
+                RamadanDailyLogEntity(
+                    id = obj.optLong("id", 0L),
+                    hijriYear = obj.getInt("hijriYear"),
+                    dayOfMonth = obj.getInt("dayOfMonth").coerceIn(1, 30),
+                    fasted = obj.optBoolean("fasted", false),
+                    taraweeh = obj.optBoolean("taraweeh", false),
+                    charityDone = obj.optBoolean("charityDone", false),
+                    note = obj.optString("note", ""),
+                    updatedAtEpochMs = obj.optLong("updatedAtEpochMs", now)
+                )
+            )
+        }
+    }
+
+    root.optJSONArray("csvMappingProfiles")?.let { profiles ->
+        for (i in 0 until profiles.length()) {
+            val obj = profiles.getJSONObject(i)
+            dao.upsertCsvMappingProfile(
+                CsvMappingProfileEntity(
+                    id = obj.optLong("id", 0L),
+                    name = obj.getString("name"),
+                    dateColumn = obj.optInt("dateColumn", 0),
+                    descriptionColumn = obj.optInt("descriptionColumn", 1),
+                    amountColumn = obj.optNullableInt("amountColumn"),
+                    debitColumn = obj.optNullableInt("debitColumn"),
+                    creditColumn = obj.optNullableInt("creditColumn"),
+                    datePattern = obj.optString("datePattern", "yyyy-MM-dd"),
+                    hasHeaderRow = obj.optBoolean("hasHeaderRow", true),
+                    updatedAtEpochMs = obj.optLong("updatedAtEpochMs", now),
+                    defaultLedgerId = obj.optNullableLong("defaultLedgerId"),
+                    defaultAccountId = obj.optNullableLong("defaultAccountId")
+                )
+            )
+        }
+    }
+
+    // 14. Restore FX Rate Snapshots (v11)
+    root.optJSONArray("fxRateSnapshots")?.let { snaps ->
+        for (i in 0 until snaps.length()) {
+            val obj = snaps.getJSONObject(i)
+            val rate = obj.optLong("rateMicros", 0L)
+            if (rate <= 0L) continue
+            dao.insertFxRateSnapshot(
+                FxRateSnapshotEntity(
+                    id = obj.optLong("id", 0L),
+                    currencyCode = obj.optString("currencyCode", "USD").uppercase(),
+                    rateMicros = rate,
+                    epochDay = obj.optLong("epochDay", now / 86_400_000L),
+                    note = obj.optString("note", ""),
+                    createdAtEpochMs = obj.optLong("createdAtEpochMs", now)
                 )
             )
         }

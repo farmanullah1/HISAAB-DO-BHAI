@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import com.example.core.finance.WalletActivityCalculator
 import com.example.core.money.PkrFormatter
 import com.example.data.model.AccountEntity
@@ -275,7 +276,7 @@ fun AddAccountDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 colorPalette.forEach { hex ->
-                    val color = Color(android.graphics.Color.parseColor(hex))
+                    val color = Color(hex.toColorInt())
                     val isSelected = selectedColor == hex
 
                     Box(

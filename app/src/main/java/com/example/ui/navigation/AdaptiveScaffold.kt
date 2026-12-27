@@ -178,10 +178,10 @@ fun GlassNavigationBar(
     Surface(
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = Space.l, vertical = Space.s)
-            .widthIn(max = 520.dp)
+            .padding(horizontal = Space.xl, vertical = Space.s)
+            .widthIn(max = 460.dp)
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 60.dp)
             .testTag("glass_navigation_bar"),
         shape = RoundedCornerShape(Radius.pill),
         color = glass.chromeFill,
@@ -191,16 +191,16 @@ fun GlassNavigationBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .padding(horizontal = Space.s, vertical = Space.xs),
-            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                .heightIn(min = 60.dp)
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             items.forEach { item ->
                 val selected = isRouteSelected(current, item.route)
                 val bg by animateColorAsState(
                     targetValue = if (selected) {
-                        c.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.88f else 1f)
+                        c.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.90f else 1f)
                     } else {
                         Color.Transparent
                     },
@@ -231,7 +231,7 @@ fun GlassNavigationBar(
                         tint = tint,
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         text = stringResource(item.label),
                         style = MaterialTheme.typography.labelSmall,

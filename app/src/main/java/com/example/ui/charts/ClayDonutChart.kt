@@ -1,7 +1,11 @@
 package com.example.ui.charts
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,6 +102,7 @@ fun ClayDonutChart(
             contentAlignment = Alignment.Center
         ) {
             val trackColor = colors.surfaceSunken
+            val innerRingColor = colors.accent.copy(alpha = 0.24f)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -131,11 +136,12 @@ fun ClayDonutChart(
                         }
                     }
             ) {
-                val strokeWidth = 32.dp.toPx()
-                val radius = (size.minDimension - strokeWidth) / 2f
+                val strokeWidth = 28.dp.toPx()
+                val radius = (size.minDimension - strokeWidth - 8.dp.toPx()) / 2f
                 if (radius <= 0f) return@Canvas
                 val topLeft = Offset((size.width - radius * 2f) / 2f, (size.height - radius * 2f) / 2f)
                 val arcSize = Size(radius * 2f, radius * 2f)
+                val gapDegrees = if (slices.size > 1) 3.5f else 0f
 
                 drawArc(
                     color = trackColor,
@@ -147,31 +153,57 @@ fun ClayDonutChart(
                     style = Stroke(width = strokeWidth)
                 )
 
+                // Subtle antique-gold inner hairline framing the center readout
+                drawCircle(
+                    color = innerRingColor,
+                    radius = (radius - strokeWidth * 0.68f).coerceAtLeast(4f),
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+
                 var startAngle = -90f
                 slices.forEachIndexed { index, slice ->
-                    val sweepAngle = (slice.valuePaisa.toFloat() / totalValue.toFloat()) * 360f * animationProgress.value
+                    val rawSweep = (slice.valuePaisa.toFloat() / totalValue.toFloat()) * 360f * animationProgress.value
                     val isSelected = selectedSliceIndex == index
-                    val currentStrokeWidth = if (isSelected) strokeWidth + 8.dp.toPx() else strokeWidth
+                    val drawSweep = (rawSweep - gapDegrees).coerceAtLeast(0.5f)
+                    val currentStrokeWidth = if (isSelected) strokeWidth + 7.dp.toPx() else strokeWidth
+
+                    if (isSelected) {
+                        drawArc(
+                            color = slice.color.copy(alpha = 0.22f),
+                            startAngle = startAngle + gapDegrees / 2f,
+                            sweepAngle = drawSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = currentStrokeWidth + 6.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
 
                     drawArc(
                         color = slice.color,
-                        startAngle = startAngle,
-                        sweepAngle = sweepAngle.coerceAtLeast(0.5f),
+                        startAngle = startAngle + gapDegrees / 2f,
+                        sweepAngle = drawSweep,
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,
                         style = Stroke(width = currentStrokeWidth, cap = StrokeCap.Round)
                     )
-                    startAngle += sweepAngle
+                    startAngle += rawSweep
                 }
             }
 
+            AnimatedContent(
+                targetState = selectedSliceIndex,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "donutCenter"
+            ) { selIdx ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(16.dp)
             ) {
-                if (selectedSliceIndex in slices.indices) {
-                    val sel = slices[selectedSliceIndex]
+                if (selIdx in slices.indices) {
+                    val sel = slices[selIdx]
                     val pct = ((sel.valuePaisa.toFloat() / totalValue.toFloat()) * 100).toInt()
                     Text(
                         text = sel.label,
@@ -209,6 +241,7 @@ fun ClayDonutChart(
                         color = colors.inkSecondary
                     )
                 }
+            }
             }
         }
 

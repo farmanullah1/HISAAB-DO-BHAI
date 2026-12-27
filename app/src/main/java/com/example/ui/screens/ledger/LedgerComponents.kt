@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,11 +18,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Check
@@ -33,6 +36,8 @@ import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.finance.TransactionTagCodec
 import com.example.core.money.PkrFormatter
+import com.example.data.model.LedgerBookEntity
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.ui.components.FilterPillOption
@@ -160,16 +167,27 @@ internal fun LedgerTopBar(
 @Composable
 internal fun ActiveFilterChipsRow(
     state: LedgerFilterStateHolder,
-    accountOptions: List<FilterPillOption<Long?>>
+    accountOptions: List<FilterPillOption<Long?>>,
+    reviewQueueCount: Int = 0
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = Space.l),
         horizontalArrangement = Arrangement.spacedBy(Space.s)
     ) {
         item(key = "more_filters_chip") {
+            val label = when {
+                state.advancedFilterCount > 0 && reviewQueueCount > 0 ->
+                    "Filters (${state.advancedFilterCount}) · $reviewQueueCount"
+                state.advancedFilterCount > 0 ->
+                    "Filters (${state.advancedFilterCount})"
+                reviewQueueCount > 0 ->
+                    "More Filters ($reviewQueueCount)"
+                else ->
+                    "More Filters"
+            }
             GlassFilterChip(
-                label = if (state.advancedFilterCount > 0) "Filters (${state.advancedFilterCount})" else "More Filters",
-                selected = state.advancedFilterCount > 0,
+                label = label,
+                selected = state.advancedFilterCount > 0 || reviewQueueCount > 0,
                 leadingIcon = Icons.Default.Tune,
                 onClick = { state.showMoreFiltersSheet = true },
                 modifier = Modifier.testTag("ledger_more_filters_button")
@@ -210,6 +228,26 @@ internal fun ActiveFilterChipsRow(
                     label = "#$tag ×",
                     selected = true,
                     onClick = { state.selectedTag = null }
+                )
+            }
+        }
+        if (state.onlyUncategorized) {
+            item(key = "active_uncategorized_filter") {
+                HisaabFilterChip(
+                    label = "Uncategorized ×",
+                    selected = true,
+                    onClick = { state.onlyUncategorized = false },
+                    modifier = Modifier.testTag("ledger_clear_uncategorized_filter")
+                )
+            }
+        }
+        if (state.onlyMissingReceipts) {
+            item(key = "active_missing_receipt_filter") {
+                HisaabFilterChip(
+                    label = "Missing Receipt ×",
+                    selected = true,
+                    onClick = { state.onlyMissingReceipts = false },
+                    modifier = Modifier.testTag("ledger_clear_missing_receipt_filter")
                 )
             }
         }
@@ -351,6 +389,30 @@ internal fun LedgerFilterSheet(
             }
         }
 
+        Text(
+            text = "Review Queue",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.inkSecondary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Space.s)
+        ) {
+            GlassFilterChip(
+                label = "Uncategorized",
+                selected = state.onlyUncategorized,
+                onClick = { state.onlyUncategorized = !state.onlyUncategorized },
+                modifier = Modifier.testTag("ledger_filter_uncategorized")
+            )
+            GlassFilterChip(
+                label = "Missing Receipt",
+                selected = state.onlyMissingReceipts,
+                onClick = { state.onlyMissingReceipts = !state.onlyMissingReceipts },
+                modifier = Modifier.testTag("ledger_filter_missing_receipt")
+            )
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(Space.s)
@@ -385,7 +447,11 @@ internal fun LedgerRow(
     isSelectionMode: Boolean = false,
     isBatchChecked: Boolean = false,
     onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
+    onLongClick: () -> Unit = {},
+    quickCategories: List<com.example.data.model.CategoryEntity> = emptyList(),
+    onQuickAssignCategory: ((com.example.data.model.CategoryEntity) -> Unit)? = null,
+    showAttachReceiptChip: Boolean = false,
+    onQuickAttachReceipt: (() -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
@@ -487,6 +553,68 @@ internal fun LedgerRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary
                 )
+                val isUncategorizedRow = (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.INCOME) &&
+                    tx.categoryId == null &&
+                    item.categoryName.isNullOrBlank()
+                if (!isSelectionMode && isUncategorizedRow && onQuickAssignCategory != null && quickCategories.isNotEmpty()) {
+                    var menuExpanded by remember { mutableStateOf(false) }
+                    Spacer(Modifier.height(4.dp))
+                    Box {
+                        Surface(
+                            shape = RoundedCornerShape(Radius.pill),
+                            color = colors.warning.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .clickable { menuExpanded = true }
+                                .testTag("ledger_quick_cat_${tx.id}")
+                        ) {
+                            Text(
+                                text = "Assign category ▾",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.warning,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            quickCategories.take(12).forEach { cat ->
+                                DropdownMenuItem(
+                                    text = { Text(cat.name) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onQuickAssignCategory(cat)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (!isSelectionMode && showAttachReceiptChip && isExpense && tx.receiptPath.isNullOrBlank() && onQuickAttachReceipt != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(Radius.pill),
+                        color = colors.primaryContainer,
+                        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .clickable(onClick = onQuickAttachReceipt)
+                            .testTag("ledger_quick_attach_receipt_${tx.id}")
+                    ) {
+                        Text(
+                            text = "Attach receipt +",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 if (parsed.tags.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -513,14 +641,25 @@ internal fun LedgerRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs)
         ) {
-            Text(
-                text = formattedAmount,
-                style = AmountStyle.row,
-                color = amountColor,
-                modifier = Modifier.semantics {
-                    contentDescription = "${tx.type.name.lowercase()} amount $formattedAmount"
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = formattedAmount,
+                    style = AmountStyle.row,
+                    color = amountColor,
+                    modifier = Modifier.semantics {
+                        contentDescription = "${tx.type.name.lowercase()} amount $formattedAmount"
+                    }
+                )
+                if (!privacyMode && item.currencyCode != "PKR" && item.effectiveFxRateMicros > 0L) {
+                    val pkrEq = ((tx.amountPaisa.toDouble() * item.effectiveFxRateMicros.toDouble()) / 1_000_000.0).toLong()
+                    Text(
+                        text = "${item.currencyCode} · ≈ ${PkrFormatter.formatPaisa(pkrEq)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary,
+                        maxLines = 1
+                    )
                 }
-            )
+            }
             if (!isSelectionMode) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -538,7 +677,9 @@ internal fun BatchSelectionActionBar(
     selectedCount: Int,
     onAddTag: (() -> Unit)?,
     onDelete: (() -> Unit)?,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onMoveBook: (() -> Unit)? = null,
+    onSetCategory: (() -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
@@ -552,17 +693,58 @@ internal fun BatchSelectionActionBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = Space.m, vertical = Space.s),
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
+                .padding(horizontal = Space.s, vertical = Space.s),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(
                 onClick = onCancel,
                 border = BorderStroke(1.dp, colors.outline),
                 shape = RoundedCornerShape(Radius.m),
+                contentPadding = PaddingValues(horizontal = 10.dp),
                 modifier = Modifier.heightIn(min = Sizes.minTouch)
             ) {
-                Text("Cancel", color = colors.inkSecondary)
+                Text("Cancel", color = colors.inkSecondary, maxLines = 1)
+            }
+
+            if (onSetCategory != null) {
+                Button(
+                    onClick = onSetCategory,
+                    enabled = selectedCount > 0,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.surfaceSunken,
+                        contentColor = colors.ink
+                    ),
+                    shape = RoundedCornerShape(Radius.m),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("ledger_batch_category_button")
+                ) {
+                    Text("Cat.", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            if (onMoveBook != null) {
+                Button(
+                    onClick = onMoveBook,
+                    enabled = selectedCount > 0,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent.copy(alpha = 0.22f),
+                        contentColor = colors.ink
+                    ),
+                    shape = RoundedCornerShape(Radius.m),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("ledger_batch_move_book_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Book", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
 
             if (onAddTag != null) {
@@ -574,14 +756,15 @@ internal fun BatchSelectionActionBar(
                         contentColor = colors.onPrimaryContainer
                     ),
                     shape = RoundedCornerShape(Radius.m),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = Sizes.minTouch)
                         .testTag("ledger_batch_tag_button")
                 ) {
                     Icon(Icons.Default.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("Add #Tag", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.size(4.dp))
+                    Text("#Tag", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -594,14 +777,15 @@ internal fun BatchSelectionActionBar(
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
                     shape = RoundedCornerShape(Radius.m),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = Sizes.minTouch)
                         .testTag("ledger_batch_delete_button")
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text("Delete ($selectedCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.size(4.dp))
+                    Text("Del ($selectedCount)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -698,3 +882,171 @@ internal fun BatchDeleteConfirmDialog(
         )
     }
 }
+
+@Composable
+internal fun BatchMoveBookDialog(
+    selectedCount: Int,
+    books: List<LedgerBookEntity>,
+    activeLedgerId: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (targetBook: LedgerBookEntity) -> Unit
+) {
+    val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    var targetId by remember(books, activeLedgerId) {
+        mutableStateOf(books.firstOrNull { it.id != activeLedgerId }?.id ?: books.firstOrNull()?.id ?: 1L)
+    }
+    val chosen = books.firstOrNull { it.id == targetId }
+
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = "Move $selectedCount Entries to Book",
+        actions = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Cancel", color = colors.inkSecondary)
+            }
+            GlassButton(
+                onClick = { chosen?.let(onConfirm) },
+                enabled = chosen != null,
+                variant = GlassButtonVariant.Primary,
+                testTag = "ledger_batch_move_confirm"
+            ) {
+                Text("Move")
+            }
+        }
+    ) {
+        Text(
+            text = "Paired transfer legs are moved together automatically.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.inkSecondary
+        )
+        books.forEach { book ->
+            val selected = book.id == targetId
+            Surface(
+                shape = RoundedCornerShape(Radius.m),
+                color = if (selected) colors.primaryContainer.copy(alpha = 0.7f) else glass.subtleFill,
+                border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) colors.primary else glass.borderEdge),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .clickable { targetId = book.id }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = Space.m, vertical = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = book.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = colors.ink
+                    )
+                    if (selected) {
+                        Icon(Icons.Default.Check, contentDescription = "Selected book", tint = colors.primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun BatchCategoryDialog(
+    selectedCount: Int,
+    expenseCategories: List<com.example.data.model.CategoryEntity>,
+    incomeCategories: List<com.example.data.model.CategoryEntity>,
+    onDismiss: () -> Unit,
+    onConfirm: (category: com.example.data.model.CategoryEntity) -> Unit
+) {
+    val colors = HisaabTheme.colors
+    val glass = HisaabTheme.glass
+    var showIncome by remember { mutableStateOf(expenseCategories.isEmpty() && incomeCategories.isNotEmpty()) }
+    val activeList = if (showIncome) incomeCategories else expenseCategories
+    var selectedCategoryId by remember(showIncome, activeList) {
+        mutableStateOf(activeList.firstOrNull()?.id)
+    }
+    val chosen = activeList.firstOrNull { it.id == selectedCategoryId }
+
+    GlassDialog(
+        onDismissRequest = onDismiss,
+        title = "Set Category ($selectedCount Selected)",
+        actions = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = Sizes.minTouch)
+            ) {
+                Text("Cancel", color = colors.inkSecondary)
+            }
+            GlassButton(
+                onClick = { chosen?.let(onConfirm) },
+                enabled = chosen != null,
+                variant = GlassButtonVariant.Primary,
+                testTag = "ledger_batch_category_confirm"
+            ) {
+                Text("Apply")
+            }
+        }
+    ) {
+        Text(
+            text = "Only matching income/expense entries are updated; transfers are skipped safely.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.inkSecondary
+        )
+        if (expenseCategories.isNotEmpty() && incomeCategories.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                GlassFilterChip(
+                    label = "Expense",
+                    selected = !showIncome,
+                    onClick = { showIncome = false }
+                )
+                GlassFilterChip(
+                    label = "Income",
+                    selected = showIncome,
+                    onClick = { showIncome = true }
+                )
+            }
+        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 260.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(activeList, key = { it.id }) { cat ->
+                val selected = cat.id == selectedCategoryId
+                Surface(
+                    shape = RoundedCornerShape(Radius.m),
+                    color = if (selected) colors.primaryContainer.copy(alpha = 0.7f) else glass.subtleFill,
+                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) colors.primary else glass.borderEdge),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.m))
+                        .clickable { selectedCategoryId = cat.id }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = Space.m, vertical = Space.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = cat.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = colors.ink
+                        )
+                        if (selected) {
+                            Icon(Icons.Default.Check, contentDescription = "Selected category", tint = colors.primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

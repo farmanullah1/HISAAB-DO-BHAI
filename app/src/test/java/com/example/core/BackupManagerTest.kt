@@ -500,7 +500,7 @@ class BackupManagerTest {
         assertTrue("Encrypted dry-run must succeed", encReportResult.isSuccess)
         val encReport = encReportResult.getOrThrow()
         assertTrue(encReport.isEncrypted)
-        assertEquals(9, encReport.schemaVersion)
+        assertEquals(11, encReport.schemaVersion)
         assertEquals(1, encReport.tableCounts["accounts"])
         assertEquals(2, encReport.existingAccountsCount)
         assertTrue("Live DB must remain completely untouched after dry-run", dao.getAccountsCount() == 2)

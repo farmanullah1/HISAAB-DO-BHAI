@@ -23,12 +23,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -37,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,19 +59,27 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.finance.CashflowForecastEngine
 import com.example.core.finance.CashflowForecastSnapshot
+import com.example.core.finance.ForecastScenarioOptions
 import com.example.core.finance.PaydayAllocationCalculator
 import com.example.core.finance.PaydayAllocationItem
 import com.example.core.finance.PaydayAllocationMode
 import com.example.core.money.AmountParseResult
 import com.example.core.money.Money
 import com.example.data.model.AccountEntity
+import com.example.data.model.AccountWithBalance
 import com.example.data.model.CategoryEntity
 import com.example.data.model.DebtEntity
 import com.example.data.model.KametiContributionEntity
 import com.example.data.model.KametiPayoutEntity
 import com.example.data.model.PaydayRuleEntity
+import com.example.data.model.RecurringFrequency
 import com.example.data.model.RecurringRuleEntity
+import com.example.data.model.ReservedAmountEntity
+import com.example.data.model.TransactionType
+import com.example.ui.charts.CashflowForecastChart
+import com.example.ui.charts.ForecastChartPoint
 import com.example.ui.components.GlassTopBar
+import com.example.ui.components.SanctuaryHeroBanner
 import com.example.ui.theme.AmountStyle
 import com.example.ui.theme.GlassVariant
 import com.example.ui.theme.HisaabTheme
@@ -93,28 +105,122 @@ fun CashflowForecastScreen(
     privacyMode: Boolean,
     onSavePaydayRule: (PaydayRuleEntity) -> Unit,
     onExecutePaydayRule: (rule: PaydayRuleEntity, actualIncomePaisa: Long, categoryId: Long) -> Unit,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    accountsWithBalances: List<AccountWithBalance> = emptyList(),
+    reservedAmounts: List<ReservedAmountEntity> = emptyList(),
+    expenseCategories: List<CategoryEntity> = emptyList(),
+    activeBookName: String? = null,
+    onCreateRecurringRule: ((
+        title: String,
+        type: TransactionType,
+        amountPaisa: Long,
+        accountId: Long,
+        categoryId: Long,
+        frequency: RecurringFrequency,
+        startDateEpochMs: Long,
+        note: String
+    ) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
     val moneyFmt = LocalMoneyFormat.current
     val datePrefs = LocalDatePrefs.current
     var horizonDays by remember { mutableIntStateOf(30) }
+    var scopeThisBook by remember { mutableStateOf(false) }
+    var delayKametiDays by remember { mutableIntStateOf(0) }
+    var bonusIncomePaisa by remember { mutableLongStateOf(0L) }
+    var oneTimeExpensePaisa by remember { mutableLongStateOf(0L) }
     var showCreatePaydayDialog by remember { mutableStateOf(false) }
+    var billRuleSource by remember { mutableStateOf<PaydayRuleEntity?>(null) }
 
-    val snapshot: CashflowForecastSnapshot = remember(
-        startingBalancePaisa, reservedPaisa, horizonDays, recurringRules, kametiContributions, kametiPayouts, debts
-    ) {
-        CashflowForecastEngine.forecast(
-            startingBalancePaisa = startingBalancePaisa,
-            reservedPaisa = reservedPaisa,
-            horizonDays = horizonDays,
-            recurringRules = recurringRules,
-            kametiContributions = kametiContributions,
-            kametiPayouts = kametiPayouts,
-            debts = debts
+    val scopedAccountIds = remember(accounts, activeLedgerId) {
+        accounts.filter { it.ledgerId == activeLedgerId }.mapTo(HashSet()) { it.id }
+    }
+    val effectiveAccounts = remember(accounts, scopeThisBook, activeLedgerId) {
+        if (scopeThisBook) accounts.filter { it.ledgerId == activeLedgerId } else accounts
+    }
+    val effectiveStartingBalance = remember(scopeThisBook, startingBalancePaisa, accountsWithBalances, activeLedgerId) {
+        if (scopeThisBook && accountsWithBalances.isNotEmpty()) {
+            accountsWithBalances
+                .filter { it.account.ledgerId == activeLedgerId && !it.account.isArchived }
+                .sumOf { it.balancePaisa }
+        } else {
+            startingBalancePaisa
+        }
+    }
+    val effectiveReservedPaisa = remember(scopeThisBook, reservedPaisa, reservedAmounts, activeLedgerId) {
+        if (scopeThisBook && reservedAmounts.isNotEmpty()) {
+            reservedAmounts
+                .filter { it.isActive && it.ledgerId == activeLedgerId }
+                .sumOf { it.amountPaisa }
+        } else {
+            reservedPaisa
+        }
+    }
+    val effectiveRecurringRules = remember(scopeThisBook, recurringRules, scopedAccountIds) {
+        if (scopeThisBook) recurringRules.filter { it.accountId in scopedAccountIds } else recurringRules
+    }
+    val effectiveDebts = remember(scopeThisBook, debts, activeLedgerId) {
+        if (scopeThisBook) debts.filter { it.ledgerId == activeLedgerId } else debts
+    }
+    val effectivePaydayRules = remember(scopeThisBook, paydayRules, activeLedgerId) {
+        if (scopeThisBook) paydayRules.filter { it.ledgerId == activeLedgerId } else paydayRules
+    }
+
+    val scenario = remember(delayKametiDays, bonusIncomePaisa, oneTimeExpensePaisa) {
+        ForecastScenarioOptions(
+            delayKametiDays = delayKametiDays,
+            bonusIncomePaisa = bonusIncomePaisa,
+            bonusDayOffset = 15,
+            oneTimeExpensePaisa = oneTimeExpensePaisa,
+            oneTimeExpenseDayOffset = 10
         )
     }
+
+    val baselineSnapshot: CashflowForecastSnapshot = remember(
+        effectiveStartingBalance,
+        effectiveReservedPaisa,
+        horizonDays,
+        effectiveRecurringRules,
+        kametiContributions,
+        kametiPayouts,
+        effectiveDebts
+    ) {
+        CashflowForecastEngine.forecast(
+            startingBalancePaisa = effectiveStartingBalance,
+            reservedPaisa = effectiveReservedPaisa,
+            horizonDays = horizonDays,
+            recurringRules = effectiveRecurringRules,
+            kametiContributions = kametiContributions,
+            kametiPayouts = kametiPayouts,
+            debts = effectiveDebts
+        )
+    }
+
+    val snapshot: CashflowForecastSnapshot = remember(
+        baselineSnapshot,
+        scenario,
+        effectiveStartingBalance,
+        effectiveReservedPaisa,
+        horizonDays,
+        effectiveRecurringRules,
+        kametiContributions,
+        kametiPayouts,
+        effectiveDebts
+    ) {
+        if (!scenario.isActive) baselineSnapshot
+        else CashflowForecastEngine.forecast(
+            startingBalancePaisa = effectiveStartingBalance,
+            reservedPaisa = effectiveReservedPaisa,
+            horizonDays = horizonDays,
+            recurringRules = effectiveRecurringRules,
+            kametiContributions = kametiContributions,
+            kametiPayouts = kametiPayouts,
+            debts = effectiveDebts,
+            scenario = scenario
+        )
+    }
+    val scenarioDeltaPaisa = snapshot.endingBalancePaisa - baselineSnapshot.endingBalancePaisa
 
     fun fmt(paisa: Long): String = if (privacyMode) "••••" else moneyFmt.format(paisa)
 
@@ -125,7 +231,11 @@ fun CashflowForecastScreen(
         topBar = {
             GlassTopBar(
                 title = stringResource(R.string.forecast_title),
-                subtitle = stringResource(R.string.forecast_subtitle),
+                subtitle = if (scopeThisBook && !activeBookName.isNullOrBlank()) {
+                    activeBookName
+                } else {
+                    stringResource(R.string.forecast_subtitle)
+                },
                 onBack = onNavigateBack
             )
         }
@@ -137,36 +247,87 @@ fun CashflowForecastScreen(
             contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.m)
         ) {
-            // Horizon selector
+            // Unified Emerald Glass Hero Banner
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(30, 60, 90).forEach { days ->
-                        val selected = horizonDays == days
-                        Surface(
-                            shape = RoundedCornerShape(Radius.m),
-                            color = if (selected) colors.primaryContainer else glass.subtleFill,
-                            border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.primary else glass.borderEdge),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = Sizes.minTouch)
-                                .clip(RoundedCornerShape(Radius.m))
-                                .clickable { horizonDays = days }
-                                .testTag("forecast_horizon_$days")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                SanctuaryHeroBanner(
+                    imageRes = R.drawable.img_hero_forecast_gold_1798366491738,
+                    title = stringResource(R.string.forecast_title),
+                    subtitle = stringResource(R.string.forecast_subtitle),
+                    icon = Icons.AutoMirrored.Filled.TrendingUp,
+                    badgeLabel = "${horizonDays}d"
+                )
+            }
+
+            // Book scope toggle + horizon selector
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val bookLabel = activeBookName?.takeIf { it.isNotBlank() } ?: "This Book"
+                        listOf(false to "All Books", true to bookLabel).forEach { (isScoped, label) ->
+                            val selected = scopeThisBook == isScoped
+                            Surface(
+                                shape = RoundedCornerShape(Radius.m),
+                                color = if (selected) colors.accent.copy(alpha = 0.18f) else glass.subtleFill,
+                                border = BorderStroke(
+                                    if (selected) 1.5.dp else 1.dp,
+                                    if (selected) colors.accent else glass.borderEdge
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = Sizes.minTouch)
+                                    .clip(RoundedCornerShape(Radius.m))
+                                    .clickable { scopeThisBook = isScoped }
+                                    .testTag(if (isScoped) "forecast_scope_book" else "forecast_scope_all")
                             ) {
-                                Text(
-                                    text = "${days}d",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) colors.onPrimaryContainer else colors.ink
-                                )
+                                Row(
+                                    modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) colors.ink else colors.inkSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(30, 60, 90).forEach { days ->
+                            val selected = horizonDays == days
+                            Surface(
+                                shape = RoundedCornerShape(Radius.m),
+                                color = if (selected) colors.primaryContainer else glass.subtleFill,
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.primary else glass.borderEdge),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = Sizes.minTouch)
+                                    .clip(RoundedCornerShape(Radius.m))
+                                    .clickable { horizonDays = days }
+                                    .testTag("forecast_horizon_$days")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${days}d",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) colors.onPrimaryContainer else colors.ink
+                                    )
+                                }
                             }
                         }
                     }
@@ -189,6 +350,17 @@ fun CashflowForecastScreen(
                         Column {
                             Text(stringResource(R.string.forecast_projected_ending), style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
                             Text(fmt(snapshot.endingBalancePaisa), style = AmountStyle.large, fontWeight = FontWeight.Bold, color = colors.ink)
+                            if (scenario.isActive) {
+                                val deltaPrefix = if (scenarioDeltaPaisa >= 0L) "+" else "−"
+                                val absDelta = kotlin.math.abs(scenarioDeltaPaisa)
+                                Text(
+                                    text = "vs baseline: $deltaPrefix${fmt(absDelta)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (scenarioDeltaPaisa >= 0L) colors.income else colors.expense,
+                                    modifier = Modifier.testTag("forecast_scenario_delta")
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(stringResource(R.string.forecast_lowest_day), style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
@@ -207,22 +379,223 @@ fun CashflowForecastScreen(
                     }
 
                     if (!privacyMode && snapshot.points.size >= 2) {
-                        ForecastLineChart(
-                            points = snapshot.points.map { it.projectedBalancePaisa },
-                            lineColor = if (snapshot.hasDeficitRisk) colors.expense else colors.primary,
-                            gridColor = colors.outline.copy(alpha = 0.5f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(130.dp)
+                        val eventByDay = remember(snapshot.events) {
+                            snapshot.events.groupBy { it.date.toEpochDay() }
+                        }
+                        val chartPoints = remember(snapshot.points, eventByDay) {
+                            snapshot.points.map { pt ->
+                                val dayEvents = eventByDay[pt.date.toEpochDay()].orEmpty()
+                                ForecastChartPoint(
+                                    epochDay = pt.date.toEpochDay(),
+                                    balancePaisa = pt.projectedBalancePaisa,
+                                    hasMilestone = dayEvents.isNotEmpty(),
+                                    milestoneLabel = dayEvents.firstOrNull()?.title
+                                )
+                            }
+                        }
+                        val baselineChartPoints = remember(scenario.isActive, baselineSnapshot.points) {
+                            if (!scenario.isActive) null
+                            else baselineSnapshot.points.map { pt ->
+                                ForecastChartPoint(
+                                    epochDay = pt.date.toEpochDay(),
+                                    balancePaisa = pt.projectedBalancePaisa
+                                )
+                            }
+                        }
+                        CashflowForecastChart(
+                            points = chartPoints,
+                            baselinePoints = baselineChartPoints,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("+${fmt(snapshot.totalProjectedInflowPaisa)}", style = MaterialTheme.typography.labelMedium, color = colors.income, fontWeight = FontWeight.SemiBold)
+                        val dailyNetPaisa = if (horizonDays > 0) (snapshot.totalProjectedInflowPaisa - snapshot.totalProjectedOutflowPaisa) / horizonDays.toLong() else 0L
+                        val dailyPrefix = if (dailyNetPaisa >= 0L) "+" else "−"
+                        Text(
+                            text = if (privacyMode) "avg •••/day" else "avg $dailyPrefix${fmt(kotlin.math.abs(dailyNetPaisa))}/d",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
                         Text("−${fmt(snapshot.totalProjectedOutflowPaisa)}", style = MaterialTheme.typography.labelMedium, color = colors.expense, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            // What-If Scenarios card
+            item(key = "forecast_what_if_scenarios") {
+                Surface(
+                    shape = RoundedCornerShape(Radius.m),
+                    color = glass.subtleFill,
+                    border = BorderStroke(1.dp, if (scenario.isActive) colors.accent.copy(alpha = 0.6f) else glass.borderEdge),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("forecast_what_if_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "What-If Scenarios",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.ink
+                            )
+                            if (scenario.isActive) {
+                                TextButton(
+                                    onClick = {
+                                        delayKametiDays = 0
+                                        bonusIncomePaisa = 0L
+                                        oneTimeExpensePaisa = 0L
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(min = Sizes.minTouch)
+                                        .testTag("forecast_scenario_reset")
+                                ) {
+                                    Text("Reset")
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Kameti payout delay",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(0 to "On time", 14 to "+14d", 30 to "+30d").forEach { (days, label) ->
+                                val selected = delayKametiDays == days
+                                Surface(
+                                    shape = RoundedCornerShape(Radius.pill),
+                                    color = if (selected) colors.primaryContainer else glass.cardFill,
+                                    border = BorderStroke(
+                                        if (selected) 1.5.dp else 1.dp,
+                                        if (selected) colors.primary else glass.borderEdge
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = Sizes.minTouch)
+                                        .clip(RoundedCornerShape(Radius.pill))
+                                        .clickable { delayKametiDays = days }
+                                        .testTag("forecast_kameti_delay_$days")
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) colors.onPrimaryContainer else colors.ink
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = "One-time inflow (day +15)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                0L to "None",
+                                2_500_000L to "+25k",
+                                5_000_000L to "+50k",
+                                10_000_000L to "+100k"
+                            ).forEach { (amount, label) ->
+                                val selected = bonusIncomePaisa == amount
+                                Surface(
+                                    shape = RoundedCornerShape(Radius.pill),
+                                    color = if (selected) colors.income.copy(alpha = 0.2f) else glass.cardFill,
+                                    border = BorderStroke(
+                                        if (selected) 1.5.dp else 1.dp,
+                                        if (selected) colors.income else glass.borderEdge
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = Sizes.minTouch)
+                                        .clip(RoundedCornerShape(Radius.pill))
+                                        .clickable { bonusIncomePaisa = amount }
+                                        .testTag("forecast_bonus_${amount / 100L}")
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) colors.income else colors.ink,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = "One-time expense (day +10)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                0L to "None",
+                                1_000_000L to "−10k",
+                                2_500_000L to "−25k",
+                                5_000_000L to "−50k"
+                            ).forEach { (amount, label) ->
+                                val selected = oneTimeExpensePaisa == amount
+                                Surface(
+                                    shape = RoundedCornerShape(Radius.pill),
+                                    color = if (selected) colors.expense.copy(alpha = 0.18f) else glass.cardFill,
+                                    border = BorderStroke(
+                                        if (selected) 1.5.dp else 1.dp,
+                                        if (selected) colors.expense else glass.borderEdge
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = Sizes.minTouch)
+                                        .clip(RoundedCornerShape(Radius.pill))
+                                        .clickable { oneTimeExpensePaisa = amount }
+                                        .testTag("forecast_expense_${amount / 100L}")
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) colors.expense else colors.ink,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -275,7 +648,7 @@ fun CashflowForecastScreen(
                 }
             }
 
-            if (paydayRules.isEmpty()) {
+            if (effectivePaydayRules.isEmpty()) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(Radius.m),
@@ -292,7 +665,7 @@ fun CashflowForecastScreen(
                     }
                 }
             } else {
-                items(paydayRules, key = { it.id }) { rule ->
+                items(effectivePaydayRules, key = { it.id }) { rule ->
                     val allocations = remember(rule.allocationsJson) {
                         PaydayAllocationCalculator.decode(rule.allocationsJson)
                     }
@@ -302,31 +675,56 @@ fun CashflowForecastScreen(
                         border = BorderStroke(1.dp, glass.borderEdge),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(rule.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.ink)
-                                Text(
-                                    "${fmt(rule.expectedIncomePaisa)} · Day ${rule.paydayDayOfMonth} · ${allocations.size} splits",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.inkSecondary
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    val catId = incomeCategories.firstOrNull()?.id ?: return@Button
-                                    onExecutePaydayRule(rule, rule.expectedIncomePaisa, catId)
-                                },
-                                modifier = Modifier.heightIn(min = Sizes.minTouch)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.payday_run_now))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(rule.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.ink)
+                                    Text(
+                                        "${fmt(rule.expectedIncomePaisa)} · Day ${rule.paydayDayOfMonth} · ${allocations.size} splits",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.inkSecondary
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (onCreateRecurringRule != null && expenseCategories.isNotEmpty()) {
+                                    OutlinedButton(
+                                        onClick = { billRuleSource = rule },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = Sizes.minTouch)
+                                            .testTag("payday_create_bill_rule_${rule.id}")
+                                    ) {
+                                        Icon(Icons.Default.EventRepeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.payday_to_bill_rule), maxLines = 1)
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        val catId = incomeCategories.firstOrNull()?.id ?: return@Button
+                                        onExecutePaydayRule(rule, rule.expectedIncomePaisa, catId)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = Sizes.minTouch)
+                                ) {
+                                    Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.payday_run_now), maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -375,7 +773,7 @@ fun CashflowForecastScreen(
 
     if (showCreatePaydayDialog) {
         CreatePaydayRuleDialog(
-            accounts = accounts,
+            accounts = effectiveAccounts.ifEmpty { accounts },
             activeLedgerId = activeLedgerId,
             onSave = {
                 onSavePaydayRule(it)
@@ -384,43 +782,37 @@ fun CashflowForecastScreen(
             onDismiss = { showCreatePaydayDialog = false }
         )
     }
-}
 
-@Composable
-private fun ForecastLineChart(
-    points: List<Long>,
-    lineColor: Color,
-    gridColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val minVal = points.minOrNull() ?: 0L
-        val maxVal = points.maxOrNull() ?: 1L
-        val span = (maxVal - minVal).coerceAtLeast(1L).toFloat()
-        val w = size.width
-        val h = size.height
-        val padY = 12f
-        val usableH = (h - padY * 2f).coerceAtLeast(10f)
-
-        // Baseline if 0 is in range
-        if (0L in minVal..maxVal) {
-            val zeroY = padY + usableH * (1f - (0L - minVal).toFloat() / span)
-            drawLine(gridColor, Offset(0f, zeroY), Offset(w, zeroY), strokeWidth = 2f)
-        } else {
-            drawLine(gridColor, Offset(0f, h - padY), Offset(w, h - padY), strokeWidth = 1.5f)
+    billRuleSource?.let { sourceRule ->
+        if (onCreateRecurringRule != null && expenseCategories.isNotEmpty()) {
+            CreateBillRuleFromPaydayDialog(
+                rule = sourceRule,
+                accounts = accounts,
+                expenseCategories = expenseCategories,
+                onCreate = { title, amountPaisa, accountId, categoryId, note ->
+                    val cal = java.util.Calendar.getInstance().apply {
+                        val maxDay = getActualMaximum(java.util.Calendar.DAY_OF_MONTH)
+                        set(java.util.Calendar.DAY_OF_MONTH, sourceRule.paydayDayOfMonth.coerceIn(1, maxDay))
+                        set(java.util.Calendar.HOUR_OF_DAY, 9)
+                        set(java.util.Calendar.MINUTE, 0)
+                        set(java.util.Calendar.SECOND, 0)
+                        set(java.util.Calendar.MILLISECOND, 0)
+                    }
+                    onCreateRecurringRule(
+                        title,
+                        TransactionType.EXPENSE,
+                        amountPaisa,
+                        accountId,
+                        categoryId,
+                        RecurringFrequency.MONTHLY,
+                        cal.timeInMillis,
+                        note
+                    )
+                    billRuleSource = null
+                },
+                onDismiss = { billRuleSource = null }
+            )
         }
-
-        val path = Path()
-        points.forEachIndexed { idx, value ->
-            val x = if (points.size <= 1) 0f else w * idx.toFloat() / (points.size - 1).toFloat()
-            val y = padY + usableH * (1f - (value - minVal).toFloat() / span)
-            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(
-            path = path,
-            color = lineColor,
-            style = Stroke(width = 5f, cap = StrokeCap.Round)
-        )
     }
 }
 
@@ -501,6 +893,113 @@ private fun CreatePaydayRuleDialog(
                     )
                 },
                 enabled = targetAccount != null && incomeText.isNotBlank()
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        }
+    )
+}
+
+@Composable
+private fun CreateBillRuleFromPaydayDialog(
+    rule: PaydayRuleEntity,
+    accounts: List<AccountEntity>,
+    expenseCategories: List<CategoryEntity>,
+    onCreate: (title: String, amountPaisa: Long, accountId: Long, categoryId: Long, note: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = HisaabTheme.colors
+    val firstSplit = remember(rule.allocationsJson, rule.expectedIncomePaisa) {
+        val items = PaydayAllocationCalculator.decode(rule.allocationsJson)
+        val preview = PaydayAllocationCalculator.compute(rule.expectedIncomePaisa, items)
+        preview.splits.firstOrNull()
+    }
+    var title by remember { mutableStateOf(firstSplit?.label ?: "${rule.title} Bill") }
+    var amountText by remember {
+        val minor = firstSplit?.amountPaisa ?: 0L
+        mutableStateOf(if (minor > 0L) (minor / 100L).toString() else "")
+    }
+    var selectedCategoryId by remember { mutableStateOf(expenseCategories.firstOrNull()?.id ?: 1L) }
+    val targetAccountId = accounts.firstOrNull { it.id == rule.targetAccountId }?.id
+        ?: accounts.firstOrNull()?.id
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceRaised,
+        title = { Text(stringResource(R.string.payday_bill_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Creates a monthly recurring bill rule aligned to day ${rule.paydayDayOfMonth} from ${rule.title}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(40) },
+                    label = { Text("Bill title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("Monthly amount (PKR)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Category", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    expenseCategories.take(3).forEach { cat ->
+                        val selected = selectedCategoryId == cat.id
+                        Surface(
+                            shape = RoundedCornerShape(Radius.pill),
+                            color = if (selected) colors.primaryContainer else colors.surfaceSunken,
+                            border = BorderStroke(1.dp, if (selected) colors.primary else colors.outline),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = Sizes.minTouch)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .clickable { selectedCategoryId = cat.id }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = cat.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) colors.onPrimaryContainer else colors.inkSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val accId = targetAccountId ?: return@Button
+                    val parsed = Money.parse(amountText, allowZero = false)
+                    val paisa = (parsed as? AmountParseResult.Success)?.paisa ?: return@Button
+                    onCreate(
+                        title.trim().ifBlank { "${rule.title} Bill" },
+                        paisa,
+                        accId,
+                        selectedCategoryId,
+                        "From payday rule: ${rule.title}"
+                    )
+                },
+                enabled = targetAccountId != null && amountText.isNotBlank() && title.isNotBlank()
             ) {
                 Text(stringResource(R.string.action_save))
             }

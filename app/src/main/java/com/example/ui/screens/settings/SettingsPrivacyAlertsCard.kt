@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -148,7 +149,7 @@ fun SettingsPrivacyAlertsCard(
                                 text = if (maskedWalletIds.isEmpty()) {
                                     stringResource(R.string.settings_masked_wallets_none)
                                 } else {
-                                    stringResource(R.string.settings_masked_wallets_count, maskedWalletIds.size)
+                                    pluralStringResource(R.plurals.settings_masked_wallets_count, maskedWalletIds.size, maskedWalletIds.size)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.inkSecondary

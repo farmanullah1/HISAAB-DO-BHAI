@@ -4,12 +4,19 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withRotation
+import com.example.R
 import com.example.core.finance.KarzCalculator
 import com.example.core.finance.KarzPersonSummary
 import com.example.data.model.DebtDirection
@@ -232,7 +239,7 @@ Date Generated: ${dateFormatter.format(Date())}
     ): Bitmap {
         val width = 900
         val height = 1200
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(width, height)
         val canvas = Canvas(bitmap)
 
         val debt = debtDetails.debt
@@ -241,10 +248,19 @@ Date Generated: ${dateFormatter.format(Date())}
         val itemSummary = formatItemSummary(debtDetails)
         val dateFormatter = SimpleDateFormat("dd MMM yyyy", Locale.US)
 
-        // Emerald mist canvas background
-        val bgPaint = Paint().apply {
-            color = 0xFFEEF3EF.toInt()
-            style = Paint.Style.FILL
+        val displayFont = runCatching { ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) }.getOrNull()
+            ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val bodyFont = runCatching { ResourcesCompat.getFont(context, R.font.inter) }.getOrNull()
+            ?: Typeface.DEFAULT
+
+        // Warm emerald-ivory canvas background
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                intArrayOf(0xFFF3F6F2.toInt(), 0xFFE6EFE9.toInt()),
+                null,
+                Shader.TileMode.CLAMP
+            )
         }
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
@@ -252,35 +268,53 @@ Date Generated: ${dateFormatter.format(Date())}
         val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
             style = Paint.Style.FILL
-            setShadowLayer(24f, 0f, 12f, 0x1A0F241D)
+            setShadowLayer(26f, 0f, 12f, 0x1F0F241D)
         }
         val cardRect = RectF(50f, 50f, width - 50f, height - 50f)
-        canvas.drawRoundRect(cardRect, 32f, 32f, cardPaint)
+        canvas.drawRoundRect(cardRect, 34f, 34f, cardPaint)
 
         // Card Border
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD5E2DA.toInt()
+            color = 0xFFCFE0D6.toInt()
             style = Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = 2.5f
         }
-        canvas.drawRoundRect(cardRect, 32f, 32f, borderPaint)
+        canvas.drawRoundRect(cardRect, 34f, 34f, borderPaint)
 
-        // Header Top Bar
-        val accentHex = if (isGave) 0xFF0E6A52.toInt() else 0xFFC85B3C.toInt()
+        // Gradient Header Top Crest
+        val accentHex = if (isGave) 0xFF176B4B.toInt() else 0xFFC85B3C.toInt()
+        val accentDeep = if (isGave) 0xFF0A3927.toInt() else 0xFF8C3A23.toInt()
+        val goldHex = 0xFFD7AD55.toInt()
         val topBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentHex
+            shader = LinearGradient(50f, 50f, width - 50f, 185f, accentHex, accentDeep, Shader.TileMode.CLAMP)
             style = Paint.Style.FILL
         }
-        val topBarRect = RectF(50f, 50f, width - 50f, 175f)
-        canvas.drawRoundRect(topBarRect, 32f, 32f, topBarPaint)
-        canvas.drawRect(50f, 120f, width - 50f, 175f, topBarPaint)
+        val topBarRect = RectF(50f, 50f, width - 50f, 182f)
+        canvas.drawRoundRect(topBarRect, 34f, 34f, topBarPaint)
+        canvas.drawRect(50f, 120f, width - 50f, 182f, topBarPaint)
 
+        // Subtle geometric circles inside crest
+        val crestPattern = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = 0x26D7AD55.toInt()
+        }
+        canvas.drawCircle(width - 110f, 118f, 68f, crestPattern)
+        canvas.drawCircle(width - 110f, 118f, 44f, crestPattern)
+
+        // Antique-gold hairline rule separating crest
+        canvas.drawRect(50f, 178f, width - 50f, 184f, Paint().apply { color = goldHex })
+
+        // Small gold emblem dot + header text
+        canvas.drawCircle(104f, 116f, 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = goldHex })
+        canvas.drawCircle(104f, 116f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentDeep })
         val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
-            textSize = 32f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = 29f
+            letterSpacing = 0.04f
+            typeface = Typeface.create(displayFont, Typeface.BOLD)
         }
-        canvas.drawText("HISAAB DO BHAI · ${mode.badgeTitle}", 90f, 125f, headerTextPaint)
+        canvas.drawText("HISAAB DO BHAI  ·  ${mode.badgeTitle}", 132f, 126f, headerTextPaint)
 
         // Direction Badge
         val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -403,19 +437,55 @@ Date Generated: ${dateFormatter.format(Date())}
         val pctText = "${(progress * 100).toInt()}% Settled"
         canvas.drawText(pctText, 90f, 865f, statLabelPaint)
 
+        // Perforated ticket notches + dashed tear line
+        val notchColor = 0xFFE9F0EB.toInt()
+        val notchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = notchColor }
+        canvas.drawCircle(50f, 895f, 20f, notchPaint)
+        canvas.drawCircle(width - 50f, 895f, 20f, notchPaint)
+        val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFC4D6CC.toInt()
+            strokeWidth = 2.5f
+            pathEffect = DashPathEffect(floatArrayOf(12f, 10f), 0f)
+        }
+        canvas.drawLine(82f, 895f, width - 82f, 895f, dashPaint)
+
         val purposeText = itemSummary ?: debt.description
         if (purposeText.isNotBlank()) {
-            canvas.drawText("Item / Purpose: $purposeText", 90f, 930f, statLabelPaint)
+            canvas.drawText("Item / Purpose: $purposeText", 90f, 946f, statLabelPaint.apply { typeface = bodyFont })
         }
         val genDate = "Slip issued: ${dateFormatter.format(Date())} · Hisaab Do Bhai Ledger"
-        canvas.drawText(genDate, 90f, 980f, statLabelPaint)
+        canvas.drawText(genDate, 90f, 996f, statLabelPaint.apply { typeface = bodyFont })
+
+        // Embossed circular seal stamp on bottom-right
+        val sealLabel = if (debtDetails.outstandingPaisa == 0L) "SETTLED" else "VERIFIED"
+        val sealColor = if (debtDetails.outstandingPaisa == 0L) 0xFF176B4B.toInt() else goldHex
+        canvas.withRotation(-12f, width - 190f, 1050f) {
+            val sealRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 4f
+                color = sealColor and 0x00FFFFFF or (0x99 shl 24)
+            }
+            drawCircle(width - 190f, 1050f, 70f, sealRing)
+            sealRing.strokeWidth = 1.8f
+            drawCircle(width - 190f, 1050f, 58f, sealRing)
+            val sealText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = sealColor and 0x00FFFFFF or (0xB8 shl 24)
+                textSize = 20f
+                letterSpacing = 0.08f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(displayFont, Typeface.BOLD)
+            }
+            drawText(sealLabel, width - 190f, 1046f, sealText)
+            sealText.textSize = 14f
+            drawText("OFFLINE", width - 190f, 1068f, sealText)
+        }
 
         val stampPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF7B9388.toInt()
-            textSize = 22f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+            color = 0xFF637B70.toInt()
+            textSize = 21f
+            typeface = Typeface.create(bodyFont, Typeface.ITALIC)
         }
-        canvas.drawText("Verified Offline Digital Slip · 100% Private Record", 90f, 1110f, stampPaint)
+        canvas.drawText("Verified Offline Digital Slip · 100% Private Record", 90f, 1106f, stampPaint)
 
         return bitmap
     }

@@ -16,7 +16,6 @@ import com.example.data.model.RecurringOccurrenceEntity
 import com.example.data.model.RecurringRuleEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
-import com.example.domain.Money
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After

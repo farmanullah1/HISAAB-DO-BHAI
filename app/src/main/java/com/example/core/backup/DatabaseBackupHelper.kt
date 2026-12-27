@@ -58,7 +58,8 @@ object BackupJsonValidator {
         "recurringOccurrences", "receiptAttachments", "userReminders",
         "importFingerprints", "auditLogs", "txnTemplates", "savingsGoals",
         "goalEntries", "mosques", "mosqueJamaats", "appSettings",
-        "ledgerBooks", "paydayRules", "qadaPrayerLogs", "ramadanPlans"
+        "ledgerBooks", "paydayRules", "qadaPrayerLogs", "ramadanPlans",
+        "ramadanDailyLogs", "csvMappingProfiles", "fxRateSnapshots"
     )
 
     val ALLOWED_TOP_LEVEL_KEYS: Set<String> = setOf(
@@ -71,8 +72,8 @@ object BackupJsonValidator {
         val categories = root.optJSONArray("categories")
             ?: throw BackupCrypto.BackupException("Invalid backup: missing 'categories' table")
 
-        val schemaVersion = root.optInt("schemaVersion", 9)
-        if (schemaVersion !in 1..9) {
+        val schemaVersion = root.optInt("schemaVersion", 11)
+        if (schemaVersion !in 1..11) {
             throw BackupCrypto.BackupException("Unsupported backup database schema version: v$schemaVersion")
         }
 

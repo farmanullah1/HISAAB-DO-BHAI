@@ -148,6 +148,15 @@ interface HisaabDao {
     """)
     fun getCategorySpendingSinceFlow(startEpochMs: Long): Flow<List<CategorySpentRecord>>
 
+    @Query("""
+        SELECT categoryId, COALESCE(SUM(amountPaisa), 0) AS spentPaisa
+        FROM transactions
+        WHERE type = 'EXPENSE' AND categoryId IS NOT NULL AND voidedAtEpochMs IS NULL
+          AND dateEpochMs >= :startEpochMs AND ledgerId = :ledgerId
+        GROUP BY categoryId
+    """)
+    fun getCategorySpendingSinceForLedgerFlow(startEpochMs: Long, ledgerId: Long): Flow<List<CategorySpentRecord>>
+
     // --- Transactions ---
     @Query("SELECT * FROM transactions ORDER BY dateEpochMs DESC, id DESC")
     fun getAllTransactionsFlow(): Flow<List<TransactionEntity>>
@@ -581,8 +590,8 @@ interface HisaabDao {
     @Query("SELECT * FROM category_budget ORDER BY id ASC")
     fun getAllCategoryBudgetsFlow(): Flow<List<com.example.data.model.CategoryBudgetEntity>>
 
-    @Query("SELECT * FROM category_budget WHERE categoryId = :categoryId AND (monthKey = :monthKey OR monthKey = '*') LIMIT 1")
-    suspend fun getBudgetForCategory(categoryId: Long, monthKey: String): com.example.data.model.CategoryBudgetEntity?
+    @Query("SELECT * FROM category_budget WHERE categoryId = :categoryId AND (monthKey = :monthKey OR monthKey = '*') AND ledgerId = :ledgerId LIMIT 1")
+    suspend fun getBudgetForCategory(categoryId: Long, monthKey: String, ledgerId: Long = 1L): com.example.data.model.CategoryBudgetEntity?
 
     // --- Audit Log ---
     @Insert
@@ -726,6 +735,90 @@ interface HisaabDao {
 
     @Query("DELETE FROM ramadan_plan")
     suspend fun clearAllRamadanPlans()
+
+    // --- Ramadan Daily Logs (Room v10) ---
+    @Query("SELECT * FROM ramadan_daily_log WHERE hijriYear = :hijriYear ORDER BY dayOfMonth ASC")
+    fun getRamadanDailyLogsForYearFlow(hijriYear: Int): Flow<List<RamadanDailyLogEntity>>
+
+    @Query("SELECT * FROM ramadan_daily_log ORDER BY hijriYear ASC, dayOfMonth ASC")
+    fun getAllRamadanDailyLogsFlow(): Flow<List<RamadanDailyLogEntity>>
+
+    @Query("SELECT * FROM ramadan_daily_log ORDER BY hijriYear ASC, dayOfMonth ASC")
+    suspend fun getAllRamadanDailyLogsOnce(): List<RamadanDailyLogEntity>
+
+    @Query("SELECT * FROM ramadan_daily_log WHERE hijriYear = :hijriYear AND dayOfMonth = :dayOfMonth LIMIT 1")
+    suspend fun getRamadanDailyLog(hijriYear: Int, dayOfMonth: Int): RamadanDailyLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRamadanDailyLog(entry: RamadanDailyLogEntity): Long
+
+    @Query("DELETE FROM ramadan_daily_log")
+    suspend fun clearAllRamadanDailyLogs()
+
+    // --- CSV Mapping Profiles (Room v10) ---
+    @Query("SELECT * FROM csv_mapping_profiles ORDER BY updatedAtEpochMs DESC, name ASC")
+    fun getAllCsvMappingProfilesFlow(): Flow<List<CsvMappingProfileEntity>>
+
+    @Query("SELECT * FROM csv_mapping_profiles ORDER BY id ASC")
+    suspend fun getAllCsvMappingProfilesOnce(): List<CsvMappingProfileEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCsvMappingProfile(profile: CsvMappingProfileEntity): Long
+
+    @Delete
+    suspend fun deleteCsvMappingProfile(profile: CsvMappingProfileEntity)
+
+    @Query("DELETE FROM csv_mapping_profiles")
+    suspend fun clearAllCsvMappingProfiles()
+
+    // --- FX Rate Snapshots (Room v11) ---
+    @Query("SELECT * FROM fx_rate_snapshots ORDER BY epochDay DESC, id DESC")
+    fun getAllFxRateSnapshotsFlow(): Flow<List<com.example.data.model.FxRateSnapshotEntity>>
+
+    @Query("SELECT * FROM fx_rate_snapshots ORDER BY epochDay ASC, id ASC")
+    suspend fun getAllFxRateSnapshotsOnce(): List<com.example.data.model.FxRateSnapshotEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFxRateSnapshot(snapshot: com.example.data.model.FxRateSnapshotEntity): Long
+
+    @Update
+    suspend fun updateFxRateSnapshot(snapshot: com.example.data.model.FxRateSnapshotEntity)
+
+    @Delete
+    suspend fun deleteFxRateSnapshot(snapshot: com.example.data.model.FxRateSnapshotEntity)
+
+    @Query("DELETE FROM fx_rate_snapshots")
+    suspend fun clearAllFxRateSnapshots()
+
+    // --- Batch Ledger Reassignment (Room v11/v12) ---
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun getTransactionsByIdsOnce(ids: List<Long>): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE transferId IN (:transferIds)")
+    suspend fun getTransactionsByTransferIdsOnce(transferIds: List<String>): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET ledgerId = :targetLedgerId WHERE id IN (:ids)")
+    suspend fun moveTransactionsToLedger(ids: List<Long>, targetLedgerId: Long): Int
+
+    @Query("UPDATE transactions SET ledgerId = :ledgerId, updatedAtEpochMs = :updatedAtEpochMs WHERE id = :id")
+    suspend fun updateTransactionLedgerById(id: Long, ledgerId: Long, updatedAtEpochMs: Long): Int
+
+    @Query("UPDATE transactions SET ledgerId = :targetLedgerId WHERE transferId IN (:transferIds) AND ledgerId != :targetLedgerId")
+    suspend fun moveTransferPairsToLedger(transferIds: List<String>, targetLedgerId: Long): Int
+
+    @Query("UPDATE transactions SET categoryId = :categoryId, updatedAtEpochMs = :updatedAtEpochMs WHERE id IN (:ids) AND type = :expectedType AND voidedAtEpochMs IS NULL")
+    suspend fun batchUpdateTransactionCategoryByType(
+        ids: List<Long>,
+        categoryId: Long,
+        expectedType: TransactionType,
+        updatedAtEpochMs: Long
+    ): Int
+
+    @Query("UPDATE transactions SET categoryId = :categoryId, updatedAtEpochMs = :updatedAtEpochMs WHERE id = :id AND voidedAtEpochMs IS NULL")
+    suspend fun updateTransactionCategoryById(id: Long, categoryId: Long?, updatedAtEpochMs: Long): Int
+
+    @Query("UPDATE accounts SET ledgerId = :targetLedgerId WHERE id IN (:accountIds)")
+    suspend fun moveAccountsToLedger(accountIds: List<Long>, targetLedgerId: Long): Int
 }
 
 data class ImportHistoryRecord(

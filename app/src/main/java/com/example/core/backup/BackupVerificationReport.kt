@@ -50,7 +50,7 @@ object BackupDryRunInspector {
         createdAtEpochMs: Long?
     ): BackupVerificationReport = withContext(Dispatchers.IO) {
         BackupJsonValidator.validate(root)
-        val schemaVersion = root.optInt("schemaVersion", 9)
+        val schemaVersion = root.optInt("schemaVersion", 11)
 
         val tableCounts = linkedMapOf<String, Int>()
         val missingOptionalTables = mutableListOf<String>()
@@ -81,8 +81,8 @@ object BackupDryRunInspector {
         if (existingAccountsCount > 0 || existingTransactionsCount > 0) {
             warnings += "Restoring will replace $existingAccountsCount local account(s) and $existingTransactionsCount transaction(s)."
         }
-        if (schemaVersion < 9) {
-            warnings += "Backup uses schema v$schemaVersion and will be upgraded cleanly to v9 defaults on restore."
+        if (schemaVersion < 11) {
+            warnings += "Backup uses schema v$schemaVersion and will be upgraded cleanly to v11 defaults on restore."
         }
         if (unexpectedTopLevelKeys.isNotEmpty()) {
             warnings += "Unexpected backup key(s) will be ignored: ${unexpectedTopLevelKeys.joinToString(", ")}."

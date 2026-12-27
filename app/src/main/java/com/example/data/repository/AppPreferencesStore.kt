@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import androidx.core.content.edit
 import com.example.core.finance.HeroDateWindow
 import com.example.core.finance.HomeDashboardConfigCodec
 import com.example.core.finance.HomeQuickActionKey
@@ -32,7 +33,7 @@ internal class AppPreferencesStore(context: Context) {
     val privacyMode: Flow<Boolean> = _privacyMode
 
     fun setPrivacyMode(enabled: Boolean) {
-        prefs.edit().putBoolean("privacy_mode", enabled).apply()
+        prefs.edit { putBoolean("privacy_mode", enabled) }
         _privacyMode.value = enabled
     }
 
@@ -40,7 +41,7 @@ internal class AppPreferencesStore(context: Context) {
     val themeMode: Flow<ThemeMode> = _themeMode
 
     fun setThemeMode(mode: ThemeMode) {
-        prefs.edit().putString("theme_mode", mode.name).apply()
+        prefs.edit { putString("theme_mode", mode.name) }
         _themeMode.value = mode
     }
 
@@ -48,7 +49,7 @@ internal class AppPreferencesStore(context: Context) {
     val amoledMode: Flow<Boolean> = _amoledMode
 
     fun setAmoledMode(enabled: Boolean) {
-        prefs.edit().putBoolean("amoled_mode", enabled).apply()
+        prefs.edit { putBoolean("amoled_mode", enabled) }
         _amoledMode.value = enabled
     }
 
@@ -56,7 +57,7 @@ internal class AppPreferencesStore(context: Context) {
     val accentPreset: Flow<AccentPreset> = _accentPreset
 
     fun setAccentPreset(preset: AccentPreset) {
-        prefs.edit().putString("accent_preset", preset.name).apply()
+        prefs.edit { putString("accent_preset", preset.name) }
         _accentPreset.value = preset
     }
 
@@ -64,7 +65,7 @@ internal class AppPreferencesStore(context: Context) {
     val reduceMotion: Flow<Boolean> = _reduceMotion
 
     fun setReduceMotion(enabled: Boolean) {
-        prefs.edit().putBoolean("reduce_motion", enabled).apply()
+        prefs.edit { putBoolean("reduce_motion", enabled) }
         _reduceMotion.value = enabled
     }
 
@@ -72,7 +73,7 @@ internal class AppPreferencesStore(context: Context) {
     val reduceTransparency: Flow<Boolean> = _reduceTransparency
 
     fun setReduceTransparency(enabled: Boolean) {
-        prefs.edit().putBoolean("reduce_transparency", enabled).apply()
+        prefs.edit { putBoolean("reduce_transparency", enabled) }
         _reduceTransparency.value = enabled
     }
 
@@ -80,7 +81,7 @@ internal class AppPreferencesStore(context: Context) {
     val useWallpaperColors: Flow<Boolean> = _useWallpaperColors
 
     fun setUseWallpaperColors(enabled: Boolean) {
-        prefs.edit().putBoolean("use_wallpaper_colors", enabled).apply()
+        prefs.edit { putBoolean("use_wallpaper_colors", enabled) }
         _useWallpaperColors.value = enabled
     }
 
@@ -90,7 +91,7 @@ internal class AppPreferencesStore(context: Context) {
     val homeLayoutConfig: Flow<List<HomeSectionItemConfig>> = _homeLayoutConfig
 
     fun updateHomeLayoutConfig(items: List<HomeSectionItemConfig>) {
-        prefs.edit().putString("home_layout_config", HomeDashboardConfigCodec.encode(items)).apply()
+        prefs.edit { putString("home_layout_config", HomeDashboardConfigCodec.encode(items)) }
         _homeLayoutConfig.value = items
     }
 
@@ -105,12 +106,12 @@ internal class AppPreferencesStore(context: Context) {
 
     fun dismissSmartAlert(id: String) {
         val updated = _dismissedAlertIds.value + id
-        prefs.edit().putStringSet("dismissed_alert_ids", updated).apply()
+        prefs.edit { putStringSet("dismissed_alert_ids", updated) }
         _dismissedAlertIds.value = updated
     }
 
     fun resetDismissedAlerts() {
-        prefs.edit().remove("dismissed_alert_ids").apply()
+        prefs.edit { remove("dismissed_alert_ids") }
         _dismissedAlertIds.value = emptySet()
     }
 
@@ -120,7 +121,7 @@ internal class AppPreferencesStore(context: Context) {
     val lastBackupEpochMs: Flow<Long?> = _lastBackupEpochMs
 
     fun markBackupCompleted(epochMs: Long = System.currentTimeMillis()) {
-        prefs.edit().putLong("last_backup_epoch_ms", epochMs).apply()
+        prefs.edit { putLong("last_backup_epoch_ms", epochMs) }
         _lastBackupEpochMs.value = epochMs
     }
 
@@ -130,7 +131,7 @@ internal class AppPreferencesStore(context: Context) {
     fun togglePinPlanRoute(routeKey: String) {
         val current = _pinnedPlanRoutes.value
         val updated = if (routeKey in current) current - routeKey else current + routeKey
-        prefs.edit().putStringSet("pinned_plan_routes", updated).apply()
+        prefs.edit { putStringSet("pinned_plan_routes", updated) }
         _pinnedPlanRoutes.value = updated
     }
 
@@ -140,7 +141,7 @@ internal class AppPreferencesStore(context: Context) {
     fun recordRecentPlanRoute(routeKey: String) {
         if (routeKey.isBlank()) return
         val updated = (listOf(routeKey) + _recentPlanRoutes.value.filterNot { it == routeKey }).take(5)
-        prefs.edit().putString("recent_plan_routes", updated.joinToString(",")).apply()
+        prefs.edit { putString("recent_plan_routes", updated.joinToString(",")) }
         _recentPlanRoutes.value = updated
     }
 
@@ -150,7 +151,7 @@ internal class AppPreferencesStore(context: Context) {
     fun togglePinWallet(accountId: Long) {
         val current = _pinnedWalletIds.value
         val updated = if (accountId in current) current - accountId else current + accountId
-        prefs.edit().putStringSet("pinned_wallet_ids", updated.map { it.toString() }.toSet()).apply()
+        prefs.edit { putStringSet("pinned_wallet_ids", updated.map { it.toString() }.toSet()) }
         _pinnedWalletIds.value = updated
     }
 
@@ -167,13 +168,13 @@ internal class AppPreferencesStore(context: Context) {
         )
         if (clean.label.isBlank() || clean.senderOrKeyword.isBlank()) return
         val updated = (_customBankRules.value.filterNot { it.id == clean.id } + clean).takeLast(20)
-        prefs.edit().putString("custom_bank_rules_json", CustomBankRuleCodec.encodeList(updated)).apply()
+        prefs.edit { putString("custom_bank_rules_json", CustomBankRuleCodec.encodeList(updated)) }
         _customBankRules.value = updated
     }
 
     fun deleteCustomBankRule(ruleId: String) {
         val updated = _customBankRules.value.filterNot { it.id == ruleId }
-        prefs.edit().putString("custom_bank_rules_json", CustomBankRuleCodec.encodeList(updated)).apply()
+        prefs.edit { putString("custom_bank_rules_json", CustomBankRuleCodec.encodeList(updated)) }
         _customBankRules.value = updated
     }
 
@@ -181,7 +182,7 @@ internal class AppPreferencesStore(context: Context) {
     val heroDateWindow: Flow<HeroDateWindow> = _heroDateWindow
 
     fun setHeroDateWindow(window: HeroDateWindow) {
-        prefs.edit().putString("hero_date_window", window.name).apply()
+        prefs.edit { putString("hero_date_window", window.name) }
         _heroDateWindow.value = window
     }
 
@@ -189,7 +190,7 @@ internal class AppPreferencesStore(context: Context) {
     val appLanguage: Flow<AppLanguage> = _appLanguage
 
     fun setAppLanguage(language: AppLanguage) {
-        prefs.edit().putString("app_language", language.name).apply()
+        prefs.edit { putString("app_language", language.name) }
         _appLanguage.value = language
     }
 
@@ -200,10 +201,10 @@ internal class AppPreferencesStore(context: Context) {
 
     fun snoozeBackupReminderUntil(epochMs: Long?) {
         if (epochMs == null || epochMs <= 0L) {
-            prefs.edit().remove("backup_reminder_snooze_until_epoch_ms").apply()
+            prefs.edit { remove("backup_reminder_snooze_until_epoch_ms") }
             _backupReminderSnoozeUntilEpochMs.value = null
         } else {
-            prefs.edit().putLong("backup_reminder_snooze_until_epoch_ms", epochMs).apply()
+            prefs.edit { putLong("backup_reminder_snooze_until_epoch_ms", epochMs) }
             _backupReminderSnoozeUntilEpochMs.value = epochMs
         }
     }
@@ -214,7 +215,7 @@ internal class AppPreferencesStore(context: Context) {
 
     fun setActiveLedgerId(ledgerId: Long) {
         val safe = ledgerId.coerceAtLeast(1L)
-        prefs.edit().putLong("active_ledger_id", safe).apply()
+        prefs.edit { putLong("active_ledger_id", safe) }
         _activeLedgerId.value = safe
     }
 
@@ -222,11 +223,11 @@ internal class AppPreferencesStore(context: Context) {
     val moneyFormatConfig: Flow<MoneyFormatConfig> = _moneyFormatConfig
 
     fun setMoneyFormatConfig(config: MoneyFormatConfig) {
-        prefs.edit()
-            .putString("currency_style", config.style.name)
-            .putString("number_grouping", config.grouping.name)
-            .putBoolean("show_decimals", config.showDecimals)
-            .apply()
+        prefs.edit {
+            putString("currency_style", config.style.name)
+            putString("number_grouping", config.grouping.name)
+            putBoolean("show_decimals", config.showDecimals)
+        }
         _moneyFormatConfig.value = config
     }
 
@@ -234,10 +235,10 @@ internal class AppPreferencesStore(context: Context) {
     val dateDisplayPrefs: Flow<DateDisplayPrefs> = _dateDisplayPrefs
 
     fun setDateDisplayPrefs(value: DateDisplayPrefs) {
-        prefs.edit()
-            .putBoolean("show_hijri_everywhere", value.showHijriEverywhere)
-            .putString("week_start_day", value.weekStartDay.name)
-            .apply()
+        prefs.edit {
+            putBoolean("show_hijri_everywhere", value.showHijriEverywhere)
+            putString("week_start_day", value.weekStartDay.name)
+        }
         _dateDisplayPrefs.value = value
     }
 
@@ -246,7 +247,7 @@ internal class AppPreferencesStore(context: Context) {
 
     fun setBudgetCycleStartDay(day: Int) {
         val safe = day.coerceIn(1, 28)
-        prefs.edit().putInt("budget_cycle_start_day", safe).apply()
+        prefs.edit { putInt("budget_cycle_start_day", safe) }
         _budgetCycleStartDay.value = safe
     }
 
@@ -254,10 +255,10 @@ internal class AppPreferencesStore(context: Context) {
     val glassIntensity: Flow<GlassIntensityPreset> = _glassIntensity
 
     fun setGlassIntensity(preset: GlassIntensityPreset) {
-        prefs.edit()
-            .putString("glass_intensity", preset.name)
-            .putBoolean("reduce_transparency", preset == GlassIntensityPreset.SOLID)
-            .apply()
+        prefs.edit {
+            putString("glass_intensity", preset.name)
+            putBoolean("reduce_transparency", preset == GlassIntensityPreset.SOLID)
+        }
         _glassIntensity.value = preset
         _reduceTransparency.value = (preset == GlassIntensityPreset.SOLID)
     }
@@ -266,7 +267,7 @@ internal class AppPreferencesStore(context: Context) {
     val uiDensity: Flow<UiDensityPreset> = _uiDensity
 
     fun setUiDensity(preset: UiDensityPreset) {
-        prefs.edit().putString("ui_density", preset.name).apply()
+        prefs.edit { putString("ui_density", preset.name) }
         _uiDensity.value = preset
     }
 
@@ -274,7 +275,7 @@ internal class AppPreferencesStore(context: Context) {
     val fontScalePreset: Flow<FontScalePreset> = _fontScalePreset
 
     fun setFontScalePreset(preset: FontScalePreset) {
-        prefs.edit().putString("font_scale_preset", preset.name).apply()
+        prefs.edit { putString("font_scale_preset", preset.name) }
         _fontScalePreset.value = preset
     }
 
@@ -285,7 +286,7 @@ internal class AppPreferencesStore(context: Context) {
 
     fun setHomeQuickActions(actions: List<HomeQuickActionKey>) {
         val safe = (actions + HomeQuickActionKey.DEFAULT_SLOTS).distinct().take(4)
-        prefs.edit().putString("home_quick_actions", HomeQuickActionKey.encode(safe)).apply()
+        prefs.edit { putString("home_quick_actions", HomeQuickActionKey.encode(safe)) }
         _homeQuickActions.value = safe
     }
 
@@ -295,7 +296,7 @@ internal class AppPreferencesStore(context: Context) {
     val keypadPreset: Flow<KeypadIncrementPreset> = _keypadPreset
 
     fun setKeypadPreset(preset: KeypadIncrementPreset) {
-        prefs.edit().putString("keypad_preset", preset.name).apply()
+        prefs.edit { putString("keypad_preset", preset.name) }
         _keypadPreset.value = preset
     }
 
@@ -305,7 +306,7 @@ internal class AppPreferencesStore(context: Context) {
     fun toggleMaskedWallet(accountId: Long) {
         val current = _maskedWalletIds.value
         val updated = if (accountId in current) current - accountId else current + accountId
-        prefs.edit().putStringSet("masked_wallet_ids", updated.map { it.toString() }.toSet()).apply()
+        prefs.edit { putStringSet("masked_wallet_ids", updated.map { it.toString() }.toSet()) }
         _maskedWalletIds.value = updated
     }
 
@@ -315,7 +316,7 @@ internal class AppPreferencesStore(context: Context) {
     val quietHoursPreset: Flow<QuietHoursPreset> = _quietHoursPreset
 
     fun setQuietHoursPreset(preset: QuietHoursPreset) {
-        prefs.edit().putString("quiet_hours_preset", preset.name).apply()
+        prefs.edit { putString("quiet_hours_preset", preset.name) }
         _quietHoursPreset.value = preset
     }
 
@@ -323,20 +324,48 @@ internal class AppPreferencesStore(context: Context) {
     val quietHoursBypassPrayer: Flow<Boolean> = _quietHoursBypassPrayer
 
     fun setQuietHoursBypassPrayer(bypass: Boolean) {
-        prefs.edit().putBoolean("quiet_hours_bypass_prayer", bypass).apply()
+        prefs.edit { putBoolean("quiet_hours_bypass_prayer", bypass) }
         _quietHoursBypassPrayer.value = bypass
+    }
+
+    private val _snoozedPaydayMonthKeys = MutableStateFlow(
+        prefs.getStringSet("snoozed_payday_month_keys", emptySet())?.toSet() ?: emptySet()
+    )
+    val snoozedPaydayMonthKeys: Flow<Set<String>> = _snoozedPaydayMonthKeys
+
+    fun snoozePaydayRuleForMonth(ruleId: Long, monthKey: String) {
+        val entry = "$ruleId:$monthKey"
+        val updated = (_snoozedPaydayMonthKeys.value + entry).toList().takeLast(60).toSet()
+        prefs.edit { putStringSet("snoozed_payday_month_keys", updated) }
+        _snoozedPaydayMonthKeys.value = updated
+    }
+
+    private val _csvDriftThresholdPercent = MutableStateFlow(
+        readCsvDriftThresholdPercent()
+    )
+    val csvDriftThresholdPercent: Flow<Int> = _csvDriftThresholdPercent
+
+    fun setCsvDriftThresholdPercent(percent: Int) {
+        val safe = if (percent in ALLOWED_DRIFT_THRESHOLDS) percent else DEFAULT_DRIFT_THRESHOLD
+        prefs.edit { putInt("csv_drift_threshold_percent", safe) }
+        _csvDriftThresholdPercent.value = safe
+    }
+
+    private fun readCsvDriftThresholdPercent(): Int {
+        val stored = prefs.getInt("csv_drift_threshold_percent", DEFAULT_DRIFT_THRESHOLD)
+        return if (stored in ALLOWED_DRIFT_THRESHOLDS) stored else DEFAULT_DRIFT_THRESHOLD
     }
 
     fun isSeededV2(): Boolean = prefs.getBoolean("hisaab_seeded_v2", false)
 
     fun markSeededV2() {
-        prefs.edit().putBoolean("hisaab_seeded_v2", true).apply()
+        prefs.edit { putBoolean("hisaab_seeded_v2", true) }
     }
 
     fun isMigration1Done(): Boolean = prefs.getBoolean("hisaab_migration_1_done", false)
 
     fun markMigration1Done() {
-        prefs.edit().putBoolean("hisaab_migration_1_done", true).apply()
+        prefs.edit { putBoolean("hisaab_migration_1_done", true) }
     }
 
     fun reloadPreferencesFromStorage() {
@@ -370,6 +399,9 @@ internal class AppPreferencesStore(context: Context) {
         _maskedWalletIds.value = readMaskedWalletIds()
         _quietHoursPreset.value = QuietHoursPreset.fromNameOrDefault(prefs.getString("quiet_hours_preset", null))
         _quietHoursBypassPrayer.value = prefs.getBoolean("quiet_hours_bypass_prayer", true)
+        _snoozedPaydayMonthKeys.value =
+            prefs.getStringSet("snoozed_payday_month_keys", emptySet())?.toSet() ?: emptySet()
+        _csvDriftThresholdPercent.value = readCsvDriftThresholdPercent()
     }
 
     private fun readMoneyFormatConfig(): MoneyFormatConfig {
@@ -448,7 +480,12 @@ internal class AppPreferencesStore(context: Context) {
 
     private fun readAccentPreset(): AccentPreset = runCatching {
         AccentPreset.valueOf(
-            prefs.getString("accent_preset", AccentPreset.EMERALD_NOOR.name) ?: AccentPreset.EMERALD_NOOR.name
+            prefs.getString("accent_preset", AccentPreset.SOLAR_GOLD.name) ?: AccentPreset.SOLAR_GOLD.name
         )
-    }.getOrDefault(AccentPreset.EMERALD_NOOR)
+    }.getOrDefault(AccentPreset.SOLAR_GOLD)
+
+    companion object {
+        const val DEFAULT_DRIFT_THRESHOLD = 15
+        val ALLOWED_DRIFT_THRESHOLDS = setOf(5, 10, 15, 25)
+    }
 }

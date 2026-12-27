@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.core.graphics.toColorInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -484,7 +485,7 @@ internal fun AccountAndCategorySection(
                 categories.forEach { cat ->
                     val isSelected = state.selectedCategoryId == cat.id
                     val catColor = remember(cat.colorHex, colors.ink) {
-                        runCatching { Color(android.graphics.Color.parseColor(cat.colorHex)) }
+                        runCatching { Color(cat.colorHex.toColorInt()) }
                             .getOrDefault(colors.ink)
                     }
 
@@ -827,7 +828,7 @@ private fun AccountChipGroup(
             accounts.forEach { account ->
                 val isSelected = selectedAccountId == account.id
                 val accountColor = remember(account.colorHex, colors.ink) {
-                    runCatching { Color(android.graphics.Color.parseColor(account.colorHex)) }
+                    runCatching { Color(account.colorHex.toColorInt()) }
                         .getOrDefault(colors.ink)
                 }
 

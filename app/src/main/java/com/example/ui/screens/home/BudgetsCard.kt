@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import com.example.R
 import com.example.core.finance.BudgetAlertStatus
 import com.example.core.finance.BudgetEnvelopeCalculator
@@ -226,7 +227,7 @@ fun BudgetsCard(
             ) {
                 categorySpending.take(5).forEach { item ->
                     val color = runCatching {
-                        Color(android.graphics.Color.parseColor(item.category.colorHex))
+                        Color(item.category.colorHex.toColorInt())
                     }.getOrDefault(colors.primary)
 
                     if (item.percentageOfTotal > 0.01f) {
@@ -248,7 +249,7 @@ fun BudgetsCard(
             ) {
                 categorySpending.take(3).forEach { item ->
                     val catColor = runCatching {
-                        Color(android.graphics.Color.parseColor(item.category.colorHex))
+                        Color(item.category.colorHex.toColorInt())
                     }.getOrDefault(colors.primary)
 
                     Row(

@@ -410,10 +410,11 @@ class LedgerTransactionsDelegate(
         limitPaisa: Long,
         rolloverEnabled: Boolean = false,
         carryoverPaisa: Long = 0L,
+        ledgerId: Long = 1L,
         onComplete: () -> Unit = {}
     ) {
         runner.launchSafe("Could not save category budget", successMessage = "Monthly budget updated") {
-            repository.saveCategoryBudget(categoryId, monthKey, limitPaisa, rolloverEnabled, carryoverPaisa)
+            repository.saveCategoryBudget(categoryId, monthKey, limitPaisa, rolloverEnabled, carryoverPaisa, ledgerId)
             onComplete()
         }
     }

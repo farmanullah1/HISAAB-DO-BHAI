@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -8,11 +11,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -42,9 +49,11 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,12 +69,15 @@ import com.example.core.sms.CustomBankRule
 import com.example.data.database.ImportHistoryRecord
 import com.example.data.model.AccountEntity
 import com.example.data.model.CategoryEntity
+import com.example.data.model.LedgerBookEntity
 import com.example.data.model.ReceiptAttachmentEntity
 import com.example.data.model.RecurringFrequency
 import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.ui.components.EmptyState
 import com.example.ui.components.FilterPillOption
+import com.example.ui.components.GlassButton
+import com.example.ui.components.GlassButtonVariant
 import com.example.ui.components.GlassFilterRow
 import com.example.ui.components.GlassSnackbar
 import com.example.ui.components.ImportBankMessageDialog
@@ -74,7 +86,9 @@ import com.example.ui.components.hisaabOutlinedTextFieldColors
 import com.example.ui.navigation.ListDetailPane
 import com.example.ui.screens.ledger.ActiveFilterChipsRow
 import com.example.ui.screens.ledger.BatchAddTagDialog
+import com.example.ui.screens.ledger.BatchCategoryDialog
 import com.example.ui.screens.ledger.BatchDeleteConfirmDialog
+import com.example.ui.screens.ledger.BatchMoveBookDialog
 import com.example.ui.screens.ledger.BatchSelectionActionBar
 import com.example.ui.screens.ledger.DateWindowFilter
 import com.example.ui.screens.ledger.LedgerComputedState
@@ -132,18 +146,46 @@ fun LedgerScreen(
     onSaveReceiptImage: (suspend (android.net.Uri) -> String?)? = null,
     onAddReceiptPath: ((Long, String) -> Unit)? = null,
     onRemoveReceipt: ((Long, Long) -> Unit)? = null,
+    ledgerBooks: List<LedgerBookEntity> = emptyList(),
+    activeLedgerId: Long = 1L,
+    onBatchMoveToLedger: ((Set<Long>, Long, String) -> Unit)? = null,
+    onUndoBatchMoveToLedger: (() -> Unit)? = null,
+    onBatchUpdateCategory: ((Set<Long>, Long, String) -> Unit)? = null,
+    onUndoBatchCategoryUpdate: (() -> Unit)? = null,
+    receiptTxIds: Set<Long> = emptySet(),
+    onOpenReceiptVault: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     val locale = Locale.getDefault()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val supportsBatchActions = onBatchAddTag != null || onBatchDeleteTransactions != null
+    val supportsBatchActions = onBatchAddTag != null || onBatchDeleteTransactions != null ||
+        (onBatchMoveToLedger != null && ledgerBooks.size >= 2) ||
+        (onBatchUpdateCategory != null && (expenseCategories.isNotEmpty() || incomeCategories.isNotEmpty()))
 
     val state = rememberLedgerFilterState(
         initialCategoryFilter = initialCategoryFilter,
         initialSearchQuery = initialSearchQuery
     )
+    var pendingAttachTxId by remember { mutableStateOf<Long?>(null) }
+    val quickReceiptPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        val txId = pendingAttachTxId
+        pendingAttachTxId = null
+        if (uri != null && txId != null && onSaveReceiptImage != null && onAddReceiptPath != null) {
+            scope.launch {
+                val savedPath = onSaveReceiptImage(uri)
+                if (savedPath != null) {
+                    onAddReceiptPath(txId, savedPath)
+                    snackbarHostState.showSnackbar("Receipt attached")
+                } else {
+                    onError("Could not save selected receipt image")
+                }
+            }
+        }
+    }
 
     val sharedText by MainActivity.pendingSharedText.collectAsStateWithLifecycle()
     LaunchedEffect(sharedText) {
@@ -189,6 +231,9 @@ fun LedgerScreen(
         cutoffStartMs,
         cutoffEndMs,
         state.selectedTag,
+        state.onlyUncategorized,
+        state.onlyMissingReceipts,
+        receiptTxIds,
         locale
     ) {
         value = withContext(Dispatchers.Default) {
@@ -201,13 +246,30 @@ fun LedgerScreen(
                 cutoffStartMs = cutoffStartMs,
                 cutoffEndMs = cutoffEndMs,
                 tag = state.selectedTag,
-                locale = locale
+                locale = locale,
+                onlyUncategorized = state.onlyUncategorized,
+                onlyMissingReceipts = state.onlyMissingReceipts,
+                receiptTxIds = receiptTxIds
             )
         }
     }
 
     val filteredTransactions = ledgerComputed.filtered
     val groupedByDate = ledgerComputed.groupedByDate
+    val reviewQueueCount = remember(transactions, receiptTxIds) {
+        var uncategorized = 0
+        var missingReceipt = 0
+        transactions.forEach { item ->
+            val tx = item.transaction
+            if (tx.type != TransactionType.TRANSFER && tx.categoryId == null && item.categoryName.isNullOrBlank()) {
+                uncategorized++
+            }
+            if (tx.type == TransactionType.EXPENSE && tx.id !in receiptTxIds && tx.receiptPath.isNullOrBlank()) {
+                missingReceipt++
+            }
+        }
+        uncategorized + missingReceipt
+    }
 
     LaunchedEffect(filteredTransactions, state.isSelectionMode) {
         if (!state.isSelectionMode) {
@@ -312,6 +374,62 @@ fun LedgerScreen(
         )
     }
 
+    if (state.showBatchMoveBookDialog && onBatchMoveToLedger != null && ledgerBooks.size >= 2) {
+        val countToMove = state.batchSelectedIds.size
+        BatchMoveBookDialog(
+            selectedCount = countToMove,
+            books = ledgerBooks,
+            activeLedgerId = activeLedgerId,
+            onDismiss = { state.showBatchMoveBookDialog = false },
+            onConfirm = { targetBook ->
+                val ids = state.batchSelectedIds
+                onBatchMoveToLedger(ids, targetBook.id, targetBook.name)
+                state.showBatchMoveBookDialog = false
+                state.exitSelectionMode()
+                if (onUndoBatchMoveToLedger != null) {
+                    scope.launch {
+                        val res = snackbarHostState.showSnackbar(
+                            message = "Moved $countToMove ${if (countToMove == 1) "entry" else "entries"} to ${targetBook.name}",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Long
+                        )
+                        if (res == SnackbarResult.ActionPerformed) {
+                            onUndoBatchMoveToLedger()
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    if (state.showBatchCategoryDialog && onBatchUpdateCategory != null) {
+        val countToUpdate = state.batchSelectedIds.size
+        BatchCategoryDialog(
+            selectedCount = countToUpdate,
+            expenseCategories = expenseCategories,
+            incomeCategories = incomeCategories,
+            onDismiss = { state.showBatchCategoryDialog = false },
+            onConfirm = { cat ->
+                val ids = state.batchSelectedIds
+                onBatchUpdateCategory(ids, cat.id, cat.name)
+                state.showBatchCategoryDialog = false
+                state.exitSelectionMode()
+                if (onUndoBatchCategoryUpdate != null) {
+                    scope.launch {
+                        val res = snackbarHostState.showSnackbar(
+                            message = "Updated $countToUpdate ${if (countToUpdate == 1) "entry" else "entries"} to ${cat.name}",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Long
+                        )
+                        if (res == SnackbarResult.ActionPerformed) {
+                            onUndoBatchCategoryUpdate()
+                        }
+                    }
+                }
+            }
+        )
+    }
+
     val typeOptions = remember {
         listOf<FilterPillOption<TransactionType?>>(
             FilterPillOption(null, "All Types"),
@@ -376,7 +494,13 @@ fun LedgerScreen(
                             selectedCount = state.batchSelectedIds.size,
                             onAddTag = if (onBatchAddTag != null) { { state.showBatchTagDialog = true } } else null,
                             onDelete = if (onBatchDeleteTransactions != null) { { state.showBatchDeleteConfirm = true } } else null,
-                            onCancel = state::exitSelectionMode
+                            onCancel = state::exitSelectionMode,
+                            onMoveBook = if (onBatchMoveToLedger != null && ledgerBooks.size >= 2) {
+                                { state.showBatchMoveBookDialog = true }
+                            } else null,
+                            onSetCategory = if (onBatchUpdateCategory != null && (expenseCategories.isNotEmpty() || incomeCategories.isNotEmpty())) {
+                                { state.showBatchCategoryDialog = true }
+                            } else null
                         )
                     }
                 },
@@ -419,7 +543,11 @@ fun LedgerScreen(
                         onReset = state::resetAllFilters
                     )
 
-                    ActiveFilterChipsRow(state = state, accountOptions = accountOptions)
+                    ActiveFilterChipsRow(
+                        state = state,
+                        accountOptions = accountOptions,
+                        reviewQueueCount = reviewQueueCount
+                    )
 
                     Spacer(Modifier.height(Space.xs))
 
@@ -433,11 +561,39 @@ fun LedgerScreen(
                                 "Add an expense or income entry to start your ledger."
                             },
                             actionLabel = if (state.hasActiveFilters) "Reset filters" else "Add transaction",
-                            illustrationRes = if (!state.hasActiveFilters) R.drawable.img_empty_ledger_1797418231367 else null,
+                            illustrationRes = if (!state.hasActiveFilters) R.drawable.img_empty_liquid_gold_1798366510551 else null,
                             actionTestTag = if (state.hasActiveFilters) "ledger_reset_filters_action" else "ledger_empty_add_action",
                             onAction = {
                                 if (state.hasActiveFilters) state.resetAllFilters() else onNavigateToAdd()
-                            }
+                            },
+                            secondaryActions = if (!state.hasActiveFilters && (onImportBankTransaction != null || onImportBankTransactionEnhanced != null || onOpenReceiptVault != null)) {
+                                {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                                        if (onImportBankTransaction != null || onImportBankTransactionEnhanced != null) {
+                                            GlassButton(
+                                                onClick = { state.showImportDialog = true },
+                                                variant = GlassButtonVariant.Tonal,
+                                                testTag = "ledger_empty_import_csv_action"
+                                            ) {
+                                                Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.size(6.dp))
+                                                Text("Import CSV")
+                                            }
+                                        }
+                                        if (onOpenReceiptVault != null) {
+                                            GlassButton(
+                                                onClick = onOpenReceiptVault,
+                                                variant = GlassButtonVariant.Tonal,
+                                                testTag = "ledger_empty_vault_action"
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.size(6.dp))
+                                                Text("Receipt Vault")
+                                            }
+                                        }
+                                    }
+                                }
+                            } else null
                         )
                     } else {
                         LazyColumn(
@@ -515,7 +671,38 @@ fun LedgerScreen(
                                                         state.selectedTxId = null
                                                         state.batchSelectedIds = setOf(item.transaction.id)
                                                     }
-                                                }
+                                                },
+                                                quickCategories = when (item.transaction.type) {
+                                                    TransactionType.EXPENSE -> expenseCategories
+                                                    TransactionType.INCOME -> incomeCategories
+                                                    else -> emptyList()
+                                                },
+                                                onQuickAssignCategory = if (onBatchUpdateCategory != null) {
+                                                    { cat ->
+                                                        onBatchUpdateCategory(setOf(item.transaction.id), cat.id, cat.name)
+                                                        if (onUndoBatchCategoryUpdate != null) {
+                                                            scope.launch {
+                                                                val res = snackbarHostState.showSnackbar(
+                                                                    message = "Categorized as ${cat.name}",
+                                                                    actionLabel = "Undo",
+                                                                    duration = SnackbarDuration.Long
+                                                                )
+                                                                if (res == SnackbarResult.ActionPerformed) {
+                                                                    onUndoBatchCategoryUpdate()
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                } else null,
+                                                showAttachReceiptChip = state.onlyMissingReceipts && item.transaction.id !in receiptTxIds,
+                                                onQuickAttachReceipt = if (onSaveReceiptImage != null && onAddReceiptPath != null) {
+                                                    {
+                                                        pendingAttachTxId = item.transaction.id
+                                                        quickReceiptPicker.launch(
+                                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                        )
+                                                    }
+                                                } else null
                                             )
                                         }
                                     )

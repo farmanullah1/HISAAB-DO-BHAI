@@ -95,12 +95,20 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?, privacy
     ) {
         Column(GlanceModifier.defaultWeight()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_mosque),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(palette.prayer),
-                    modifier = GlanceModifier.size(16.dp)
-                )
+                Box(
+                    modifier = GlanceModifier
+                        .size(22.dp)
+                        .background(palette.rowHighlight)
+                        .cornerRadius(7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_mosque),
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(palette.onPrimaryContainer),
+                        modifier = GlanceModifier.size(13.dp)
+                    )
+                }
                 Spacer(GlanceModifier.width(6.dp))
                 Text(
                     text = label,
@@ -108,6 +116,7 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?, privacy
                     maxLines = 1
                 )
             }
+            Spacer(GlanceModifier.height(2.dp))
             Text(
                 text = time,
                 style = TextStyle(
@@ -123,13 +132,13 @@ private fun NextPrayerContent(context: Context, data: PrayerWidgetData?, privacy
             if (mosque != null) {
                 Box(
                     modifier = GlanceModifier
-                        .background(palette.rowHighlight)
+                        .background(palette.accentContainer)
                         .cornerRadius(10.dp)
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = mosque,
-                        style = TextStyle(color = palette.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        style = TextStyle(color = palette.onAccentContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold),
                         maxLines = 1
                     )
                 }

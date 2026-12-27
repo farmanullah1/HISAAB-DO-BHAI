@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Balance
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +77,8 @@ fun WalletDetailSheet(
     onTogglePinWallet: (Long) -> Unit,
     onEditAccount: ((AccountEntity) -> Unit)?,
     onReconcileAccount: (() -> Unit)?,
+    onManageReserves: ((Long) -> Unit)? = null,
+    walletReservedPaisa: Long = 0L,
     onTransactionClick: (Long) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -260,19 +263,60 @@ fun WalletDetailSheet(
                 }
             }
 
-            if (onReconcileAccount != null) {
-                GlassButton(
-                    onClick = onReconcileAccount,
-                    variant = GlassButtonVariant.Tonal,
-                    modifier = Modifier.fillMaxWidth()
+            if (onReconcileAccount != null || onManageReserves != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Balance,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                    if (onReconcileAccount != null) {
+                        GlassButton(
+                            onClick = onReconcileAccount,
+                            variant = GlassButtonVariant.Tonal,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("wallet_detail_reconcile_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Balance,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(Space.xs))
+                            Text("Reconcile", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    if (onManageReserves != null) {
+                        GlassButton(
+                            onClick = { onManageReserves(selected.account.id) },
+                            variant = GlassButtonVariant.Tonal,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("wallet_detail_reserves_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Savings,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(Space.xs))
+                            Text(
+                                text = if (walletReservedPaisa > 0L && !privacyMode) {
+                                    "Reserves"
+                                } else {
+                                    "Manage Reserves"
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (walletReservedPaisa > 0L) {
+                    Text(
+                        text = "Reserved in this wallet: " + if (privacyMode) "Rs. ••••" else PkrFormatter.format(walletReservedPaisa),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.primary
                     )
-                    Spacer(Modifier.width(Space.s))
-                    Text("Reconcile Wallet Balance")
                 }
             }
 

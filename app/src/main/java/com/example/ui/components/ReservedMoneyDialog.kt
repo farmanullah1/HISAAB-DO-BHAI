@@ -60,14 +60,15 @@ fun ReservedMoneyDialog(
     onDelete: (ReservedAmountEntity) -> Unit,
     onDismiss: () -> Unit,
     accounts: List<AccountEntity> = emptyList(),
+    initialAccountId: Long? = null,
     onAddReserveScoped: ((title: String, amountPaisa: Long, note: String, accountId: Long?) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
-    var showAddForm by remember { mutableStateOf(false) }
+    var showAddForm by remember { mutableStateOf(initialAccountId != null) }
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var selectedAccountId by remember { mutableStateOf<Long?>(null) }
+    var selectedAccountId by remember(initialAccountId) { mutableStateOf(initialAccountId) }
     var errorText by remember { mutableStateOf<String?>(null) }
     val accountNameMap = remember(accounts) { accounts.associate { it.id to it.name } }
 

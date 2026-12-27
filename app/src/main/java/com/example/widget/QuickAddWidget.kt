@@ -54,11 +54,11 @@ private fun QuickAddContent(context: Context, privacy: WidgetPrivacy) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         QuickTile(context, R.string.action_expense, "hisaab://add/expense", palette.expense, palette.onTile)
-        Spacer(GlanceModifier.width(8.dp))
+        Spacer(GlanceModifier.width(7.dp))
         QuickTile(context, R.string.action_income, "hisaab://add/income", palette.income, palette.onTile)
-        Spacer(GlanceModifier.width(8.dp))
+        Spacer(GlanceModifier.width(7.dp))
         QuickTile(context, R.string.action_transfer, "hisaab://add/transfer", palette.transfer, palette.onTile)
-        Spacer(GlanceModifier.width(8.dp))
+        Spacer(GlanceModifier.width(7.dp))
         QuickTile(context, R.string.action_karz, "hisaab://add/karz", palette.debt, palette.onTile)
     }
 }
