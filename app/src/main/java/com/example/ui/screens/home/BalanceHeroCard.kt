@@ -112,7 +112,10 @@ fun BalanceHeroCard(
             .clip(shape)
             .background(gradient)
             .border(1.25.dp, heroRim, shape)
-            .padding(horizontal = Space.xl, vertical = Space.xl - 4.dp)
+            .padding(
+                horizontal = Space.xl,
+                vertical = if (com.example.ui.theme.isShortHeight()) Space.m else Space.xl - 4.dp
+            )
     ) {
         IslamicGeometricLattice(
             modifier = Modifier.matchParentSize(),

@@ -195,6 +195,15 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     val quietHoursBypassPrayer: StateFlow<Boolean> = preferences.quietHoursBypassPrayer
     fun setQuietHoursBypassPrayer(bypass: Boolean) = preferences.setQuietHoursBypassPrayer(bypass)
 
+    val safeToSpendEnabled: StateFlow<Boolean> = preferences.safeToSpendEnabled
+    fun setSafeToSpendEnabled(enabled: Boolean) = preferences.setSafeToSpendEnabled(enabled)
+    val safeToSpendIncludeBills: StateFlow<Boolean> = preferences.safeToSpendIncludeBills
+    fun setSafeToSpendIncludeBills(include: Boolean) = preferences.setSafeToSpendIncludeBills(include)
+    val safeToSpendBufferPercent: StateFlow<Int> = preferences.safeToSpendBufferPercent
+    fun setSafeToSpendBufferPercent(percent: Int) = preferences.setSafeToSpendBufferPercent(percent)
+    val zakatAutoSyncAssets: StateFlow<Boolean> = preferences.zakatAutoSyncAssets
+    fun setZakatAutoSyncAssets(enabled: Boolean) = preferences.setZakatAutoSyncAssets(enabled)
+
     // --- Room v9 Features ---
     val activeLedgerBooks: StateFlow<List<com.example.data.model.LedgerBookEntity>> =
         runner.stateInSafe(repository.activeLedgerBooks, emptyList(), "ledger books")
@@ -215,8 +224,34 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     val csvDriftThresholdPercent: StateFlow<Int> =
         runner.stateInSafe(repository.csvDriftThresholdPercent, 15, "csv drift threshold")
     fun setCsvDriftThresholdPercent(percent: Int) = repository.setCsvDriftThresholdPercent(percent)
+    val categoryDriftThresholds: StateFlow<Map<Long, Int>> =
+        runner.stateInSafe(repository.categoryDriftThresholds, emptyMap(), "category drift thresholds")
+    fun setCategoryDriftThreshold(categoryId: Long, percent: Int?) =
+        repository.setCategoryDriftThreshold(categoryId, percent)
+    val rememberLedgerFilters: StateFlow<Boolean> =
+        runner.stateInSafe(repository.rememberLedgerFilters, false, "remember ledger filters")
+    fun setRememberLedgerFilters(enabled: Boolean) = repository.setRememberLedgerFilters(enabled)
+    fun getLastLedgerDateWindow(): String = repository.getLastLedgerDateWindow()
+    fun setLastLedgerDateWindow(name: String) = repository.setLastLedgerDateWindow(name)
+    fun getLastLedgerAccountId(): Long? = repository.getLastLedgerAccountId()
+    fun setLastLedgerAccountId(accountId: Long?) = repository.setLastLedgerAccountId(accountId)
+    val lastDismissedCycleSnapshotPeriod: StateFlow<String?> =
+        runner.stateInSafe(repository.lastDismissedCycleSnapshotPeriod, null, "cycle snapshot prompt")
+    fun dismissCycleSnapshotPrompt(period: String) = repository.dismissCycleSnapshotPrompt(period)
+    val autoCategoryRules: StateFlow<List<com.example.data.model.AutoCategoryRuleEntity>> =
+        runner.stateInSafe(repository.autoCategoryRules, emptyList(), "auto category rules")
+    val allTransactionSplits: StateFlow<List<com.example.data.model.TransactionSplitEntity>> =
+        runner.stateInSafe(repository.allTransactionSplits, emptyList(), "transaction splits")
+    val physicalAssets: StateFlow<List<com.example.data.model.PhysicalAssetEntity>> =
+        runner.stateInSafe(repository.activePhysicalAssets, emptyList(), "physical assets")
+    val subscriptionPriceLogs: StateFlow<List<com.example.data.model.SubscriptionPriceLogEntity>> =
+        runner.stateInSafe(repository.allSubscriptionPriceLogs, emptyList(), "subscription price history")
     val allReceipts: StateFlow<List<com.example.data.model.ReceiptAttachmentEntity>> =
         runner.stateInSafe(repository.allReceipts, emptyList(), "receipt vault")
+    val allReceiptServiceLogs: StateFlow<List<com.example.data.model.ReceiptServiceLogEntity>> =
+        runner.stateInSafe(repository.allReceiptServiceLogs, emptyList(), "receipt service logs")
+    val forecastScenarios: StateFlow<List<com.example.data.model.ForecastScenarioEntity>> =
+        runner.stateInSafe(repository.forecastScenarios, emptyList(), "forecast scenarios")
     val allKametiContributions: StateFlow<List<com.example.data.model.KametiContributionEntity>> =
         runner.stateInSafe(repository.getAllKametiContributionsFlow(), emptyList(), "kameti contributions")
     val allKametiPayouts: StateFlow<List<com.example.data.model.KametiPayoutEntity>> =
@@ -486,6 +521,59 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun addReceiptServiceLog(
+        receiptId: Long,
+        epochDay: Long = java.time.LocalDate.now().toEpochDay(),
+        status: String,
+        note: String,
+        costPaisa: Long = 0L,
+        onDone: () -> Unit = {}
+    ) {
+        runner.launchSafe("Unable to add service log") {
+            repository.v9Features.addReceiptServiceLog(receiptId, epochDay, status, note, costPaisa)
+            reportSuccess("Service log added")
+            onDone()
+        }
+    }
+
+    fun deleteReceiptServiceLog(log: com.example.data.model.ReceiptServiceLogEntity) {
+        runner.launchSafe("Unable to delete service log") {
+            repository.v9Features.deleteReceiptServiceLog(log)
+        }
+    }
+
+    fun saveForecastScenario(
+        name: String,
+        ledgerId: Long,
+        delayKametiDays: Int,
+        bonusIncomePaisa: Long,
+        bonusDayOffset: Int,
+        oneTimeExpensePaisa: Long,
+        oneTimeExpenseDayOffset: Int,
+        onDone: () -> Unit = {}
+    ) {
+        runner.launchSafe("Unable to save scenario") {
+            repository.v9Features.saveForecastScenario(
+                name = name,
+                ledgerId = ledgerId,
+                delayKametiDays = delayKametiDays,
+                bonusIncomePaisa = bonusIncomePaisa,
+                bonusDayOffset = bonusDayOffset,
+                oneTimeExpensePaisa = oneTimeExpensePaisa,
+                oneTimeExpenseDayOffset = oneTimeExpenseDayOffset
+            )
+            reportSuccess("Scenario saved")
+            onDone()
+        }
+    }
+
+    fun deleteForecastScenario(scenario: com.example.data.model.ForecastScenarioEntity) {
+        runner.launchSafe("Unable to delete scenario") {
+            repository.v9Features.deleteForecastScenario(scenario)
+            reportSuccess("Scenario removed")
+        }
+    }
+
     suspend fun getExistingImportFingerprints(): Set<String> =
         repository.v9Features.getExistingFingerprints()
 
@@ -626,6 +714,16 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     fun addRecurringRule(title: String, type: TransactionType, amountPaisa: Long, accountId: Long, categoryId: Long, frequency: RecurringFrequency, startDateEpochMs: Long, note: String) =
         ledger.addRecurringRule(title, type, amountPaisa, accountId, categoryId, frequency, startDateEpochMs, note)
     fun updateRecurringRule(rule: RecurringRuleEntity) = ledger.updateRecurringRule(rule)
+    fun updateRecurringRuleFromCsvDrift(rule: RecurringRuleEntity) {
+        runner.launchSafe("Unable to update recurring rule") {
+            repository.updateRecurringRule(
+                rule = rule,
+                priceChangeSource = com.example.data.model.SubscriptionPriceLogEntity.SOURCE_CSV_DRIFT,
+                priceChangeNote = "Updated from CSV drift alert"
+            )
+            reportSuccess("Updated ${rule.title} and logged price change")
+        }
+    }
     fun toggleRecurringRuleActive(rule: RecurringRuleEntity) = ledger.toggleRecurringRuleActive(rule)
     fun deleteRecurringRule(rule: RecurringRuleEntity) = ledger.deleteRecurringRule(rule)
 
@@ -806,4 +904,130 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     fun toggleUserReminderDone(reminderId: Long) = goals.toggleUserReminderDone(reminderId)
     fun deleteUserReminder(reminderId: Long) = goals.deleteUserReminder(reminderId)
     fun observeDuesRange(fromDay: Long, toDay: Long): Flow<List<DueItem>> = runner.catchSafe(repository.observeDuesRange(fromDay, toDay), emptyList(), "dues calendar")
+
+    // --- Unified Auto-Categorization Rules (Room v14) ---
+    fun saveAutoCategoryRule(
+        merchantPattern: String,
+        matchMode: String = com.example.data.model.AutoCategoryRuleEntity.MATCH_CONTAINS,
+        categoryId: Long,
+        transactionType: String = com.example.data.model.AutoCategoryRuleEntity.TYPE_EXPENSE,
+        priority: Int = 100,
+        isEnabled: Boolean = true,
+        existingId: Long = 0L,
+        onDone: () -> Unit = {}
+    ) {
+        runner.launchSafe("Unable to save smart rule") {
+            repository.saveAutoCategoryRule(merchantPattern, matchMode, categoryId, transactionType, priority, isEnabled, existingId)
+            reportSuccess("Saved smart rule for \"$merchantPattern\"")
+            onDone()
+        }
+    }
+
+    fun setAutoCategoryRuleEnabled(rule: com.example.data.model.AutoCategoryRuleEntity, enabled: Boolean) {
+        runner.launchSafe("Unable to update smart rule") {
+            repository.setAutoCategoryRuleEnabled(rule, enabled)
+        }
+    }
+
+    fun setAutoCategoryRulePriority(rule: com.example.data.model.AutoCategoryRuleEntity, priority: Int) {
+        runner.launchSafe("Unable to reorder smart rule") {
+            repository.setAutoCategoryRulePriority(rule, priority)
+        }
+    }
+
+    fun deleteAutoCategoryRule(rule: com.example.data.model.AutoCategoryRuleEntity) {
+        runner.launchSafe("Unable to delete smart rule") {
+            repository.deleteAutoCategoryRule(rule)
+            reportSuccess("Removed smart rule")
+        }
+    }
+
+    // --- Multi-Category Transaction Splits (Room v14) ---
+    fun observeSplitsForTransaction(transactionId: Long): Flow<List<com.example.data.model.TransactionSplitEntity>> =
+        runner.catchSafe(repository.observeSplitsForTransaction(transactionId), emptyList(), "transaction splits")
+
+    fun saveTransactionSplits(
+        transactionId: Long,
+        parentAmountPaisa: Long,
+        lines: List<com.example.core.finance.SplitDraftLine>,
+        onResult: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        runner.launchSafe("Unable to save split categories") {
+            val result = repository.replaceTransactionSplits(transactionId, parentAmountPaisa, lines)
+            result.fold(
+                onSuccess = { count ->
+                    val msg = if (count == 0) "Cleared split categories" else "Split across $count categories"
+                    reportSuccess(msg)
+                    onResult(true, null)
+                },
+                onFailure = { err ->
+                    reportError(err.message ?: "Split total does not match receipt amount")
+                    onResult(false, err.message)
+                }
+            )
+        }
+    }
+
+    // --- Quick Monthly Snapshot Archive (Cycle-Close Prompt) ---
+    fun archiveMonthlySnapshot(
+        yearMonth: java.time.YearMonth,
+        onDone: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        runner.launchSafe("Unable to save monthly snapshot") {
+            val data = repository.buildMonthlySnapshotData(yearMonth)
+            val entry = com.example.core.export.MonthlySnapshotArchive.saveSnapshot(
+                getApplication<Application>().filesDir,
+                data
+            )
+            val msg = "Archived ${entry.period} snapshot (${entry.transactionCount} entries)"
+            reportSuccess(msg)
+            onDone(true, msg)
+        }
+    }
+
+    // --- v20 Physical Assets & Envelope Rebalancing ---
+    fun savePhysicalAsset(asset: com.example.data.model.PhysicalAssetEntity, onDone: () -> Unit = {}) {
+        runner.launchSafe("Unable to save asset") {
+            repository.savePhysicalAsset(asset)
+            reportSuccess("Saved ${asset.name}")
+            onDone()
+        }
+    }
+
+    fun deletePhysicalAsset(asset: com.example.data.model.PhysicalAssetEntity) {
+        runner.launchSafe("Unable to delete asset") {
+            repository.deletePhysicalAsset(asset)
+            reportSuccess("Removed ${asset.name}")
+        }
+    }
+
+    fun rebalanceCategoryBudgets(
+        sourceCategoryId: Long,
+        targetCategoryId: Long,
+        monthKey: String,
+        sourceCurrentLimitPaisa: Long,
+        sourceSpentPaisa: Long,
+        targetCurrentLimitPaisa: Long,
+        shiftAmountPaisa: Long,
+        ledgerId: Long = activeLedgerId.value,
+        onResult: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        runner.launchSafe("Unable to rebalance budgets") {
+            val result = repository.rebalanceCategoryBudgets(
+                sourceCategoryId, targetCategoryId, monthKey,
+                sourceCurrentLimitPaisa, sourceSpentPaisa,
+                targetCurrentLimitPaisa, shiftAmountPaisa, ledgerId
+            )
+            result.fold(
+                onSuccess = {
+                    reportSuccess("Rebalanced budget envelopes")
+                    onResult(true, null)
+                },
+                onFailure = { err ->
+                    reportError(err.message ?: "Unable to rebalance envelopes")
+                    onResult(false, err.message)
+                }
+            )
+        }
+    }
 }

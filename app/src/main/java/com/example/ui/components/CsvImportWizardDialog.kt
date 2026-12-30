@@ -88,7 +88,10 @@ fun CsvImportWizardDialog(
     onCommitWithLedger: ((rows: List<ParsedCsvRow>, accountId: Long, expenseCatId: Long, incomeCatId: Long, ledgerId: Long) -> Unit)? = null,
     driftThresholdPercent: Int = 15,
     onSelectDriftThreshold: ((Int) -> Unit)? = null,
-    onUpdateRecurringRule: ((RecurringRuleEntity) -> Unit)? = null
+    onUpdateRecurringRule: ((RecurringRuleEntity) -> Unit)? = null,
+    categoryDriftThresholds: Map<Long, Int> = emptyMap(),
+    onCommitted: ((importedCount: Int) -> Unit)? = null,
+    autoCategoryRules: List<com.example.data.model.AutoCategoryRuleEntity> = emptyList()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -412,11 +415,30 @@ fun CsvImportWizardDialog(
                         color = colors.primary
                     )
 
-                    val driftAlerts = remember(result.parsedRows, recurringRules, driftThresholdPercent) {
+                    if (autoCategoryRules.isNotEmpty() && newRows.isNotEmpty()) {
+                        val matchedCount = remember(newRows, autoCategoryRules) {
+                            com.example.core.finance.AutoCategoryMatcher.countMatches(
+                                newRows.map { it.description to it.type },
+                                autoCategoryRules
+                            )
+                        }
+                        if (matchedCount > 0) {
+                            Text(
+                                text = "Auto-categorized $matchedCount of ${newRows.size} new rows via Smart Rules",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.income,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.testTag("csv_auto_categorized_badge")
+                            )
+                        }
+                    }
+
+                    val driftAlerts = remember(result.parsedRows, recurringRules, driftThresholdPercent, categoryDriftThresholds) {
                         com.example.core.csv.CsvRecurringDetector.detectDrift(
                             rows = result.parsedRows,
                             activeRules = recurringRules,
-                            thresholdPercent = driftThresholdPercent.toDouble()
+                            thresholdPercent = driftThresholdPercent.toDouble(),
+                            categoryThresholds = categoryDriftThresholds
                         )
                     }
                     if (recurringRules.isNotEmpty() && onSelectDriftThreshold != null) {
@@ -496,7 +518,7 @@ fun CsvImportWizardDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "${alert.ruleTitle}: ${moneyFmt.format(alert.actualAmountPaisa)} vs ${moneyFmt.format(alert.expectedAmountPaisa)} (+${String.format(java.util.Locale.US, "%.0f%%", alert.driftPercent)})",
+                                            text = "${alert.ruleTitle}: ${moneyFmt.format(alert.actualAmountPaisa)} vs ${moneyFmt.format(alert.expectedAmountPaisa)} (+${String.format(java.util.Locale.US, "%.0f%%", alert.driftPercent)} · limit ${alert.appliedThresholdPercent.toInt()}%)",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.ink,
                                             maxLines = 2,
@@ -678,6 +700,7 @@ fun CsvImportWizardDialog(
                     } else {
                         onCommit(newRows, acc, exp, inc)
                     }
+                    onCommitted?.invoke(newRows.size)
                     onDismiss()
                 },
                 enabled = newRows.isNotEmpty() && targetAccountId != null && defaultExpCat != null,

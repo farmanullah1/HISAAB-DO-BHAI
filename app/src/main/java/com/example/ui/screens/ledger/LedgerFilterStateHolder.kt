@@ -35,19 +35,22 @@ data class LedgerComputedState(
 class LedgerFilterStateHolder(
     initialSearch: String,
     initialCategoryFilter: String?,
-    initialTag: String?
+    initialTag: String?,
+    initialOnlyUncategorized: Boolean = false,
+    initialDateWindow: DateWindowFilter = DateWindowFilter.ALL,
+    initialAccountId: Long? = null
 ) {
     var searchQuery by mutableStateOf(initialSearch)
     var debouncedSearchQuery by mutableStateOf(initialSearch)
     var selectedTypeFilter by mutableStateOf<TransactionType?>(null)
     var selectedCategoryFilter by mutableStateOf(initialCategoryFilter)
-    var selectedAccountId by mutableStateOf<Long?>(null)
-    var selectedDateWindow by mutableStateOf(DateWindowFilter.ALL)
+    var selectedAccountId by mutableStateOf<Long?>(initialAccountId)
+    var selectedDateWindow by mutableStateOf(initialDateWindow)
     var customStartDate by mutableStateOf(java.time.LocalDate.now().minusDays(29))
     var customEndDate by mutableStateOf(java.time.LocalDate.now())
     var selectedTag by mutableStateOf(initialTag)
     var selectedTxId by mutableStateOf<Long?>(null)
-    var onlyUncategorized by mutableStateOf(false)
+    var onlyUncategorized by mutableStateOf(initialOnlyUncategorized)
     var onlyMissingReceipts by mutableStateOf(false)
 
     var isSelectionMode by mutableStateOf(false)
@@ -119,7 +122,10 @@ class LedgerFilterStateHolder(
 @Composable
 fun rememberLedgerFilterState(
     initialCategoryFilter: String?,
-    initialSearchQuery: String
+    initialSearchQuery: String,
+    initialOnlyUncategorized: Boolean = false,
+    initialDateWindow: DateWindowFilter = DateWindowFilter.ALL,
+    initialAccountId: Long? = null
 ): LedgerFilterStateHolder {
     val cleanInitialTag = remember(initialSearchQuery) {
         if (initialSearchQuery.startsWith("#") && initialSearchQuery.length > 1) {
@@ -130,11 +136,14 @@ fun rememberLedgerFilterState(
     }
     val initialSearch = if (cleanInitialTag == null) initialSearchQuery else ""
 
-    val holder = remember(initialCategoryFilter, initialSearchQuery, cleanInitialTag) {
+    val holder = remember(initialCategoryFilter, initialSearchQuery, cleanInitialTag, initialOnlyUncategorized) {
         LedgerFilterStateHolder(
             initialSearch = initialSearch,
             initialCategoryFilter = initialCategoryFilter?.takeIf { it.isNotBlank() },
-            initialTag = cleanInitialTag
+            initialTag = cleanInitialTag,
+            initialOnlyUncategorized = initialOnlyUncategorized,
+            initialDateWindow = initialDateWindow,
+            initialAccountId = initialAccountId
         )
     }
 

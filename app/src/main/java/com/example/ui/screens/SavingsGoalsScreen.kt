@@ -230,8 +230,11 @@ fun SavingsGoalsScreen(
                 }
             } else {
                 items(goals, key = { it.goal.id }) { item ->
+                    val entriesFlow = remember(item.goal.id) { viewModel.getGoalEntries(item.goal.id) }
+                    val entries by entriesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
                     GoalJarCard(
                         item = item,
+                        entries = entries,
                         privacyMode = privacyMode,
                         reduceMotion = reduceMotion,
                         onDeposit = { activeContributionGoal = item to true },
@@ -330,6 +333,7 @@ fun SavingsGoalsScreen(
 @Composable
 private fun GoalJarCard(
     item: HisaabRepository.SavingsGoalProgress,
+    entries: List<com.example.data.model.GoalEntryEntity>,
     privacyMode: Boolean,
     reduceMotion: Boolean,
     onDeposit: () -> Unit,
@@ -345,6 +349,9 @@ private fun GoalJarCard(
     )
     val effectiveProgress = if (reduceMotion) item.progress else animatedProgress
     val pct = (item.progress * 100).toInt()
+    val pace = remember(item.goal, entries) {
+        com.example.core.finance.GoalPaceProjector.project(item.goal, entries)
+    }
 
     val daysLeftText = remember(item.goal.targetEpochDay) {
         item.goal.targetEpochDay?.let { epochDay ->
@@ -480,6 +487,46 @@ private fun GoalJarCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.inkSecondary
                 )
+            }
+
+            if (!item.isCompleted && (pace.projectedFinishLabel != null || pace.status != com.example.core.finance.GoalPaceStatus.NO_HISTORY)) {
+                Spacer(Modifier.height(Space.xs))
+                val (paceText, paceTint) = when (pace.status) {
+                    com.example.core.finance.GoalPaceStatus.AHEAD -> "Ahead of target" to colors.income
+                    com.example.core.finance.GoalPaceStatus.ON_TRACK -> "On track" to colors.primary
+                    com.example.core.finance.GoalPaceStatus.BEHIND -> {
+                        val need = if (privacyMode) "Rs. •••" else PkrFormatter.format(pace.extraNeededMonthlyPaisa)
+                        "Behind · +$need/mo" to colors.warning
+                    }
+                    com.example.core.finance.GoalPaceStatus.OVERDUE -> "Target date passed" to colors.expense
+                    com.example.core.finance.GoalPaceStatus.COMPLETED -> "Completed" to colors.income
+                    com.example.core.finance.GoalPaceStatus.NO_HISTORY -> "Add deposits to project" to colors.inkSecondary
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(Radius.pill),
+                        color = paceTint.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = paceText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = paceTint,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    pace.projectedFinishLabel?.let { est ->
+                        Text(
+                            text = "Est. $est",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(Space.m))

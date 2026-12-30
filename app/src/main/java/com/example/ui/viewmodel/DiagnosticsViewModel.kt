@@ -35,7 +35,9 @@ data class DiagnosticsUiState(
     val notificationGranted: Boolean = false,
     val exactAlarmGranted: Boolean = false,
     val vaultLockLabel: String = "Vault PIN Not Enabled",
-    val versionLabel: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+    val versionLabel: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+    val snapshots: List<com.example.core.export.SnapshotArchiveEntry> = emptyList(),
+    val isSavingSnapshot: Boolean = false
 )
 
 class DiagnosticsViewModel(application: Application) : AndroidViewModel(application) {
@@ -88,12 +90,16 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             try {
                 val metrics = repository.getDiagnosticsMetrics()
+                val snapshots = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.example.core.export.MonthlySnapshotArchive.listSnapshots(ctx.filesDir)
+                }
                 _uiState.update {
                     it.copy(
                         accountsCount = metrics.accountsCount,
                         debtsCount = metrics.debtsCount,
                         needsCount = metrics.needsCount,
                         recurringCount = metrics.recurringCount,
+                        snapshots = snapshots,
                         loadError = null
                     )
                 }
@@ -104,6 +110,43 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
                     it.copy(loadError = t.message ?: "Unable to read local database metrics.")
                 }
             }
+        }
+    }
+
+    fun createCurrentMonthSnapshot(onDone: (String) -> Unit, onError: (String) -> Unit) {
+        if (_uiState.value.isSavingSnapshot) return
+        _uiState.update { it.copy(isSavingSnapshot = true) }
+        viewModelScope.launch {
+            try {
+                val ctx = getApplication<Application>()
+                val data = repository.buildMonthlySnapshotData()
+                val entry = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.example.core.export.MonthlySnapshotArchive.saveSnapshot(ctx.filesDir, data)
+                }
+                val updated = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.example.core.export.MonthlySnapshotArchive.listSnapshots(ctx.filesDir)
+                }
+                _uiState.update { it.copy(snapshots = updated, isSavingSnapshot = false) }
+                onDone("Saved snapshot for ${entry.period}")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val msg = t.message ?: "Could not save monthly snapshot."
+                _uiState.update { it.copy(isSavingSnapshot = false) }
+                onError(msg)
+            }
+        }
+    }
+
+    fun deleteSnapshot(entry: com.example.core.export.SnapshotArchiveEntry, onDone: () -> Unit) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val updated = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.example.core.export.MonthlySnapshotArchive.deleteSnapshot(ctx.filesDir, entry.fileName)
+                com.example.core.export.MonthlySnapshotArchive.listSnapshots(ctx.filesDir)
+            }
+            _uiState.update { it.copy(snapshots = updated) }
+            onDone()
         }
     }
 
@@ -176,7 +219,7 @@ class DiagnosticsViewModel(application: Application) : AndroidViewModel(applicat
         return buildString {
             appendLine("=== Hisaab Do Bhai Diagnostics Report ===")
             appendLine("Version: ${s.versionLabel}")
-            appendLine("Room Schema: v6")
+            appendLine("Room Schema: v13")
             appendLine("Local Storage: Standard Room SQLite (Unencrypted at rest)")
             appendLine("Vault Lock: ${s.vaultLockLabel}")
             appendLine("Accounts Count: ${s.accountsCount}")

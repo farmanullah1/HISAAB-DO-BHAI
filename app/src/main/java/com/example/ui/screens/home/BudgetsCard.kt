@@ -84,6 +84,7 @@ fun BudgetsCard(
     categoryBudgets: List<CategoryBudgetEntity> = emptyList(),
     onUpdateBudgetCap: ((CategoryEntity, Long?) -> Unit)? = null,
     onSaveBudgetEnvelope: ((categoryId: Long, monthKey: String, limitPaisa: Long, rolloverEnabled: Boolean, carryoverPaisa: Long) -> Unit)? = null,
+    onRebalanceBudgets: ((source: BudgetProgressItem, target: BudgetProgressItem, shiftPaisa: Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val currentMonthKey = remember { BudgetEnvelopeCalculator.monthKey() }
@@ -91,6 +92,7 @@ fun BudgetsCard(
     if (budgets.isEmpty() && categorySpending.isEmpty()) return
 
     var editingTarget by remember { mutableStateOf<BudgetEditTarget?>(null) }
+    var showRebalanceDialog by remember { mutableStateOf(false) }
 
     val paceSummary = remember(budgets) {
         if (budgets.isNotEmpty()) BudgetPaceCalculator.calculate(budgets) else null
@@ -126,6 +128,31 @@ fun BudgetsCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            if (onRebalanceBudgets != null && budgets.size >= 2) {
+                Surface(
+                    shape = RoundedCornerShape(Radius.pill),
+                    color = colors.primaryContainer,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .clickable { showRebalanceDialog = true }
+                        .testTag("budgets_rebalance_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Rebalance",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onPrimaryContainer
+                        )
+                    }
+                }
             }
 
             if (paceSummary != null && (paceSummary.exceededCount > 0 || paceSummary.approachingCount > 0)) {
@@ -646,5 +673,16 @@ fun BudgetsCard(
                 }
             }
         }
+    }
+
+    if (showRebalanceDialog && onRebalanceBudgets != null) {
+        RebalanceEnvelopeDialog(
+            budgets = budgets,
+            onConfirm = { source, target, shiftPaisa ->
+                onRebalanceBudgets(source, target, shiftPaisa)
+                showRebalanceDialog = false
+            },
+            onDismiss = { showRebalanceDialog = false }
+        )
     }
 }

@@ -46,8 +46,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -175,11 +177,13 @@ fun PlansHubScreen(
     onNavigateToReceiptVault: () -> Unit = {},
     onNavigateToRamadan: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onNavigateToDiagnostics: () -> Unit = {},
+    onNavigateToLedgerUncategorized: () -> Unit = {},
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     val windowClass = rememberWindowClass()
+    val shortLandscape = com.example.ui.theme.isShortHeight()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -202,6 +206,19 @@ fun PlansHubScreen(
     val csvMappingProfiles by viewModel.csvMappingProfiles.collectAsStateWithLifecycle()
     val recurringRules by viewModel.recurringRules.collectAsStateWithLifecycle()
     val csvDriftThresholdPercent by viewModel.csvDriftThresholdPercent.collectAsStateWithLifecycle()
+    val categoryDriftThresholds by viewModel.categoryDriftThresholds.collectAsStateWithLifecycle()
+    val autoCategoryRules by viewModel.autoCategoryRules.collectAsStateWithLifecycle()
+    val lastDismissedSnapshotPeriod by viewModel.lastDismissedCycleSnapshotPeriod.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prevMonth = remember { java.time.YearMonth.now().minusMonths(1) }
+    val prevPeriodStr = remember(prevMonth) { prevMonth.toString() }
+    var prevSnapshotExists by remember(prevPeriodStr) {
+        mutableStateOf(
+            com.example.core.export.MonthlySnapshotArchive.listSnapshots(context.filesDir)
+                .any { it.period == prevPeriodStr }
+        )
+    }
+    val showCycleCloseBanner = !prevSnapshotExists && lastDismissedSnapshotPeriod != prevPeriodStr
 
     var showExportDialog by remember { mutableStateOf(false) }
     var showCsvImportDialog by remember { mutableStateOf(false) }
@@ -522,11 +539,25 @@ fun PlansHubScreen(
             },
             driftThresholdPercent = csvDriftThresholdPercent,
             onSelectDriftThreshold = { pct -> viewModel.setCsvDriftThresholdPercent(pct) },
+            categoryDriftThresholds = categoryDriftThresholds,
             onUpdateRecurringRule = { updated ->
-                viewModel.updateRecurringRule(updated)
+                viewModel.updateRecurringRuleFromCsvDrift(updated)
                 scope.launch { snackbarHostState.showSnackbar("Updated rule amount: ${updated.title}") }
             },
-            onDismiss = { showCsvImportDialog = false }
+            onCommitted = { importedCount ->
+                scope.launch {
+                    val res = snackbarHostState.showSnackbar(
+                        message = "Imported $importedCount rows",
+                        actionLabel = "Review Uncategorized",
+                        duration = SnackbarDuration.Long
+                    )
+                    if (res == SnackbarResult.ActionPerformed) {
+                        onNavigateToLedgerUncategorized()
+                    }
+                }
+            },
+            onDismiss = { showCsvImportDialog = false },
+            autoCategoryRules = autoCategoryRules
         )
     }
 
@@ -611,6 +642,24 @@ fun PlansHubScreen(
             horizontalArrangement = Arrangement.spacedBy(Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.m)
         ) {
+            if (showCycleCloseBanner) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "cycle_close_banner") {
+                    com.example.ui.screens.plans.PlansCycleCloseBanner(
+                        visible = showCycleCloseBanner,
+                        periodLabel = prevPeriodStr,
+                        onArchiveClick = {
+                            viewModel.archiveMonthlySnapshot(prevMonth) { ok, msg ->
+                                if (ok) prevSnapshotExists = true
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            }
+                        },
+                        onDismissClick = {
+                            viewModel.dismissCycleSnapshotPrompt(prevPeriodStr)
+                        }
+                    )
+                }
+            }
+
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val heroShape = RoundedCornerShape(Radius.xl)
                 val heroGradient = remember(colors.heroTop, colors.heroBottom) {
@@ -665,7 +714,10 @@ fun PlansHubScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = Space.l, vertical = Space.l)
+                            .padding(
+                                horizontal = Space.l,
+                                vertical = if (shortLandscape) Space.m else Space.l
+                            )
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

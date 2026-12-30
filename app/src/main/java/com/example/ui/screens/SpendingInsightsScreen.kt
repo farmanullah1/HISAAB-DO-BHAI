@@ -88,6 +88,8 @@ fun SpendingInsightsScreen(
     activeLedgerId: Long = 1L,
     onFilterLedgerByCategory: (String) -> Unit = {},
     onFilterLedgerByTag: (String) -> Unit = {},
+    splits: List<com.example.data.model.TransactionSplitEntity> = emptyList(),
+    categories: List<com.example.data.model.CategoryEntity> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -127,6 +129,9 @@ fun SpendingInsightsScreen(
         }
     }
 
+    val splitsByTxId = remember(splits) { splits.groupBy { it.transactionId } }
+    val categoryNamesById = remember(categories) { categories.associate { it.id to it.name } }
+
     val snapshot by produceState(
         initialValue = SpendingInsightsCalculator.calculate(
             emptyList(),
@@ -138,7 +143,7 @@ fun SpendingInsightsScreen(
         ),
         key1 = scopedTransactions,
         key2 = selectedPeriod,
-        key3 = listOf(selectedAccountId, customStartDate, customEndDate, budgetCycleStartDay)
+        key3 = listOf(selectedAccountId, customStartDate, customEndDate, budgetCycleStartDay, splitsByTxId, categoryNamesById)
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             SpendingInsightsCalculator.calculate(
@@ -147,7 +152,25 @@ fun SpendingInsightsScreen(
                 accountId = selectedAccountId,
                 customStartDate = customStartDate,
                 customEndDate = customEndDate,
-                cycleStartDayOfMonth = budgetCycleStartDay
+                cycleStartDayOfMonth = budgetCycleStartDay,
+                splitsByTxId = splitsByTxId,
+                categoryNamesById = categoryNamesById
+            )
+        }
+    }
+
+    val trendSummary by produceState(
+        initialValue = com.example.core.finance.MonthlyComparisonSummary(emptyList(), emptyList(), 0),
+        key1 = scopedTransactions,
+        key2 = splitsByTxId,
+        key3 = categoryNamesById
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.example.core.finance.MonthlyTrendComparator.compute(
+                transactions = scopedTransactions.map { it.transaction },
+                categoryNamesById = categoryNamesById,
+                splitsByTxId = splitsByTxId,
+                monthsCount = 6
             )
         }
     }
@@ -731,6 +754,16 @@ fun SpendingInsightsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (trendSummary.points.any { it.incomePaisa > 0L || it.expensePaisa > 0L }) {
+                        item(key = "mom_trends_movers") {
+                            com.example.ui.insights.MonthlyTrendsAndMoversCard(
+                                summary = trendSummary,
+                                privacyMode = privacyMode,
+                                onCategoryClick = onFilterLedgerByCategory
+                            )
                         }
                     }
 

@@ -110,8 +110,13 @@ fun KarzScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isSearchVisible by remember { mutableStateOf(false) }
     var selectedPersonKey by remember { mutableStateOf<String?>(null) }
+    var selectedAgingBucket by remember { mutableStateOf(com.example.core.finance.KarzAgingBucket.ALL) }
 
-    val filteredDebts = remember(debts, selectedTab, selectedKindFilter, searchQuery) {
+    val agingSummary = remember(debts) {
+        com.example.core.finance.KarzAgingCalculator.summarize(debts)
+    }
+
+    val filteredDebts = remember(debts, selectedTab, selectedKindFilter, searchQuery, selectedAgingBucket) {
         debts.filter { item ->
             val matchesTab = when (selectedTab) {
                 KarzFilterTab.OWES_YOU -> item.debt.direction == DebtDirection.I_GAVE &&
@@ -128,6 +133,12 @@ fun KarzScreen(
                 KarzKindFilter.ITEM_SERVICE -> item.debt.kind == DebtKind.ITEM_SERVICE
             }
 
+            val matchesAging = if (selectedTab == KarzFilterTab.SETTLED || selectedAgingBucket == com.example.core.finance.KarzAgingBucket.ALL) {
+                true
+            } else {
+                com.example.core.finance.KarzAgingCalculator.bucketFor(item) == selectedAgingBucket
+            }
+
             val matchesSearch = if (searchQuery.isBlank()) true else {
                 val q = searchQuery.trim().lowercase()
                 item.debt.personName.lowercase().contains(q) ||
@@ -136,7 +147,7 @@ fun KarzScreen(
                     item.debt.phoneNumber.contains(q)
             }
 
-            matchesTab && matchesKind && matchesSearch
+            matchesTab && matchesKind && matchesAging && matchesSearch
         }
     }
 
@@ -412,6 +423,17 @@ fun KarzScreen(
                         onSelect = { selectedKindFilter = it },
                         contentPadding = PaddingValues(horizontal = horizontalGutter)
                     )
+                }
+
+                if (selectedTab == KarzFilterTab.OWES_YOU || selectedTab == KarzFilterTab.YOU_OWE) {
+                    item(key = "karz_aging_strip_item") {
+                        com.example.ui.screens.debt.KarzAgingStrip(
+                            summary = agingSummary,
+                            selectedBucket = selectedAgingBucket,
+                            onSelectBucket = { selectedAgingBucket = it },
+                            horizontalGutter = PaddingValues(horizontal = horizontalGutter)
+                        )
+                    }
                 }
 
                 if (selectedTab == KarzFilterTab.BY_PERSON) {

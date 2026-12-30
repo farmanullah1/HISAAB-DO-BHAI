@@ -154,6 +154,18 @@ fun LedgerScreen(
     onUndoBatchCategoryUpdate: (() -> Unit)? = null,
     receiptTxIds: Set<Long> = emptySet(),
     onOpenReceiptVault: (() -> Unit)? = null,
+    initialOnlyUncategorized: Boolean = false,
+    rememberLedgerFilters: Boolean = false,
+    onToggleRememberFilters: ((Boolean) -> Unit)? = null,
+    initialDateWindowName: String? = null,
+    onDateWindowChanged: ((String) -> Unit)? = null,
+    initialAccountId: Long? = null,
+    onAccountFilterChanged: ((Long?) -> Unit)? = null,
+    autoCategoryRules: List<com.example.data.model.AutoCategoryRuleEntity> = emptyList(),
+    onSaveAutoCategoryRule: ((String, String, Long, String, Int) -> Unit)? = null,
+    onToggleAutoCategoryRule: ((com.example.data.model.AutoCategoryRuleEntity, Boolean) -> Unit)? = null,
+    onAdjustAutoCategoryRulePriority: ((com.example.data.model.AutoCategoryRuleEntity, Int) -> Unit)? = null,
+    onDeleteAutoCategoryRule: ((com.example.data.model.AutoCategoryRuleEntity) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -164,11 +176,40 @@ fun LedgerScreen(
         (onBatchMoveToLedger != null && ledgerBooks.size >= 2) ||
         (onBatchUpdateCategory != null && (expenseCategories.isNotEmpty() || incomeCategories.isNotEmpty()))
 
+    val resolvedInitialDateWindow = remember(initialDateWindowName, rememberLedgerFilters) {
+        if (!rememberLedgerFilters) {
+            DateWindowFilter.ALL
+        } else {
+            DateWindowFilter.entries.firstOrNull { it.name == initialDateWindowName } ?: DateWindowFilter.ALL
+        }
+    }
+    val resolvedInitialAccountId = remember(initialAccountId, rememberLedgerFilters, accounts) {
+        if (!rememberLedgerFilters) {
+            null
+        } else {
+            initialAccountId?.takeIf { id -> accounts.isEmpty() || accounts.any { it.id == id } }
+        }
+    }
+
     val state = rememberLedgerFilterState(
         initialCategoryFilter = initialCategoryFilter,
-        initialSearchQuery = initialSearchQuery
+        initialSearchQuery = initialSearchQuery,
+        initialOnlyUncategorized = initialOnlyUncategorized,
+        initialDateWindow = resolvedInitialDateWindow,
+        initialAccountId = resolvedInitialAccountId
     )
+    LaunchedEffect(state.selectedDateWindow, rememberLedgerFilters) {
+        if (rememberLedgerFilters && state.selectedDateWindow != DateWindowFilter.CUSTOM) {
+            onDateWindowChanged?.invoke(state.selectedDateWindow.name)
+        }
+    }
+    LaunchedEffect(state.selectedAccountId, rememberLedgerFilters) {
+        if (rememberLedgerFilters) {
+            onAccountFilterChanged?.invoke(state.selectedAccountId)
+        }
+    }
     var pendingAttachTxId by remember { mutableStateOf<Long?>(null) }
+    var showSmartRulesDialog by remember { mutableStateOf(false) }
     val quickReceiptPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -335,6 +376,19 @@ fun LedgerScreen(
         )
     }
 
+    if (showSmartRulesDialog && onSaveAutoCategoryRule != null) {
+        val allCats = remember(expenseCategories, incomeCategories) { expenseCategories + incomeCategories }
+        com.example.ui.components.SmartRulesDialog(
+            rules = autoCategoryRules,
+            categories = allCats,
+            onDismiss = { showSmartRulesDialog = false },
+            onSaveRule = onSaveAutoCategoryRule,
+            onToggleEnabled = { r, enabled -> onToggleAutoCategoryRule?.invoke(r, enabled) },
+            onAdjustPriority = { r, prio -> onAdjustAutoCategoryRulePriority?.invoke(r, prio) },
+            onDeleteRule = { r -> onDeleteAutoCategoryRule?.invoke(r) }
+        )
+    }
+
     if (state.showBatchTagDialog && onBatchAddTag != null) {
         BatchAddTagDialog(
             selectedCount = state.batchSelectedIds.size,
@@ -448,7 +502,9 @@ fun LedgerScreen(
             accountOptions = accountOptions,
             availableCategories = availableCategories,
             availableTags = availableTags,
-            filteredCount = filteredTransactions.size
+            filteredCount = filteredTransactions.size,
+            rememberFilters = rememberLedgerFilters,
+            onToggleRememberFilters = onToggleRememberFilters
         )
     }
 
@@ -548,6 +604,28 @@ fun LedgerScreen(
                         accountOptions = accountOptions,
                         reviewQueueCount = reviewQueueCount
                     )
+
+                    if (onSaveAutoCategoryRule != null && (expenseCategories.isNotEmpty() || incomeCategories.isNotEmpty())) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (autoCategoryRules.isEmpty()) "Auto-categorize imports offline"
+                                else "${autoCategoryRules.count { it.isEnabled }} active smart rules",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkSecondary
+                            )
+                            GlassButton(
+                                onClick = { showSmartRulesDialog = true },
+                                variant = GlassButtonVariant.Quiet,
+                                testTag = "ledger_smart_rules_button"
+                            ) {
+                                Text("Smart Rules", style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                            }
+                        }
+                    }
 
                     Spacer(Modifier.height(Space.xs))
 

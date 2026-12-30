@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +90,7 @@ fun KarzPersonHistoryDialog(
     val dateFormatter = remember(locale) { SimpleDateFormat("MMM dd, yyyy", locale) }
     var isExportingCsv by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
+    var showStatementDialog by remember { mutableStateOf(false) }
 
     val combinedEvents = remember(person) {
         person.debts.flatMap { detail ->
@@ -282,28 +284,46 @@ fun KarzPersonHistoryDialog(
                     }
 
                     GlassButton(
-                        onClick = {
-                            onDismiss()
-                            onAddNewRecord(DebtDirection.I_GAVE)
-                        },
+                        onClick = { showStatementDialog = true },
                         modifier = Modifier.weight(1f),
                         variant = GlassButtonVariant.Tonal,
-                        leadingIcon = {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
+                        testTag = "open_party_statement_button"
                     ) {
-                        Text("New", maxLines = 1)
+                        Text("Statement", maxLines = 1)
                     }
                 }
 
                 InlineErrorText(actionError)
 
-                Text(
-                    text = "RECORDS WITH ${person.displayName.uppercase(locale)} (${person.debts.size})",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.inkSecondary,
-                    letterSpacing = 0.8.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "RECORDS WITH ${person.displayName.uppercase(locale)} (${person.debts.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary,
+                        letterSpacing = 0.8.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    val defaultDirection = if (person.netBalancePaisa < 0L) DebtDirection.I_TOOK else DebtDirection.I_GAVE
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onAddNewRecord(defaultDirection)
+                        },
+                        modifier = Modifier
+                            .heightIn(min = Sizes.minTouch)
+                            .testTag("person_history_new_entry_button")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("New Entry")
+                    }
+                }
 
                 person.debts.forEach { item ->
                     val isGave = item.debt.direction == DebtDirection.I_GAVE
@@ -424,5 +444,17 @@ fun KarzPersonHistoryDialog(
                 }
             }
         }
+    }
+
+    if (showStatementDialog) {
+        PartyStatementPreviewDialog(
+            person = person,
+            defaultHidePrivateDetails = privacyMode,
+            onDismiss = { showStatementDialog = false },
+            onError = { msg ->
+                actionError = msg
+                onError(msg)
+            }
+        )
     }
 }

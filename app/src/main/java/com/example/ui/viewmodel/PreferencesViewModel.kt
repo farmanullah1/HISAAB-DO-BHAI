@@ -70,6 +70,14 @@ class PreferencesDelegate(
         runner.stateInSafe(repository.quietHoursPreset, QuietHoursPreset.OFF, "quiet hours")
     val quietHoursBypassPrayer: StateFlow<Boolean> =
         runner.stateInSafe(repository.quietHoursBypassPrayer, true, "quiet hours prayer bypass")
+    val safeToSpendEnabled: StateFlow<Boolean> =
+        runner.stateInSafe(repository.safeToSpendEnabled, true, "safe to spend toggle")
+    val safeToSpendIncludeBills: StateFlow<Boolean> =
+        runner.stateInSafe(repository.safeToSpendIncludeBills, true, "safe to spend bills")
+    val safeToSpendBufferPercent: StateFlow<Int> =
+        runner.stateInSafe(repository.safeToSpendBufferPercent, 10, "safe to spend buffer")
+    val zakatAutoSyncAssets: StateFlow<Boolean> =
+        runner.stateInSafe(repository.zakatAutoSyncAssets, true, "zakat asset sync")
 
     fun setPrivacyMode(enabled: Boolean) = repository.setPrivacyMode(enabled)
     fun setThemeMode(mode: ThemeMode) = repository.setThemeMode(mode)
@@ -112,6 +120,10 @@ class PreferencesDelegate(
     fun toggleMaskedWallet(accountId: Long) = repository.toggleMaskedWallet(accountId)
     fun setQuietHoursPreset(preset: QuietHoursPreset) = repository.setQuietHoursPreset(preset)
     fun setQuietHoursBypassPrayer(bypass: Boolean) = repository.setQuietHoursBypassPrayer(bypass)
+    fun setSafeToSpendEnabled(enabled: Boolean) = repository.setSafeToSpendEnabled(enabled)
+    fun setSafeToSpendIncludeBills(include: Boolean) = repository.setSafeToSpendIncludeBills(include)
+    fun setSafeToSpendBufferPercent(percent: Int) = repository.setSafeToSpendBufferPercent(percent)
+    fun setZakatAutoSyncAssets(enabled: Boolean) = repository.setZakatAutoSyncAssets(enabled)
 }
 
 class PreferencesViewModel(
@@ -153,4 +165,8 @@ class PreferencesViewModel(
     val maskedWalletIds = delegate.maskedWalletIds
     val quietHoursPreset = delegate.quietHoursPreset
     val quietHoursBypassPrayer = delegate.quietHoursBypassPrayer
+    val safeToSpendEnabled = delegate.safeToSpendEnabled
+    val safeToSpendIncludeBills = delegate.safeToSpendIncludeBills
+    val safeToSpendBufferPercent = delegate.safeToSpendBufferPercent
+    val zakatAutoSyncAssets = delegate.zakatAutoSyncAssets
 }

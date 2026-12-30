@@ -72,6 +72,8 @@ class HisaabRepository(
     private val seedMutex = Mutex()
     private val accountManagementRepository = AccountManagementRepository(dao, { db }, seedMutex)
     private val recurringBudgetRepository = RecurringBudgetRepository(dao, { db }, preferencesStore.activeLedgerId)
+    val physicalAssetsRepository = PhysicalAssetsRepository(dao)
+    val subscriptionLogRepository = SubscriptionLogRepository(dao)
     private val seedHelper = HisaabSeedHelper(
         context = this.context,
         dao = dao,
@@ -149,6 +151,8 @@ class HisaabRepository(
     val ramadanDailyLogs = v9FeaturesRepository.ramadanDailyLogs
     val csvMappingProfiles = v9FeaturesRepository.csvMappingProfiles
     val allReceipts = v9FeaturesRepository.allReceipts
+    val allReceiptServiceLogs = v9FeaturesRepository.allReceiptServiceLogs
+    val forecastScenarios = v9FeaturesRepository.forecastScenarios
     val fxRateSnapshots: Flow<List<FxRateSnapshotEntity>> = v9FeaturesRepository.fxRateSnapshots
     val snoozedPaydayMonthKeys: Flow<Set<String>> = preferencesStore.snoozedPaydayMonthKeys
     fun snoozePaydayRuleForMonth(ruleId: Long, monthKey: String) =
@@ -156,6 +160,63 @@ class HisaabRepository(
     val csvDriftThresholdPercent: Flow<Int> = preferencesStore.csvDriftThresholdPercent
     fun setCsvDriftThresholdPercent(percent: Int) =
         preferencesStore.setCsvDriftThresholdPercent(percent)
+    val categoryDriftThresholds: Flow<Map<Long, Int>> = preferencesStore.categoryDriftThresholds
+    fun setCategoryDriftThreshold(categoryId: Long, percent: Int?) =
+        preferencesStore.setCategoryDriftThreshold(categoryId, percent)
+    val rememberLedgerFilters: Flow<Boolean> = preferencesStore.rememberLedgerFilters
+    fun setRememberLedgerFilters(enabled: Boolean) = preferencesStore.setRememberLedgerFilters(enabled)
+    fun getLastLedgerDateWindow(): String = preferencesStore.getLastLedgerDateWindow()
+    fun setLastLedgerDateWindow(name: String) = preferencesStore.setLastLedgerDateWindow(name)
+    fun getLastLedgerAccountId(): Long? = preferencesStore.getLastLedgerAccountId()
+    fun setLastLedgerAccountId(accountId: Long?) = preferencesStore.setLastLedgerAccountId(accountId)
+    val lastDismissedCycleSnapshotPeriod: Flow<String?> = preferencesStore.lastDismissedCycleSnapshotPeriod
+    fun dismissCycleSnapshotPrompt(period: String) = preferencesStore.dismissCycleSnapshotPrompt(period)
+    val safeToSpendEnabled: Flow<Boolean> = preferencesStore.safeToSpendEnabled
+    fun setSafeToSpendEnabled(enabled: Boolean) = preferencesStore.setSafeToSpendEnabled(enabled)
+    val safeToSpendIncludeBills: Flow<Boolean> = preferencesStore.safeToSpendIncludeBills
+    fun setSafeToSpendIncludeBills(include: Boolean) = preferencesStore.setSafeToSpendIncludeBills(include)
+    val safeToSpendBufferPercent: Flow<Int> = preferencesStore.safeToSpendBufferPercent
+    fun setSafeToSpendBufferPercent(percent: Int) = preferencesStore.setSafeToSpendBufferPercent(percent)
+    val zakatAutoSyncAssets: Flow<Boolean> = preferencesStore.zakatAutoSyncAssets
+    fun setZakatAutoSyncAssets(enabled: Boolean) = preferencesStore.setZakatAutoSyncAssets(enabled)
+    val activePhysicalAssets: Flow<List<com.example.data.model.PhysicalAssetEntity>> =
+        physicalAssetsRepository.activeAssetsFlow
+    val allSubscriptionPriceLogs: Flow<List<com.example.data.model.SubscriptionPriceLogEntity>> =
+        subscriptionLogRepository.allLogsFlow
+    suspend fun savePhysicalAsset(asset: com.example.data.model.PhysicalAssetEntity): Long =
+        physicalAssetsRepository.saveAsset(asset)
+    suspend fun deletePhysicalAsset(asset: com.example.data.model.PhysicalAssetEntity) =
+        physicalAssetsRepository.deleteAsset(asset)
+    val autoCategoryRules: Flow<List<com.example.data.model.AutoCategoryRuleEntity>> =
+        v9FeaturesRepository.smartRulesRepo.rules
+    val allTransactionSplits: Flow<List<com.example.data.model.TransactionSplitEntity>> =
+        v9FeaturesRepository.transactionSplitsRepo.allSplits
+    fun observeSplitsForTransaction(transactionId: Long): Flow<List<com.example.data.model.TransactionSplitEntity>> =
+        v9FeaturesRepository.transactionSplitsRepo.observeSplitsForTransaction(transactionId)
+    suspend fun saveAutoCategoryRule(
+        merchantPattern: String,
+        matchMode: String = com.example.data.model.AutoCategoryRuleEntity.MATCH_CONTAINS,
+        categoryId: Long,
+        transactionType: String = com.example.data.model.AutoCategoryRuleEntity.TYPE_EXPENSE,
+        priority: Int = 100,
+        isEnabled: Boolean = true,
+        existingId: Long = 0L
+    ): Long = v9FeaturesRepository.smartRulesRepo.saveRule(
+        merchantPattern, matchMode, categoryId, transactionType, priority, isEnabled, existingId
+    )
+    suspend fun setAutoCategoryRuleEnabled(rule: com.example.data.model.AutoCategoryRuleEntity, enabled: Boolean) =
+        v9FeaturesRepository.smartRulesRepo.setRuleEnabled(rule, enabled)
+    suspend fun setAutoCategoryRulePriority(rule: com.example.data.model.AutoCategoryRuleEntity, priority: Int) =
+        v9FeaturesRepository.smartRulesRepo.setRulePriority(rule, priority)
+    suspend fun deleteAutoCategoryRule(rule: com.example.data.model.AutoCategoryRuleEntity) =
+        v9FeaturesRepository.smartRulesRepo.deleteRule(rule)
+    suspend fun replaceTransactionSplits(
+        transactionId: Long,
+        parentAmountPaisa: Long,
+        lines: List<com.example.core.finance.SplitDraftLine>
+    ): Result<Int> = v9FeaturesRepository.transactionSplitsRepo.replaceSplits(transactionId, parentAmountPaisa, lines)
+    suspend fun clearTransactionSplits(transactionId: Long) =
+        v9FeaturesRepository.transactionSplitsRepo.clearSplitsForTransaction(transactionId)
     fun getAllKametiContributionsFlow() = dao.getAllKametiContributionsFlow()
     fun getAllKametiPayoutsFlow() = dao.getAllKametiPayoutsFlow()
 
@@ -274,8 +335,31 @@ class HisaabRepository(
         title, type, amountPaisa, accountId, categoryId, frequency, startDateEpochMs, note
     )
 
-    suspend fun updateRecurringRule(rule: RecurringRuleEntity) =
-        recurringBudgetRepository.updateRecurringRule(rule)
+    suspend fun updateRecurringRule(
+        rule: RecurringRuleEntity,
+        priceChangeSource: String = com.example.data.model.SubscriptionPriceLogEntity.SOURCE_MANUAL,
+        priceChangeNote: String = ""
+    ) = recurringBudgetRepository.updateRecurringRule(rule, priceChangeSource, priceChangeNote)
+
+    suspend fun rebalanceCategoryBudgets(
+        sourceCategoryId: Long,
+        targetCategoryId: Long,
+        monthKey: String,
+        sourceCurrentLimitPaisa: Long,
+        sourceSpentPaisa: Long,
+        targetCurrentLimitPaisa: Long,
+        shiftAmountPaisa: Long,
+        ledgerId: Long = 1L
+    ): Result<Pair<Long, Long>> = recurringBudgetRepository.rebalanceCategoryBudgets(
+        sourceCategoryId = sourceCategoryId,
+        targetCategoryId = targetCategoryId,
+        monthKey = monthKey,
+        sourceCurrentLimitPaisa = sourceCurrentLimitPaisa,
+        sourceSpentPaisa = sourceSpentPaisa,
+        targetCurrentLimitPaisa = targetCurrentLimitPaisa,
+        shiftAmountPaisa = shiftAmountPaisa,
+        ledgerId = ledgerId
+    )
 
     suspend fun setRecurringRuleActive(rule: RecurringRuleEntity, active: Boolean) =
         recurringBudgetRepository.setRecurringRuleActive(rule, active)
@@ -948,6 +1032,47 @@ class HisaabRepository(
             debtsCount = dao.getDebtsCount(),
             needsCount = dao.getNeedsCount(),
             recurringCount = dao.getRecurringRulesCount()
+        )
+    }
+
+    suspend fun buildMonthlySnapshotData(
+        yearMonth: java.time.YearMonth = java.time.YearMonth.now()
+    ): com.example.core.export.MonthlySnapshotData = withContext(Dispatchers.IO) {
+        val zone = java.time.ZoneId.systemDefault()
+        val startMs = yearMonth.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val endMs = yearMonth.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1L
+        val categories = dao.getAllCategoriesList().associate { it.id to it.name }
+        val splitsByTx = dao.getAllTransactionSplitsOnce().groupBy { it.transactionId }
+        val monthTxns = dao.getAllTransactionsOnce().filter {
+            it.voidedAtEpochMs == null && it.dateEpochMs in startMs..endMs
+        }
+        val income = monthTxns.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPaisa }
+        val expense = monthTxns.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPaisa }
+        val catTotals = mutableMapOf<String, Long>()
+        monthTxns.filter { it.type == TransactionType.EXPENSE }.forEach { tx ->
+            val splits = splitsByTx[tx.id].orEmpty()
+            if (splits.isNotEmpty()) {
+                splits.forEach { sp ->
+                    val name = categories[sp.categoryId] ?: "Uncategorized"
+                    catTotals[name] = (catTotals[name] ?: 0L) + sp.amountPaisa
+                }
+            } else {
+                val name = tx.categoryId?.let { id -> categories[id] } ?: "Uncategorized"
+                catTotals[name] = (catTotals[name] ?: 0L) + tx.amountPaisa
+            }
+        }
+        val topCategories = catTotals.entries
+            .sortedByDescending { it.value }
+            .take(5)
+            .map { com.example.core.export.SnapshotCategoryTotal(it.key, it.value) }
+        com.example.core.export.MonthlySnapshotData(
+            period = yearMonth.toString(),
+            createdAtEpochMs = System.currentTimeMillis(),
+            transactionCount = monthTxns.size,
+            incomePaisa = income,
+            expensePaisa = expense,
+            netPaisa = income - expense,
+            topCategories = topCategories
         )
     }
 

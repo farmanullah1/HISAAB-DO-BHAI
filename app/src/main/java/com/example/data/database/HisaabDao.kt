@@ -819,6 +819,123 @@ interface HisaabDao {
 
     @Query("UPDATE accounts SET ledgerId = :targetLedgerId WHERE id IN (:accountIds)")
     suspend fun moveAccountsToLedger(accountIds: List<Long>, targetLedgerId: Long): Int
+
+    // --- Receipt Service Logs (Room v13) ---
+    @Query("SELECT * FROM receipt_service_logs WHERE receiptId = :receiptId ORDER BY epochDay DESC, id DESC")
+    fun getServiceLogsForReceiptFlow(receiptId: Long): Flow<List<ReceiptServiceLogEntity>>
+
+    @Query("SELECT * FROM receipt_service_logs ORDER BY epochDay DESC, id DESC")
+    fun getAllReceiptServiceLogsFlow(): Flow<List<ReceiptServiceLogEntity>>
+
+    @Query("SELECT * FROM receipt_service_logs ORDER BY id ASC")
+    suspend fun getAllReceiptServiceLogsOnce(): List<ReceiptServiceLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReceiptServiceLog(log: ReceiptServiceLogEntity): Long
+
+    @Delete
+    suspend fun deleteReceiptServiceLog(log: ReceiptServiceLogEntity)
+
+    @Query("DELETE FROM receipt_service_logs")
+    suspend fun clearAllReceiptServiceLogs()
+
+    // --- Saved Forecast What-If Scenarios (Room v13) ---
+    @Query("SELECT * FROM forecast_scenarios ORDER BY createdAtEpochMs DESC, id DESC")
+    fun getAllForecastScenariosFlow(): Flow<List<ForecastScenarioEntity>>
+
+    @Query("SELECT * FROM forecast_scenarios ORDER BY id ASC")
+    suspend fun getAllForecastScenariosOnce(): List<ForecastScenarioEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertForecastScenario(scenario: ForecastScenarioEntity): Long
+
+    @Delete
+    suspend fun deleteForecastScenario(scenario: ForecastScenarioEntity)
+
+    @Query("DELETE FROM forecast_scenarios")
+    suspend fun clearAllForecastScenarios()
+
+    // --- Unified Auto-Categorization Rules (Room v14) ---
+    @Query("SELECT * FROM auto_category_rules ORDER BY priority ASC, id ASC")
+    fun getAllAutoCategoryRulesFlow(): Flow<List<com.example.data.model.AutoCategoryRuleEntity>>
+
+    @Query("SELECT * FROM auto_category_rules ORDER BY priority ASC, id ASC")
+    suspend fun getAllAutoCategoryRulesOnce(): List<com.example.data.model.AutoCategoryRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAutoCategoryRule(rule: com.example.data.model.AutoCategoryRuleEntity): Long
+
+    @Update
+    suspend fun updateAutoCategoryRule(rule: com.example.data.model.AutoCategoryRuleEntity)
+
+    @Delete
+    suspend fun deleteAutoCategoryRule(rule: com.example.data.model.AutoCategoryRuleEntity)
+
+    @Query("DELETE FROM auto_category_rules")
+    suspend fun clearAllAutoCategoryRules()
+
+    // --- Multi-Category Transaction Splits (Room v14) ---
+    @Query("SELECT * FROM transaction_splits ORDER BY id ASC")
+    fun getAllTransactionSplitsFlow(): Flow<List<com.example.data.model.TransactionSplitEntity>>
+
+    @Query("SELECT * FROM transaction_splits ORDER BY id ASC")
+    suspend fun getAllTransactionSplitsOnce(): List<com.example.data.model.TransactionSplitEntity>
+
+    @Query("SELECT * FROM transaction_splits WHERE transactionId = :transactionId ORDER BY id ASC")
+    fun getSplitsForTransactionFlow(transactionId: Long): Flow<List<com.example.data.model.TransactionSplitEntity>>
+
+    @Query("SELECT * FROM transaction_splits WHERE transactionId = :transactionId ORDER BY id ASC")
+    suspend fun getSplitsForTransactionOnce(transactionId: Long): List<com.example.data.model.TransactionSplitEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTransactionSplit(split: com.example.data.model.TransactionSplitEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTransactionSplits(splits: List<com.example.data.model.TransactionSplitEntity>)
+
+    @Query("DELETE FROM transaction_splits WHERE transactionId = :transactionId")
+    suspend fun deleteSplitsForTransaction(transactionId: Long)
+
+    @Query("DELETE FROM transaction_splits")
+    suspend fun clearAllTransactionSplits()
+
+    // --- Physical Assets, Gold, Silver & Property (Room v15) ---
+    @Query("SELECT * FROM physical_assets WHERE archived = 0 ORDER BY category ASC, id DESC")
+    fun getActivePhysicalAssetsFlow(): Flow<List<PhysicalAssetEntity>>
+
+    @Query("SELECT * FROM physical_assets ORDER BY archived ASC, category ASC, id DESC")
+    fun getAllPhysicalAssetsFlow(): Flow<List<PhysicalAssetEntity>>
+
+    @Query("SELECT * FROM physical_assets ORDER BY id ASC")
+    suspend fun getAllPhysicalAssetsOnce(): List<PhysicalAssetEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPhysicalAsset(asset: PhysicalAssetEntity): Long
+
+    @Update
+    suspend fun updatePhysicalAsset(asset: PhysicalAssetEntity)
+
+    @Delete
+    suspend fun deletePhysicalAsset(asset: PhysicalAssetEntity)
+
+    @Query("DELETE FROM physical_assets")
+    suspend fun clearAllPhysicalAssets()
+
+    // --- Subscription Price-Hike Logs (Room v15) ---
+    @Query("SELECT * FROM subscription_price_logs ORDER BY effectiveEpochMs DESC, id DESC")
+    fun getAllSubscriptionPriceLogsFlow(): Flow<List<SubscriptionPriceLogEntity>>
+
+    @Query("SELECT * FROM subscription_price_logs WHERE recurringRuleId = :ruleId ORDER BY effectiveEpochMs DESC, id DESC")
+    fun getPriceLogsForRuleFlow(ruleId: Long): Flow<List<SubscriptionPriceLogEntity>>
+
+    @Query("SELECT * FROM subscription_price_logs ORDER BY id ASC")
+    suspend fun getAllSubscriptionPriceLogsOnce(): List<SubscriptionPriceLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubscriptionPriceLog(log: SubscriptionPriceLogEntity): Long
+
+    @Query("DELETE FROM subscription_price_logs")
+    suspend fun clearAllSubscriptionPriceLogs()
 }
 
 data class ImportHistoryRecord(

@@ -88,12 +88,14 @@ object CsvRecurringDetector {
 
     /**
      * Flags imported CSV expense rows matching an active recurring rule whose amount
-     * exceeds the rule's budgeted amount by at least [thresholdPercent].
+     * exceeds the rule's budgeted amount by at least the category override in [categoryThresholds]
+     * or the global [thresholdPercent].
      */
     fun detectDrift(
         rows: List<ParsedCsvRow>,
         activeRules: List<com.example.data.model.RecurringRuleEntity>,
-        thresholdPercent: Double = 15.0
+        thresholdPercent: Double = 15.0,
+        categoryThresholds: Map<Long, Int> = emptyMap()
     ): List<RecurringBillDriftAlert> {
         val rules = activeRules.filter { it.isActive && it.type == TransactionType.EXPENSE && it.amountPaisa > 0L }
         if (rows.isEmpty() || rules.isEmpty()) return emptyList()
@@ -116,8 +118,9 @@ object CsvRecurringDetector {
                     rowNorm == ruleKey || rowNorm.contains(ruleKey) || ruleKey.contains(rowNorm)
                 } ?: return@forEach
                 val (ruleKey, rule) = match
+                val effectiveThreshold = categoryThresholds[rule.categoryId]?.toDouble() ?: thresholdPercent
                 val driftPct = ((row.amountPaisa - rule.amountPaisa).toDouble() / rule.amountPaisa.toDouble()) * 100.0
-                if (driftPct >= thresholdPercent && seenKeys.add(ruleKey)) {
+                if (driftPct >= effectiveThreshold && seenKeys.add(ruleKey)) {
                     alerts.add(
                         RecurringBillDriftAlert(
                             ruleId = rule.id,
@@ -125,7 +128,8 @@ object CsvRecurringDetector {
                             expectedAmountPaisa = rule.amountPaisa,
                             actualAmountPaisa = row.amountPaisa,
                             driftPercent = driftPct,
-                            matchedDescription = row.description.trim().take(48)
+                            matchedDescription = row.description.trim().take(48),
+                            appliedThresholdPercent = effectiveThreshold
                         )
                     )
                 }
@@ -141,5 +145,6 @@ data class RecurringBillDriftAlert(
     val expectedAmountPaisa: Long,
     val actualAmountPaisa: Long,
     val driftPercent: Double,
-    val matchedDescription: String
+    val matchedDescription: String,
+    val appliedThresholdPercent: Double = 15.0
 )

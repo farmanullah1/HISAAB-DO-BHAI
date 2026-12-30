@@ -59,7 +59,10 @@ object BackupJsonValidator {
         "importFingerprints", "auditLogs", "txnTemplates", "savingsGoals",
         "goalEntries", "mosques", "mosqueJamaats", "appSettings",
         "ledgerBooks", "paydayRules", "qadaPrayerLogs", "ramadanPlans",
-        "ramadanDailyLogs", "csvMappingProfiles", "fxRateSnapshots"
+        "ramadanDailyLogs", "csvMappingProfiles", "fxRateSnapshots",
+        "receiptServiceLogs", "forecastScenarios",
+        "autoCategoryRules", "transactionSplits",
+        "physicalAssets", "subscriptionPriceLogs"
     )
 
     val ALLOWED_TOP_LEVEL_KEYS: Set<String> = setOf(

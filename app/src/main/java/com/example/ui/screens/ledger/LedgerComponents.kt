@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -261,7 +262,9 @@ internal fun LedgerFilterSheet(
     accountOptions: List<FilterPillOption<Long?>>,
     availableCategories: List<String>,
     availableTags: List<Pair<String, Int>>,
-    filteredCount: Int
+    filteredCount: Int,
+    rememberFilters: Boolean = false,
+    onToggleRememberFilters: ((Boolean) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     GlassBottomSheet(
@@ -411,6 +414,36 @@ internal fun LedgerFilterSheet(
                 onClick = { state.onlyMissingReceipts = !state.onlyMissingReceipts },
                 modifier = Modifier.testTag("ledger_filter_missing_receipt")
             )
+        }
+
+        if (onToggleRememberFilters != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Sizes.minTouch),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Remember last-used filters",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.ink
+                    )
+                    Text(
+                        text = "Keep timeframe & wallet selection across visits",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkSecondary
+                    )
+                }
+                Switch(
+                    checked = rememberFilters,
+                    onCheckedChange = onToggleRememberFilters,
+                    colors = com.example.ui.components.hisaabSwitchColors(),
+                    modifier = Modifier.testTag("ledger_remember_filters_switch")
+                )
+            }
         }
 
         Row(

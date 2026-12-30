@@ -90,7 +90,9 @@ object SpendingInsightsCalculator {
         accountId: Long? = null,
         customStartDate: LocalDate? = null,
         customEndDate: LocalDate? = null,
-        cycleStartDayOfMonth: Int = 1
+        cycleStartDayOfMonth: Int = 1,
+        splitsByTxId: Map<Long, List<com.example.data.model.TransactionSplitEntity>> = emptyMap(),
+        categoryNamesById: Map<Long, String> = emptyMap()
     ): SpendingInsightsSnapshot {
         val currentYm = YearMonth.from(today)
         val currentCycleWindow = BudgetCycleCalculator.currentCycle(
@@ -230,8 +232,17 @@ object SpendingInsightsCalculator {
                 TransactionType.EXPENSE -> {
                     expensePaisa += tx.amountPaisa
                     val catName = item.categoryName?.takeIf { it.isNotBlank() } ?: "Uncategorized"
-                    val prev = categoryTotals[catName]
-                    categoryTotals[catName] = (item.categoryColorHex ?: prev?.first) to ((prev?.second ?: 0L) + tx.amountPaisa)
+                    val childSplits = splitsByTxId[tx.id].orEmpty()
+                    if (childSplits.isNotEmpty()) {
+                        childSplits.forEach { split ->
+                            val splitCatName = categoryNamesById[split.categoryId]?.takeIf { it.isNotBlank() } ?: catName
+                            val prevSplit = categoryTotals[splitCatName]
+                            categoryTotals[splitCatName] = prevSplit?.first to ((prevSplit?.second ?: 0L) + split.amountPaisa)
+                        }
+                    } else {
+                        val prev = categoryTotals[catName]
+                        categoryTotals[catName] = (item.categoryColorHex ?: prev?.first) to ((prev?.second ?: 0L) + tx.amountPaisa)
+                    }
 
                     val accName = item.fromAccountName?.takeIf { it.isNotBlank() } ?: "Cash / Wallet"
                     val currAcc = accountTotals[accName]

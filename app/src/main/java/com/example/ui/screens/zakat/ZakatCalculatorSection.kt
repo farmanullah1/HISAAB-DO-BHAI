@@ -82,14 +82,38 @@ fun ZakatCalculatorContent(
     zakatProgress: ZakatProgressSnapshot = ZakatProgressCalculator.calculate(emptyList(), emptyList()),
     recentCalculations: List<ZakatCalculationEntity> = emptyList(),
     comparisonPoints: List<ZakatYearComparisonPoint> = emptyList(),
+    physicalAssets: List<com.example.data.model.PhysicalAssetEntity> = emptyList(),
+    autoSyncAssets: Boolean = true,
     onSaveSnapshot: (ZakatCalculationEntity) -> Unit,
     onPayZakatNow: ((Long, Long?) -> Unit)? = null
 ) {
     val focusManager = LocalFocusManager.current
+    val assetSummary = remember(physicalAssets) {
+        com.example.core.finance.PhysicalAssetCalculator.summarize(physicalAssets)
+    }
+    val hasZakatableMetals = assetSummary.zakatableGoldPureMg > 0L || assetSummary.zakatableSilverPureMg > 0L
+    val syncedMetalValuePaisa = remember(assetSummary) {
+        if (!hasZakatableMetals) 0L else assetSummary.metalValuePaisa
+    }
     var isSilverStandard by remember { mutableStateOf(true) }
-    var silverRateGramInput by remember { mutableStateOf("320") }
-    var goldRateGramInput by remember { mutableStateOf("26000") }
-    var additionalGoldSilverPaisaInput by remember { mutableStateOf("") }
+    var silverRateGramInput by remember(autoSyncAssets, assetSummary.avgSilverRatePerGramPaisa) {
+        val synced = if (autoSyncAssets && assetSummary.avgSilverRatePerGramPaisa > 0L) {
+            (assetSummary.avgSilverRatePerGramPaisa / 100L).toString()
+        } else "320"
+        mutableStateOf(synced)
+    }
+    var goldRateGramInput by remember(autoSyncAssets, assetSummary.avgGoldRatePerGramPaisa) {
+        val synced = if (autoSyncAssets && assetSummary.avgGoldRatePerGramPaisa > 0L) {
+            (assetSummary.avgGoldRatePerGramPaisa / 100L).toString()
+        } else "26000"
+        mutableStateOf(synced)
+    }
+    var additionalGoldSilverPaisaInput by remember(autoSyncAssets, syncedMetalValuePaisa) {
+        val initial = if (autoSyncAssets && syncedMetalValuePaisa > 0L) {
+            (syncedMetalValuePaisa / 100L).toString()
+        } else ""
+        mutableStateOf(initial)
+    }
     var includeReceivables by remember { mutableStateOf(false) }
     var includePayables by remember { mutableStateOf(false) }
     var hawlConfirmed by remember { mutableStateOf(false) }
@@ -235,25 +259,47 @@ fun ZakatCalculatorContent(
             }
 
             item {
-                OutlinedTextField(
-                    value = additionalGoldSilverPaisaInput,
-                    onValueChange = { input ->
-                        additionalGoldSilverPaisaInput = input.filter { ch -> ch.isDigit() || ch == '.' }
-                    },
-                    label = { Text("Gold / Jewelry / Merchandise Value (Optional)") },
-                    placeholder = { Text("0.00") },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = { focusManager.clearFocus() }
-                    ),
-                    singleLine = true,
-                    colors = hisaabOutlinedTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (autoSyncAssets && hasZakatableMetals) {
+                        Surface(
+                            shape = RoundedCornerShape(Radius.pill),
+                            color = HisaabTheme.colors.primaryContainer,
+                            modifier = Modifier.testTag("zakat_synced_from_assets_badge")
+                        ) {
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    "Synced from Assets · Gold %.2fg · Silver %.2fg",
+                                    assetSummary.zakatableGoldPureGrams,
+                                    assetSummary.zakatableSilverPureGrams
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = HisaabTheme.colors.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = additionalGoldSilverPaisaInput,
+                        onValueChange = { input ->
+                            additionalGoldSilverPaisaInput = input.filter { ch -> ch.isDigit() || ch == '.' }
+                        },
+                        label = { Text("Gold / Jewelry / Merchandise Value (Optional)") },
+                        placeholder = { Text("0.00") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { focusManager.clearFocus() }
+                        ),
+                        singleLine = true,
+                        colors = hisaabOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
             }
 
             item {

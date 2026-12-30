@@ -107,6 +107,9 @@ fun NetWorthScreen(
     onUpdateFxRateSnapshot: ((snapshot: FxRateSnapshotEntity, fxRateMicros: Long, epochDay: Long, note: String) -> Unit)? = null,
     onDeleteFxRateSnapshot: ((FxRateSnapshotEntity) -> Unit)? = null,
     onImportFxRatesCsv: ((String) -> Unit)? = null,
+    physicalAssets: List<com.example.data.model.PhysicalAssetEntity> = emptyList(),
+    onSavePhysicalAsset: ((com.example.data.model.PhysicalAssetEntity) -> Unit)? = null,
+    onDeletePhysicalAsset: ((com.example.data.model.PhysicalAssetEntity) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -144,6 +147,9 @@ fun NetWorthScreen(
     }
     val comparisonSeries = remember(fxHistorySummaries, compareWindowDays) {
         FxRateHistoryCalculator.buildComparisonSeries(fxHistorySummaries, windowDays = compareWindowDays)
+    }
+    val physicalAssetSummary = remember(physicalAssets) {
+        com.example.core.finance.PhysicalAssetCalculator.summarize(physicalAssets)
     }
 
     Scaffold(
@@ -305,7 +311,30 @@ fun NetWorthScreen(
                                 actionLabel = "Review",
                                 onAction = onOpenDebts
                             )
+                            if (physicalAssetSummary.totalValuePaisa > 0L) {
+                                BreakdownLineRow(
+                                    label = "Physical Assets & Metals",
+                                    subtitle = "${physicalAssetSummary.activeCount} non-cash holdings (tracked separately)",
+                                    amountPaisa = physicalAssetSummary.totalValuePaisa,
+                                    privacyMode = privacyMode,
+                                    tone = colors.accent,
+                                    icon = Icons.AutoMirrored.Filled.TrendingUp,
+                                    actionLabel = null,
+                                    onAction = null
+                                )
+                            }
                         }
+                    }
+                }
+
+                if (onSavePhysicalAsset != null && onDeletePhysicalAsset != null) {
+                    item(key = "net_worth_physical_assets") {
+                        com.example.ui.components.PhysicalAssetsSectionCard(
+                            assets = physicalAssets,
+                            privacyMode = privacyMode,
+                            onSaveAsset = onSavePhysicalAsset,
+                            onDeleteAsset = onDeletePhysicalAsset
+                        )
                     }
                 }
 

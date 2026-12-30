@@ -135,9 +135,10 @@ fun CashflowForecastChart(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                val dayOffset = (displayPoint.epochDay - points.first().epochDay).coerceAtLeast(0L)
                 Text(
                     text = if (selectedPoint != null) {
-                        LocalDate.ofEpochDay(selectedPoint.epochDay).format(dateFmt)
+                        "${LocalDate.ofEpochDay(selectedPoint.epochDay).format(dateFmt)} · Day +$dayOffset"
                     } else {
                         "Projected End (${LocalDate.ofEpochDay(displayPoint.epochDay).format(dateFmt)})"
                     },
@@ -149,7 +150,8 @@ fun CashflowForecastChart(
                         text = selectedPoint.milestoneLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.accent,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
             }
@@ -161,10 +163,13 @@ fun CashflowForecastChart(
                     color = if (displayPoint.balancePaisa < 0L) colors.expense else colors.primary
                 )
                 if (hasBaselineOverlay && matchingBaselinePoint != null) {
+                    val diff = displayPoint.balancePaisa - matchingBaselinePoint.balancePaisa
+                    val diffPrefix = if (diff >= 0L) "+" else "−"
                     Text(
-                        text = "Base: ${moneyFormat.format(matchingBaselinePoint.balancePaisa)}",
+                        text = "Base: ${moneyFormat.format(matchingBaselinePoint.balancePaisa)} ($diffPrefix${moneyFormat.format(kotlin.math.abs(diff))})",
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.inkSecondary
+                        color = if (diff >= 0L) colors.income else colors.expense,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -272,23 +277,22 @@ fun CashflowForecastChart(
                     areaPath.lineTo(coords.last().x, topPad + chartH)
                     areaPath.close()
 
-                    val baselinePath: Path? = if (hasBaselineOverlay && baselinePoints != null) {
-                        Path().apply {
-                            val firstX = xFor(0, baselinePoints.size)
-                            val firstY = yFor(baselinePoints[0].balancePaisa)
-                            moveTo(firstX, firstY)
-                            var prevX = firstX
-                            var prevY = firstY
-                            for (i in 1 until baselinePoints.size) {
-                                val nx = xFor(i, baselinePoints.size)
-                                val ny = yFor(baselinePoints[i].balancePaisa)
-                                val cx = (prevX + nx) / 2f
-                                cubicTo(cx, prevY, cx, ny, nx, ny)
-                                prevX = nx
-                                prevY = ny
-                            }
+                    val baselineCoords: Array<Offset>? = if (hasBaselineOverlay && baselinePoints != null) {
+                        Array(baselinePoints.size) { idx ->
+                            Offset(xFor(idx, baselinePoints.size), yFor(baselinePoints[idx].balancePaisa))
                         }
                     } else null
+                    val baselinePath: Path? = baselineCoords?.let { bCoords ->
+                        Path().apply {
+                            moveTo(bCoords[0].x, bCoords[0].y)
+                            for (i in 0 until bCoords.lastIndex) {
+                                val p0 = bCoords[i]
+                                val p1 = bCoords[i + 1]
+                                val cx = (p0.x + p1.x) / 2f
+                                cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
+                            }
+                        }
+                    }
 
                     val areaBrush = Brush.verticalGradient(
                         colorStops = arrayOf(
@@ -363,6 +367,12 @@ fun CashflowForecastChart(
                                 end = Offset(sel.x, topPad + chartH),
                                 strokeWidth = zeroStrokeW
                             )
+                            if (baselineCoords != null && selectedIndex in baselineCoords.indices) {
+                                val bSel = baselineCoords[selectedIndex]
+                                drawCircle(color = baselineColor.copy(alpha = 0.3f), radius = milestoneHalo, center = bSel)
+                                drawCircle(color = baselineColor, radius = milestoneDot, center = bSel)
+                                drawCircle(color = surfaceColor, radius = milestoneCore, center = bSel)
+                            }
                             drawCircle(color = accentGold.copy(alpha = 0.25f), radius = scrubHalo, center = sel)
                             drawCircle(color = accentGold, radius = scrubDot, center = sel)
                             drawCircle(color = surfaceColor, radius = scrubCore, center = sel)

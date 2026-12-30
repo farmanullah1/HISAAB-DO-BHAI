@@ -35,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,11 +95,21 @@ fun RecurringRulesScreen(
     onNavigateBack: () -> Unit,
     driftThresholdPercent: Int = 15,
     onSelectDriftThreshold: ((Int) -> Unit)? = null,
+    categoryDriftThresholds: Map<Long, Int> = emptyMap(),
+    onSetCategoryDriftThreshold: ((categoryId: Long, percent: Int?) -> Unit)? = null,
+    priceLogs: List<com.example.data.model.SubscriptionPriceLogEntity> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
     var showAddDialog by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<RecurringRuleEntity?>(null) }
+    var historyRuleId by remember { mutableStateOf<Long?>(null) }
+    var showAllHistory by remember { mutableStateOf(false) }
+    val subscriptionSummary = remember(rules, priceLogs) {
+        com.example.core.finance.SubscriptionAnalyticsEngine.summarize(rules, priceLogs)
+    }
+    val logsByRuleId = remember(priceLogs) { priceLogs.groupBy { it.recurringRuleId } }
+    val rulesById = remember(rules) { rules.associateBy { it.id } }
 
     val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
@@ -160,6 +171,12 @@ fun RecurringRulesScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(Space.m)
                 ) {
+                    item(key = "subscription_annual_summary") {
+                        com.example.ui.components.SubscriptionAnalyticsCard(
+                            summary = subscriptionSummary,
+                            onOpenAllLogs = { showAllHistory = true }
+                        )
+                    }
                     if (onSelectDriftThreshold != null) {
                         item(key = "drift_threshold_presets") {
                             Surface(
@@ -299,6 +316,37 @@ fun RecurringRulesScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                        if (!isIncome && onSetCategoryDriftThreshold != null) {
+                                            val catOverride = categoryDriftThresholds[rule.categoryId]
+                                            val cycleOrder = listOf<Int?>(null, 5, 10, 15, 25)
+                                            val nextThreshold = cycleOrder[(cycleOrder.indexOf(catOverride) + 1) % cycleOrder.size]
+                                            Spacer(Modifier.height(4.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(Radius.pill),
+                                                color = if (catOverride != null) colors.primaryContainer else HisaabTheme.glass.subtleFill,
+                                                border = BorderStroke(
+                                                    width = if (catOverride != null) 1.5.dp else 1.dp,
+                                                    color = if (catOverride != null) colors.primary else HisaabTheme.glass.borderEdge
+                                                ),
+                                                modifier = Modifier
+                                                    .heightIn(min = Sizes.minTouch)
+                                                    .clip(RoundedCornerShape(Radius.pill))
+                                                    .clickable { onSetCategoryDriftThreshold(rule.categoryId, nextThreshold) }
+                                                    .testTag("recurring_cat_drift_${rule.id}")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (catOverride != null) "Drift: $catOverride% ($catName)" else "Drift: Default $driftThresholdPercent%",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = if (catOverride != null) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (catOverride != null) colors.onPrimaryContainer else colors.inkSecondary
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                     Spacer(Modifier.width(Space.s))
                                     Text(
@@ -343,6 +391,21 @@ fun RecurringRulesScreen(
                                         }
                                     }
                                     Row {
+                                        val ruleLogs = logsByRuleId[rule.id].orEmpty()
+                                        if (ruleLogs.isNotEmpty()) {
+                                            TextButton(
+                                                onClick = { historyRuleId = rule.id },
+                                                modifier = Modifier
+                                                    .heightIn(min = Sizes.minTouch)
+                                                    .testTag("recurring_history_${rule.id}")
+                                            ) {
+                                                Text(
+                                                    text = "${ruleLogs.size} change${if (ruleLogs.size == 1) "" else "s"}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.primary
+                                                )
+                                            }
+                                        }
                                         IconButton(
                                             onClick = { editingRule = rule },
                                             modifier = Modifier.size(Sizes.minTouch)
@@ -406,6 +469,25 @@ fun RecurringRulesScreen(
                 )
                 editingRule = null
             }
+        )
+    }
+
+    if (showAllHistory) {
+        com.example.ui.components.PriceHikeHistoryDialog(
+            title = "All Price Changes",
+            logs = priceLogs,
+            rulesById = rulesById,
+            onDismiss = { showAllHistory = false }
+        )
+    }
+
+    historyRuleId?.let { ruleId ->
+        val ruleTitle = rulesById[ruleId]?.title ?: "Recurring Bill"
+        com.example.ui.components.PriceHikeHistoryDialog(
+            title = "$ruleTitle · Price History",
+            logs = logsByRuleId[ruleId].orEmpty(),
+            rulesById = rulesById,
+            onDismiss = { historyRuleId = null }
         )
     }
 }

@@ -25,10 +25,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -81,6 +85,15 @@ fun DiagnosticsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var pendingRepairFinding by remember { mutableStateOf<IntegrityFinding?>(null) }
+    var selectedSnapshotForCompare by remember { mutableStateOf<com.example.core.export.SnapshotArchiveEntry?>(null) }
+
+    selectedSnapshotForCompare?.let { entry ->
+        com.example.ui.components.SnapshotCompareDialog(
+            selectedEntry = entry,
+            allEntries = state.snapshots,
+            onDismiss = { selectedSnapshotForCompare = null }
+        )
+    }
 
     pendingRepairFinding?.let { finding ->
         GlassDialog(
@@ -208,7 +221,7 @@ fun DiagnosticsScreen(
                     )
                     Spacer(Modifier.height(Space.m))
                     DiagnosticRow("App Version", state.versionLabel)
-                    DiagnosticRow("Room Database Version", "v7 (Active)")
+                    DiagnosticRow("Room Database Version", "v14 (Active)")
                     DiagnosticRow("Local Storage", "Room SQLite (Unencrypted at rest)")
                     DiagnosticRow("Vault Lock", state.vaultLockLabel)
                     DiagnosticRow("Notifications Allowed", if (state.notificationGranted) "Granted" else "Denied")
@@ -229,7 +242,130 @@ fun DiagnosticsScreen(
                     DiagnosticRow("debts", "${state.debtsCount} rows")
                     DiagnosticRow("needs", "${state.needsCount} rows")
                     DiagnosticRow("recurring_rules", "${state.recurringCount} rows")
-                    DiagnosticRow("mosque_timetable", "Included in v6")
+                    DiagnosticRow("smart_rules & splits", "Included in v14")
+                }
+            }
+
+            item {
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("diagnostics_snapshots_card")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Monthly Statement Snapshots",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.ink
+                            )
+                            Text(
+                                text = "Read-only local JSON archives kept on device",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkSecondary
+                            )
+                        }
+                        Spacer(Modifier.width(Space.s))
+                        GlassButton(
+                            onClick = {
+                                viewModel.createCurrentMonthSnapshot(
+                                    onDone = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                    onError = onError
+                                )
+                            },
+                            enabled = !state.isSavingSnapshot,
+                            variant = GlassButtonVariant.Primary,
+                            testTag = "diagnostics_save_snapshot_button"
+                        ) {
+                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(Space.xs))
+                            Text(if (state.isSavingSnapshot) "Saving…" else "Save")
+                        }
+                    }
+
+                    Spacer(Modifier.height(Space.m))
+                    if (state.snapshots.isEmpty()) {
+                        Text(
+                            text = "No snapshots saved yet. Tap Save to archive this month's summary.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkSecondary
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                            state.snapshots.forEach { snap ->
+                                val savedDate = com.example.core.export.MonthlySnapshotArchive.formatTimestamp(snap.createdAtEpochMs)
+                                Surface(
+                                    onClick = { selectedSnapshotForCompare = snap },
+                                    shape = RoundedCornerShape(Radius.m),
+                                    color = HisaabTheme.glass.subtleFill,
+                                    border = BorderStroke(1.dp, HisaabTheme.glass.borderEdge),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("snapshot_row_${snap.period}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = Space.m, top = Space.s, bottom = Space.s, end = Space.xs),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(Space.xs)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${snap.period} · ${snap.transactionCount} txns",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.ink
+                                            )
+                                            Text(
+                                                text = "Net ${com.example.core.money.PkrFormatter.formatPaisa(snap.netPaisa)} · Saved $savedDate",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.inkSecondary
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                com.example.core.export.MonthlySnapshotArchive.shareSnapshot(context, snap)
+                                                    .onFailure { err -> onError(err.message ?: "Unable to share snapshot.") }
+                                            },
+                                            modifier = Modifier
+                                                .size(Sizes.minTouch)
+                                                .testTag("snapshot_share_${snap.period}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Share,
+                                                contentDescription = "Share snapshot ${snap.period}",
+                                                tint = colors.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.deleteSnapshot(snap) {
+                                                    scope.launch { snackbarHostState.showSnackbar("Deleted snapshot ${snap.period}") }
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .size(Sizes.minTouch)
+                                                .testTag("snapshot_delete_${snap.period}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = "Delete snapshot ${snap.period}",
+                                                tint = colors.inkSecondary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

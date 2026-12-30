@@ -40,6 +40,12 @@ import com.example.data.model.RamadanPlanEntity
 import com.example.data.model.RamadanDailyLogEntity
 import com.example.data.model.CsvMappingProfileEntity
 import com.example.data.model.FxRateSnapshotEntity
+import com.example.data.model.ReceiptServiceLogEntity
+import com.example.data.model.ForecastScenarioEntity
+import com.example.data.model.AutoCategoryRuleEntity
+import com.example.data.model.TransactionSplitEntity
+import com.example.data.model.PhysicalAssetEntity
+import com.example.data.model.SubscriptionPriceLogEntity
 import com.example.data.database.PrayerDao
 import com.example.data.database.SettingDao
 import com.example.data.database.TemplateDao
@@ -626,6 +632,122 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `receipt_service_logs` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `receiptId` INTEGER NOT NULL,
+                `epochDay` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `note` TEXT NOT NULL,
+                `costPaisa` INTEGER NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL,
+                FOREIGN KEY(`receiptId`) REFERENCES `receipt_attachments`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_receipt_service_logs_receiptId` ON `receipt_service_logs` (`receiptId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_receipt_service_logs_epochDay` ON `receipt_service_logs` (`epochDay`)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `forecast_scenarios` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `ledgerId` INTEGER NOT NULL,
+                `delayKametiDays` INTEGER NOT NULL,
+                `bonusIncomePaisa` INTEGER NOT NULL,
+                `bonusDayOffset` INTEGER NOT NULL,
+                `oneTimeExpensePaisa` INTEGER NOT NULL,
+                `oneTimeExpenseDayOffset` INTEGER NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_forecast_scenarios_ledgerId` ON `forecast_scenarios` (`ledgerId`)")
+    }
+}
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `auto_category_rules` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `merchantPattern` TEXT NOT NULL,
+                `matchMode` TEXT NOT NULL,
+                `categoryId` INTEGER NOT NULL,
+                `transactionType` TEXT NOT NULL,
+                `priority` INTEGER NOT NULL,
+                `isEnabled` INTEGER NOT NULL,
+                `createdAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_category_rules_priority` ON `auto_category_rules` (`priority`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_category_rules_isEnabled` ON `auto_category_rules` (`isEnabled`)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `transaction_splits` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `transactionId` INTEGER NOT NULL,
+                `categoryId` INTEGER NOT NULL,
+                `amountPaisa` INTEGER NOT NULL,
+                `note` TEXT NOT NULL,
+                FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_splits_transactionId` ON `transaction_splits` (`transactionId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_splits_categoryId` ON `transaction_splits` (`categoryId`)")
+    }
+}
+
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `physical_assets` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `quantityMg` INTEGER NOT NULL,
+                `unit` TEXT NOT NULL,
+                `purityKarat` INTEGER NOT NULL,
+                `ratePerGramPaisa` INTEGER NOT NULL,
+                `estimatedTotalPaisa` INTEGER NOT NULL,
+                `isZakatable` INTEGER NOT NULL,
+                `note` TEXT NOT NULL,
+                `archived` INTEGER NOT NULL,
+                `updatedAtEpochMs` INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_physical_assets_category` ON `physical_assets` (`category`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_physical_assets_archived` ON `physical_assets` (`archived`)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `subscription_price_logs` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `recurringRuleId` INTEGER NOT NULL,
+                `previousAmountPaisa` INTEGER NOT NULL,
+                `newAmountPaisa` INTEGER NOT NULL,
+                `effectiveEpochMs` INTEGER NOT NULL,
+                `source` TEXT NOT NULL,
+                `note` TEXT NOT NULL,
+                FOREIGN KEY(`recurringRuleId`) REFERENCES `recurring_rules`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_subscription_price_logs_recurringRuleId` ON `subscription_price_logs` (`recurringRuleId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_subscription_price_logs_effectiveEpochMs` ON `subscription_price_logs` (`effectiveEpochMs`)")
+    }
+}
+
 @Database(
     entities = [
         AccountEntity::class,
@@ -660,9 +782,15 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         RamadanPlanEntity::class,
         RamadanDailyLogEntity::class,
         CsvMappingProfileEntity::class,
-        FxRateSnapshotEntity::class
+        FxRateSnapshotEntity::class,
+        ReceiptServiceLogEntity::class,
+        ForecastScenarioEntity::class,
+        AutoCategoryRuleEntity::class,
+        TransactionSplitEntity::class,
+        PhysicalAssetEntity::class,
+        SubscriptionPriceLogEntity::class
     ],
-    version = 12,
+    version = 15,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -848,7 +976,7 @@ abstract class HisaabDatabase : RoomDatabase() {
                     HisaabDatabase::class.java,
                     "hisaab_database.db"
                 )
-                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                    .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                     .addCallback(schemaCallback())
                     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)
                     .build()

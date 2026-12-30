@@ -158,6 +158,9 @@ fun RedesignedHomeScreen(
     onExecutePaydayRule: ((com.example.data.model.PaydayRuleEntity) -> Unit)? = null,
     onSnoozePaydayRule: ((Long) -> Unit)? = null,
     onNavigateToPayday: (() -> Unit)? = null,
+    safeToSpendBreakdown: com.example.core.finance.SafeToSpendBreakdown? = null,
+    onOpenSettings: () -> Unit = {},
+    onRebalanceBudgets: ((BudgetProgressItem, BudgetProgressItem, Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val windowClass = rememberWindowClass()
@@ -170,6 +173,7 @@ fun RedesignedHomeScreen(
     var showReconcileWalletDialog by remember { mutableStateOf(false) }
     var showReservedMoneyDialog by remember { mutableStateOf(false) }
     var reserveInitialAccountId by remember { mutableStateOf<Long?>(null) }
+    var showSafeToSpendDialog by remember { mutableStateOf(false) }
     val duePaydayRules = remember(paydayRules, snoozedPaydayMonthKeys, activeLedgerId) {
         com.example.core.finance.PaydayDueEvaluator.dueRules(
             rules = paydayRules,
@@ -315,7 +319,8 @@ fun RedesignedHomeScreen(
                         updater(category.copy(monthlyLimitPaisa = newLimitPaisa))
                     }
                 },
-                onSaveBudgetEnvelope = onSaveBudgetEnvelope
+                onSaveBudgetEnvelope = onSaveBudgetEnvelope,
+                onRebalanceBudgets = onRebalanceBudgets
             )
             HomeSectionKey.SAVINGS_GOALS -> SavingsGoalsPreviewCard(
                 goals = savingsGoals,
@@ -436,6 +441,16 @@ fun RedesignedHomeScreen(
                         )
                     }
 
+                    if (safeToSpendBreakdown != null && selectedAccount == null) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            SafeToSpendPill(
+                                breakdown = safeToSpendBreakdown,
+                                privacyMode = privacyMode,
+                                onClick = { showSafeToSpendDialog = true }
+                            )
+                        }
+                    }
+
                     if (duePaydayRules.isNotEmpty() && onExecutePaydayRule != null && onSnoozePaydayRule != null) {
                         val firstDue = duePaydayRules.first()
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -518,6 +533,16 @@ fun RedesignedHomeScreen(
                             trendPoints = heroTrendPoints,
                             modifier = Modifier.staggeredEntrance(0, entranceTracker)
                         )
+                    }
+
+                    if (safeToSpendBreakdown != null && selectedAccount == null) {
+                        item(key = "home_safe_to_spend") {
+                            SafeToSpendPill(
+                                breakdown = safeToSpendBreakdown,
+                                privacyMode = privacyMode,
+                                onClick = { showSafeToSpendDialog = true }
+                            )
+                        }
                     }
 
                     if (duePaydayRules.isNotEmpty() && onExecutePaydayRule != null && onSnoozePaydayRule != null) {
@@ -693,6 +718,15 @@ fun RedesignedHomeScreen(
                 showReservedMoneyDialog = false
                 reserveInitialAccountId = null
             }
+        )
+    }
+
+    if (showSafeToSpendDialog && safeToSpendBreakdown != null) {
+        SafeToSpendBreakdownDialog(
+            breakdown = safeToSpendBreakdown,
+            privacyMode = privacyMode,
+            onDismiss = { showSafeToSpendDialog = false },
+            onOpenSettings = onOpenSettings
         )
     }
 }

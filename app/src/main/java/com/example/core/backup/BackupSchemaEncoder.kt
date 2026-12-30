@@ -628,6 +628,102 @@ suspend fun HisaabDatabase.exportAllDataAsJson(): JSONObject = withContext(Dispa
     }
     root.put("fxRateSnapshots", fxSnapshotsArray)
 
+    // 21. Receipt Service Logs (v13)
+    val serviceLogsArray = JSONArray()
+    dao.getAllReceiptServiceLogsOnce().forEach { log ->
+        serviceLogsArray.put(JSONObject().apply {
+            put("id", log.id)
+            put("receiptId", log.receiptId)
+            put("epochDay", log.epochDay)
+            put("status", log.status)
+            put("note", log.note)
+            put("costPaisa", log.costPaisa)
+            put("createdAtEpochMs", log.createdAtEpochMs)
+        })
+    }
+    root.put("receiptServiceLogs", serviceLogsArray)
+
+    // 22. Saved Forecast What-If Scenarios (v13)
+    val forecastScenariosArray = JSONArray()
+    dao.getAllForecastScenariosOnce().forEach { sc ->
+        forecastScenariosArray.put(JSONObject().apply {
+            put("id", sc.id)
+            put("name", sc.name)
+            put("ledgerId", sc.ledgerId)
+            put("delayKametiDays", sc.delayKametiDays)
+            put("bonusIncomePaisa", sc.bonusIncomePaisa)
+            put("bonusDayOffset", sc.bonusDayOffset)
+            put("oneTimeExpensePaisa", sc.oneTimeExpensePaisa)
+            put("oneTimeExpenseDayOffset", sc.oneTimeExpenseDayOffset)
+            put("createdAtEpochMs", sc.createdAtEpochMs)
+        })
+    }
+    root.put("forecastScenarios", forecastScenariosArray)
+
+    // 23. Unified Auto-Categorization Rules (v14)
+    val autoRulesArray = JSONArray()
+    dao.getAllAutoCategoryRulesOnce().forEach { rule ->
+        autoRulesArray.put(JSONObject().apply {
+            put("id", rule.id)
+            put("merchantPattern", rule.merchantPattern)
+            put("matchMode", rule.matchMode)
+            put("categoryId", rule.categoryId)
+            put("transactionType", rule.transactionType)
+            put("priority", rule.priority)
+            put("isEnabled", rule.isEnabled)
+            put("createdAtEpochMs", rule.createdAtEpochMs)
+        })
+    }
+    root.put("autoCategoryRules", autoRulesArray)
+
+    // 24. Multi-Category Transaction Splits (v14)
+    val txSplitsArray = JSONArray()
+    dao.getAllTransactionSplitsOnce().forEach { split ->
+        txSplitsArray.put(JSONObject().apply {
+            put("id", split.id)
+            put("transactionId", split.transactionId)
+            put("categoryId", split.categoryId)
+            put("amountPaisa", split.amountPaisa)
+            put("note", split.note)
+        })
+    }
+    root.put("transactionSplits", txSplitsArray)
+
+    // 25. Physical Assets (v15)
+    val physicalAssetsArray = JSONArray()
+    dao.getAllPhysicalAssetsOnce().forEach { asset ->
+        physicalAssetsArray.put(JSONObject().apply {
+            put("id", asset.id)
+            put("name", asset.name)
+            put("category", asset.category)
+            put("quantityMg", asset.quantityMg)
+            put("unit", asset.unit)
+            put("purityKarat", asset.purityKarat)
+            put("ratePerGramPaisa", asset.ratePerGramPaisa)
+            put("estimatedTotalPaisa", asset.estimatedTotalPaisa)
+            put("isZakatable", asset.isZakatable)
+            put("note", asset.note)
+            put("archived", asset.archived)
+            put("updatedAtEpochMs", asset.updatedAtEpochMs)
+        })
+    }
+    root.put("physicalAssets", physicalAssetsArray)
+
+    // 26. Subscription Price-Hike Logs (v15)
+    val priceLogsArray = JSONArray()
+    dao.getAllSubscriptionPriceLogsOnce().forEach { log ->
+        priceLogsArray.put(JSONObject().apply {
+            put("id", log.id)
+            put("recurringRuleId", log.recurringRuleId)
+            put("previousAmountPaisa", log.previousAmountPaisa)
+            put("newAmountPaisa", log.newAmountPaisa)
+            put("effectiveEpochMs", log.effectiveEpochMs)
+            put("source", log.source)
+            put("note", log.note)
+        })
+    }
+    root.put("subscriptionPriceLogs", priceLogsArray)
+
     root
 }
 

@@ -109,6 +109,18 @@ fun SettingsScreen(
     maskedWalletIds: Set<Long> = emptySet(),
     quietHoursPreset: com.example.core.finance.QuietHoursPreset = com.example.core.finance.QuietHoursPreset.OFF,
     quietHoursBypassPrayer: Boolean = true,
+    safeToSpendEnabled: Boolean = true,
+    safeToSpendIncludeBills: Boolean = true,
+    safeToSpendBufferPercent: Int = 10,
+    zakatAutoSyncAssets: Boolean = true,
+    rememberLedgerFilters: Boolean = true,
+    csvDriftThresholdPercent: Int = 5,
+    onSafeToSpendEnabledChange: (Boolean) -> Unit = {},
+    onSafeToSpendIncludeBillsChange: (Boolean) -> Unit = {},
+    onSafeToSpendBufferPercentChange: (Int) -> Unit = {},
+    onZakatAutoSyncAssetsChange: (Boolean) -> Unit = {},
+    onRememberLedgerFiltersChange: (Boolean) -> Unit = {},
+    onCsvDriftThresholdChange: (Int) -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onAmoledModeChange: (Boolean) -> Unit = {},
     onAccentPresetChange: (AccentPreset) -> Unit = {},
@@ -302,6 +314,24 @@ fun SettingsScreen(
                 }
 
                 item {
+                    com.example.ui.screens.settings.SettingsSmartControlsCard(
+                        safeToSpendEnabled = safeToSpendEnabled,
+                        safeToSpendIncludeBills = safeToSpendIncludeBills,
+                        safeToSpendBufferPercent = safeToSpendBufferPercent,
+                        zakatAutoSyncAssets = zakatAutoSyncAssets,
+                        rememberLedgerFilters = rememberLedgerFilters,
+                        csvDriftThresholdPercent = csvDriftThresholdPercent,
+                        onSafeToSpendEnabledChange = onSafeToSpendEnabledChange,
+                        onSafeToSpendIncludeBillsChange = onSafeToSpendIncludeBillsChange,
+                        onSafeToSpendBufferPercentChange = onSafeToSpendBufferPercentChange,
+                        onZakatAutoSyncAssetsChange = onZakatAutoSyncAssetsChange,
+                        onRememberLedgerFiltersChange = onRememberLedgerFiltersChange,
+                        onCsvDriftThresholdChange = onCsvDriftThresholdChange,
+                        onOpenRecurringOverrides = onNavigateToRecurringRules
+                    )
+                }
+
+                item {
                     SettingsAccountsSectionCard(
                         accounts = accounts,
                         onAddAccount = { showAddAccountDialog = true },
@@ -458,7 +488,7 @@ fun SettingsScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = "Inspect Room database schema version (v8), table metrics, alarm/notification status, and generate non-sensitive technical logs.",
+                                text = "Inspect Room database schema version (v15), table metrics, alarm/notification status, and generate non-sensitive technical logs.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.inkSecondary
                             )

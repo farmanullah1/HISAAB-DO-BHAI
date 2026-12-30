@@ -149,6 +149,71 @@ class RecurringBudgetRepository(
         dao.insertCategoryBudget(budget)
     }
 
+    /**
+     * Atomically shifts [shiftAmountPaisa] from source envelope cap to target envelope cap
+     * inside a single Room transaction. Returns the prior limits for 1-tap Snackbar Undo.
+     */
+    suspend fun rebalanceCategoryBudgets(
+        sourceCategoryId: Long,
+        targetCategoryId: Long,
+        monthKey: String,
+        sourceCurrentLimitPaisa: Long,
+        sourceSpentPaisa: Long,
+        targetCurrentLimitPaisa: Long,
+        shiftAmountPaisa: Long,
+        ledgerId: Long = 1L
+    ): Result<Pair<Long, Long>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val validation = com.example.core.finance.BudgetRebalanceValidator.validate(
+                sourceCategoryId = sourceCategoryId,
+                targetCategoryId = targetCategoryId,
+                sourceCurrentLimitPaisa = sourceCurrentLimitPaisa,
+                sourceSpentPaisa = sourceSpentPaisa,
+                targetCurrentLimitPaisa = targetCurrentLimitPaisa,
+                shiftAmountPaisa = shiftAmountPaisa
+            )
+            require(validation.isValid) { validation.errorMessage ?: "Invalid rebalance" }
+
+            db.withTransaction {
+                val srcExisting = dao.getBudgetForCategory(sourceCategoryId, monthKey, ledgerId)
+                val dstExisting = dao.getBudgetForCategory(targetCategoryId, monthKey, ledgerId)
+                val prevSrcTotal = srcExisting?.let { it.limitPaisa + it.carryoverPaisa } ?: sourceCurrentLimitPaisa
+                val prevDstTotal = dstExisting?.let { it.limitPaisa + it.carryoverPaisa } ?: targetCurrentLimitPaisa
+
+                val srcCarry = srcExisting?.carryoverPaisa ?: 0L
+                val dstCarry = dstExisting?.carryoverPaisa ?: 0L
+
+                val newSrcBase = (validation.sourceNewLimitPaisa - srcCarry).coerceAtLeast(0L)
+                val newSrcCarry = (validation.sourceNewLimitPaisa - newSrcBase).coerceAtLeast(0L)
+                val newDstBase = (validation.targetNewLimitPaisa - dstCarry).coerceAtLeast(0L)
+
+                dao.insertCategoryBudget(
+                    CategoryBudgetEntity(
+                        id = srcExisting?.id ?: 0L,
+                        categoryId = sourceCategoryId,
+                        monthKey = monthKey,
+                        limitPaisa = newSrcBase,
+                        rolloverEnabled = srcExisting?.rolloverEnabled ?: false,
+                        carryoverPaisa = newSrcCarry,
+                        ledgerId = ledgerId
+                    )
+                )
+                dao.insertCategoryBudget(
+                    CategoryBudgetEntity(
+                        id = dstExisting?.id ?: 0L,
+                        categoryId = targetCategoryId,
+                        monthKey = monthKey,
+                        limitPaisa = newDstBase,
+                        rolloverEnabled = dstExisting?.rolloverEnabled ?: false,
+                        carryoverPaisa = dstCarry,
+                        ledgerId = ledgerId
+                    )
+                )
+                prevSrcTotal to prevDstTotal
+            }
+        }
+    }
+
     suspend fun checkAndGenerateRecurringOccurrences() = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val activeRules = dao.getActiveRecurringRules()
@@ -268,15 +333,34 @@ class RecurringBudgetRepository(
         id
     }
 
-    suspend fun updateRecurringRule(rule: RecurringRuleEntity) = withContext(Dispatchers.IO) {
+    suspend fun updateRecurringRule(
+        rule: RecurringRuleEntity,
+        priceChangeSource: String = com.example.data.model.SubscriptionPriceLogEntity.SOURCE_MANUAL,
+        priceChangeNote: String = ""
+    ) = withContext(Dispatchers.IO) {
         require(rule.title.isNotBlank()) { "Title cannot be blank" }
         require(rule.amountPaisa > 0) { "Amount must be positive" }
-        dao.updateRecurringRule(
-            rule.copy(
-                title = rule.title.trim(),
-                note = rule.note.trim()
+        db.withTransaction {
+            val previous = dao.getRecurringRuleById(rule.id)
+            dao.updateRecurringRule(
+                rule.copy(
+                    title = rule.title.trim(),
+                    note = rule.note.trim()
+                )
             )
-        )
+            if (previous != null && previous.amountPaisa != rule.amountPaisa) {
+                dao.insertSubscriptionPriceLog(
+                    com.example.data.model.SubscriptionPriceLogEntity(
+                        recurringRuleId = rule.id,
+                        previousAmountPaisa = previous.amountPaisa,
+                        newAmountPaisa = rule.amountPaisa,
+                        effectiveEpochMs = System.currentTimeMillis(),
+                        source = priceChangeSource,
+                        note = priceChangeNote.trim().take(160)
+                    )
+                )
+            }
+        }
         if (rule.isActive) {
             checkAndGenerateRecurringOccurrences()
         }

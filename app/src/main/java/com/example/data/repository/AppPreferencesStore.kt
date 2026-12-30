@@ -356,6 +356,122 @@ internal class AppPreferencesStore(context: Context) {
         return if (stored in ALLOWED_DRIFT_THRESHOLDS) stored else DEFAULT_DRIFT_THRESHOLD
     }
 
+    private val _categoryDriftThresholds = MutableStateFlow(readCategoryDriftThresholds())
+    val categoryDriftThresholds: Flow<Map<Long, Int>> = _categoryDriftThresholds
+
+    fun setCategoryDriftThreshold(categoryId: Long, percent: Int?) {
+        val next = _categoryDriftThresholds.value.toMutableMap()
+        if (percent == null || percent !in ALLOWED_DRIFT_THRESHOLDS) {
+            next.remove(categoryId)
+        } else {
+            next[categoryId] = percent
+        }
+        val encoded = next.entries.joinToString(",") { "${it.key}:${it.value}" }
+        prefs.edit { putString("category_drift_thresholds", encoded) }
+        _categoryDriftThresholds.value = next
+    }
+
+    private fun readCategoryDriftThresholds(): Map<Long, Int> {
+        val raw = prefs.getString("category_drift_thresholds", null) ?: return emptyMap()
+        val map = linkedMapOf<Long, Int>()
+        raw.split(",").forEach { pair ->
+            val parts = pair.split(":")
+            if (parts.size == 2) {
+                val id = parts[0].toLongOrNull()
+                val pct = parts[1].toIntOrNull()
+                if (id != null && pct != null && pct in ALLOWED_DRIFT_THRESHOLDS) {
+                    map[id] = pct
+                }
+            }
+        }
+        return map
+    }
+
+    private val _rememberLedgerFilters = MutableStateFlow(prefs.getBoolean("ledger_remember_filters", false))
+    val rememberLedgerFilters: Flow<Boolean> = _rememberLedgerFilters
+
+    fun setRememberLedgerFilters(enabled: Boolean) {
+        prefs.edit { putBoolean("ledger_remember_filters", enabled) }
+        _rememberLedgerFilters.value = enabled
+        if (!enabled) {
+            prefs.edit {
+                remove("ledger_last_date_window")
+                remove("ledger_last_account_id")
+            }
+        }
+    }
+
+    fun getLastLedgerDateWindow(): String =
+        prefs.getString("ledger_last_date_window", "ALL") ?: "ALL"
+
+    fun setLastLedgerDateWindow(name: String) {
+        if (_rememberLedgerFilters.value) {
+            prefs.edit { putString("ledger_last_date_window", name) }
+        }
+    }
+
+    fun getLastLedgerAccountId(): Long? =
+        prefs.getLong("ledger_last_account_id", -1L).takeIf { it > 0L }
+
+    fun setLastLedgerAccountId(accountId: Long?) {
+        if (_rememberLedgerFilters.value) {
+            prefs.edit {
+                if (accountId == null) remove("ledger_last_account_id")
+                else putLong("ledger_last_account_id", accountId)
+            }
+        }
+    }
+
+    private val _lastDismissedCycleSnapshotPeriod = MutableStateFlow(
+        prefs.getString("last_dismissed_cycle_snapshot_period", null)
+    )
+    val lastDismissedCycleSnapshotPeriod: Flow<String?> = _lastDismissedCycleSnapshotPeriod
+
+    fun dismissCycleSnapshotPrompt(period: String) {
+        val clean = period.trim().take(16)
+        prefs.edit { putString("last_dismissed_cycle_snapshot_period", clean) }
+        _lastDismissedCycleSnapshotPeriod.value = clean
+    }
+
+    // --- v20 Smart Controls Preferences ---
+    private val _safeToSpendEnabled = MutableStateFlow(prefs.getBoolean("safe_to_spend_enabled", true))
+    val safeToSpendEnabled: Flow<Boolean> = _safeToSpendEnabled
+
+    fun setSafeToSpendEnabled(enabled: Boolean) {
+        prefs.edit { putBoolean("safe_to_spend_enabled", enabled) }
+        _safeToSpendEnabled.value = enabled
+    }
+
+    private val _safeToSpendIncludeBills = MutableStateFlow(prefs.getBoolean("safe_to_spend_include_bills", true))
+    val safeToSpendIncludeBills: Flow<Boolean> = _safeToSpendIncludeBills
+
+    fun setSafeToSpendIncludeBills(include: Boolean) {
+        prefs.edit { putBoolean("safe_to_spend_include_bills", include) }
+        _safeToSpendIncludeBills.value = include
+    }
+
+    private val _safeToSpendBufferPercent = MutableStateFlow(readSafeToSpendBufferPercent())
+    val safeToSpendBufferPercent: Flow<Int> = _safeToSpendBufferPercent
+
+    fun setSafeToSpendBufferPercent(percent: Int) {
+        val safe = if (percent in ALLOWED_BUFFER_PERCENTS) percent else DEFAULT_BUFFER_PERCENT
+        prefs.edit { putInt("safe_to_spend_buffer_percent", safe) }
+        _safeToSpendBufferPercent.value = safe
+    }
+
+    private fun readSafeToSpendBufferPercent(): Int {
+        val stored = prefs.getInt("safe_to_spend_buffer_percent", DEFAULT_BUFFER_PERCENT)
+        return if (stored in ALLOWED_BUFFER_PERCENTS) stored else DEFAULT_BUFFER_PERCENT
+    }
+
+    private val _zakatAutoSyncAssets = MutableStateFlow(prefs.getBoolean("zakat_auto_sync_assets", true))
+    val zakatAutoSyncAssets: Flow<Boolean> = _zakatAutoSyncAssets
+
+    fun setZakatAutoSyncAssets(enabled: Boolean) {
+        prefs.edit { putBoolean("zakat_auto_sync_assets", enabled) }
+        _zakatAutoSyncAssets.value = enabled
+    }
+
     fun isSeededV2(): Boolean = prefs.getBoolean("hisaab_seeded_v2", false)
 
     fun markSeededV2() {
@@ -402,6 +518,13 @@ internal class AppPreferencesStore(context: Context) {
         _snoozedPaydayMonthKeys.value =
             prefs.getStringSet("snoozed_payday_month_keys", emptySet())?.toSet() ?: emptySet()
         _csvDriftThresholdPercent.value = readCsvDriftThresholdPercent()
+        _categoryDriftThresholds.value = readCategoryDriftThresholds()
+        _rememberLedgerFilters.value = prefs.getBoolean("ledger_remember_filters", false)
+        _lastDismissedCycleSnapshotPeriod.value = prefs.getString("last_dismissed_cycle_snapshot_period", null)
+        _safeToSpendEnabled.value = prefs.getBoolean("safe_to_spend_enabled", true)
+        _safeToSpendIncludeBills.value = prefs.getBoolean("safe_to_spend_include_bills", true)
+        _safeToSpendBufferPercent.value = readSafeToSpendBufferPercent()
+        _zakatAutoSyncAssets.value = prefs.getBoolean("zakat_auto_sync_assets", true)
     }
 
     private fun readMoneyFormatConfig(): MoneyFormatConfig {
@@ -487,5 +610,7 @@ internal class AppPreferencesStore(context: Context) {
     companion object {
         const val DEFAULT_DRIFT_THRESHOLD = 15
         val ALLOWED_DRIFT_THRESHOLDS = setOf(5, 10, 15, 25)
+        const val DEFAULT_BUFFER_PERCENT = 10
+        val ALLOWED_BUFFER_PERCENTS = setOf(0, 10, 20)
     }
 }

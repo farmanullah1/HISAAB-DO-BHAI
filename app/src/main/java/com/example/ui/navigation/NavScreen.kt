@@ -71,11 +71,15 @@ sealed class NavScreen(
     object Prayer : NavScreen("prayer", "Prayer Times", Icons.Default.Home)
     object PrayerSettings : NavScreen("prayer_settings", "Prayer Settings", Icons.Default.Settings)
     object Ledger : NavScreen("ledger", "Ledger", Icons.Default.Home) {
-        const val routePattern = "ledger?category={category}&query={query}"
-        fun createRoute(category: String = "", query: String = ""): String {
+        const val routePattern = "ledger?category={category}&query={query}&uncategorized={uncategorized}"
+        fun createRoute(
+            category: String = "",
+            query: String = "",
+            uncategorized: Boolean = false
+        ): String {
             val catArg = Uri.encode(category)
             val queryArg = Uri.encode(query)
-            return "ledger?category=$catArg&query=$queryArg"
+            return "ledger?category=$catArg&query=$queryArg&uncategorized=$uncategorized"
         }
     }
     object Dues : NavScreen("dues", "Dues Calendar", Icons.Default.Home)

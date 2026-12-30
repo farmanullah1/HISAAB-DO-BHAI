@@ -97,6 +97,7 @@ fun KarzSlipPreviewDialog(
     var selectedTone by remember { mutableStateOf(KarzSlipGenerator.ReminderTone.POLITE_BILINGUAL) }
     var isGeneratingPdf by remember { mutableStateOf(false) }
     var isGeneratingCsv by remember { mutableStateOf(false) }
+    var isGeneratingPng by remember { mutableStateOf(false) }
     var isSharingSlip by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
@@ -414,6 +415,34 @@ fun KarzSlipPreviewDialog(
                         ) {
                             Text(
                                 text = "CSV",
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                        GlassButton(
+                            onClick = {
+                                isGeneratingPng = true
+                                actionError = null
+                                coroutineScope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        com.example.core.export.KarzReceiptPngRenderer.exportAndSharePng(context, debtDetails)
+                                    }
+                                    result.onFailure { e ->
+                                        val msg = "Receipt card failed: ${e.message ?: "Unable to render PNG"}"
+                                        actionError = msg
+                                        onError(msg)
+                                    }
+                                    isGeneratingPng = false
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            variant = GlassButtonVariant.Quiet,
+                            loading = isGeneratingPng,
+                            enabled = !isSharingSlip && !isGeneratingPdf && !isGeneratingCsv && !isGeneratingPng,
+                            testTag = "export_png_receipt_card_button"
+                        ) {
+                            Text(
+                                text = "PNG Card",
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )

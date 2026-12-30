@@ -94,6 +94,9 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
             onNavigateToReceiptVault = { navController.navigate(NavScreen.ReceiptVault.route) },
             onNavigateToRamadan = { navController.navigate(NavScreen.Ramadan.route) },
             onNavigateToDiagnostics = { navController.navigate(NavScreen.Diagnostics.route) },
+            onNavigateToLedgerUncategorized = {
+                navController.navigate(NavScreen.Ledger.createRoute(uncategorized = true))
+            },
             onError = { viewModel.reportError(it) }
         )
     }
@@ -116,6 +119,10 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
         val privacyMode by viewModel.privacyMode.collectAsStateWithLifecycle()
         val activeBookName = remember(activeLedgerBooks, activeLedgerId) {
             activeLedgerBooks.firstOrNull { it.id == activeLedgerId }?.name
+        }
+        val forecastScenarios by viewModel.forecastScenarios.collectAsStateWithLifecycle()
+        val scopedScenarios = remember(forecastScenarios, activeLedgerId) {
+            forecastScenarios.filter { it.ledgerId == activeLedgerId || it.ledgerId == 1L }
         }
         com.example.ui.screens.CashflowForecastScreen(
             startingBalancePaisa = totalBalance,
@@ -149,12 +156,29 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
                     startDateEpochMs = startDateEpochMs,
                     note = note
                 )
-            }
+            },
+            savedScenarios = scopedScenarios,
+            onSaveScenario = { name, delayDays, bonusPaisa, bonusDay, expPaisa, expDay ->
+                viewModel.saveForecastScenario(
+                    name = name,
+                    ledgerId = activeLedgerId,
+                    delayKametiDays = delayDays,
+                    bonusIncomePaisa = bonusPaisa,
+                    bonusDayOffset = bonusDay,
+                    oneTimeExpensePaisa = expPaisa,
+                    oneTimeExpenseDayOffset = expDay
+                )
+            },
+            onDeleteScenario = { sc -> viewModel.deleteForecastScenario(sc) }
         )
     }
 
     composable(NavScreen.ReceiptVault.route) {
         val receipts by viewModel.allReceipts.collectAsStateWithLifecycle()
+        val serviceLogs by viewModel.allReceiptServiceLogs.collectAsStateWithLifecycle()
+        val serviceLogsByReceiptId = remember(serviceLogs) {
+            serviceLogs.groupBy { it.receiptId }
+        }
         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
         val context = androidx.compose.ui.platform.LocalContext.current
         com.example.ui.screens.ReceiptVaultScreen(
@@ -187,6 +211,16 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
                     .onFailure { viewModel.reportError("Could not export warranty CSV: ${it.message}") }
             },
             transactionsById = remember(transactions) { transactions.associate { it.transaction.id to it.transaction } },
+            serviceLogsByReceiptId = serviceLogsByReceiptId,
+            onAddServiceLog = { receiptId, status, note, costPaisa ->
+                viewModel.addReceiptServiceLog(
+                    receiptId = receiptId,
+                    status = status,
+                    note = note,
+                    costPaisa = costPaisa
+                )
+            },
+            onDeleteServiceLog = { log -> viewModel.deleteReceiptServiceLog(log) },
             onNavigateBack = { navController.safePopBackStack() }
         )
     }
@@ -366,6 +400,8 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
         val accounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
         val categories by viewModel.allCategories.collectAsStateWithLifecycle()
         val csvDriftThresholdPercent by viewModel.csvDriftThresholdPercent.collectAsStateWithLifecycle()
+        val categoryDriftThresholds by viewModel.categoryDriftThresholds.collectAsStateWithLifecycle()
+        val subscriptionPriceLogs by viewModel.subscriptionPriceLogs.collectAsStateWithLifecycle()
         com.example.ui.screens.RecurringRulesScreen(
             rules = rules,
             accounts = accounts,
@@ -390,7 +426,12 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
             },
             onNavigateBack = { navController.safePopBackStack() },
             driftThresholdPercent = csvDriftThresholdPercent,
-            onSelectDriftThreshold = { viewModel.setCsvDriftThresholdPercent(it) }
+            onSelectDriftThreshold = { viewModel.setCsvDriftThresholdPercent(it) },
+            categoryDriftThresholds = categoryDriftThresholds,
+            onSetCategoryDriftThreshold = { catId, pct ->
+                viewModel.setCategoryDriftThreshold(catId, pct)
+            },
+            priceLogs = subscriptionPriceLogs
         )
     }
 
@@ -456,6 +497,12 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
         val backupReminderSnoozeUntil by viewModel.backupReminderSnoozeUntilEpochMs.collectAsStateWithLifecycle()
         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
         val pinnedWalletIds by viewModel.pinnedWalletIds.collectAsStateWithLifecycle()
+        val safeToSpendEnabled by viewModel.safeToSpendEnabled.collectAsStateWithLifecycle()
+        val safeToSpendIncludeBills by viewModel.safeToSpendIncludeBills.collectAsStateWithLifecycle()
+        val safeToSpendBufferPercent by viewModel.safeToSpendBufferPercent.collectAsStateWithLifecycle()
+        val zakatAutoSyncAssets by viewModel.zakatAutoSyncAssets.collectAsStateWithLifecycle()
+        val rememberLedgerFilters by viewModel.rememberLedgerFilters.collectAsStateWithLifecycle()
+        val csvDriftThresholdPercent by viewModel.csvDriftThresholdPercent.collectAsStateWithLifecycle()
 
         SettingsScreen(
             accounts = accountsWithBalances,
@@ -479,6 +526,18 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
             maskedWalletIds = maskedWalletIds,
             quietHoursPreset = quietHoursPreset,
             quietHoursBypassPrayer = quietHoursBypassPrayer,
+            safeToSpendEnabled = safeToSpendEnabled,
+            safeToSpendIncludeBills = safeToSpendIncludeBills,
+            safeToSpendBufferPercent = safeToSpendBufferPercent,
+            zakatAutoSyncAssets = zakatAutoSyncAssets,
+            rememberLedgerFilters = rememberLedgerFilters,
+            csvDriftThresholdPercent = csvDriftThresholdPercent,
+            onSafeToSpendEnabledChange = { viewModel.setSafeToSpendEnabled(it) },
+            onSafeToSpendIncludeBillsChange = { viewModel.setSafeToSpendIncludeBills(it) },
+            onSafeToSpendBufferPercentChange = { viewModel.setSafeToSpendBufferPercent(it) },
+            onZakatAutoSyncAssetsChange = { viewModel.setZakatAutoSyncAssets(it) },
+            onRememberLedgerFiltersChange = { viewModel.setRememberLedgerFilters(it) },
+            onCsvDriftThresholdChange = { viewModel.setCsvDriftThresholdPercent(it) },
             onThemeModeChange = { viewModel.setThemeMode(it) },
             onAmoledModeChange = { viewModel.setAmoledMode(it) },
             onAccentPresetChange = { viewModel.setAccentPreset(it) },

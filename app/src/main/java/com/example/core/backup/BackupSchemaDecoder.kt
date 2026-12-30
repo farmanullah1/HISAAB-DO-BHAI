@@ -76,9 +76,13 @@ suspend fun HisaabDatabase.restoreAllDataFromJson(root: JSONObject) {
     dao.clearAllImportFingerprints()
     dao.clearAllAuditLogs()
     dao.clearAllReceipts()
+    dao.clearAllTransactionSplits()
     dao.clearAllTransactions()
+    dao.clearAllAutoCategoryRules()
+    dao.clearAllSubscriptionPriceLogs()
     dao.clearAllRecurringOccurrences()
     dao.clearAllRecurringRules()
+    dao.clearAllPhysicalAssets()
     dao.clearAllKarzInstallments()
     dao.clearAllDebtEvents()
     dao.clearAllDebts()
@@ -99,6 +103,8 @@ suspend fun HisaabDatabase.restoreAllDataFromJson(root: JSONObject) {
     dao.clearAllRamadanPlans()
     dao.clearAllCsvMappingProfiles()
     dao.clearAllFxRateSnapshots()
+    dao.clearAllReceiptServiceLogs()
+    dao.clearAllForecastScenarios()
     dao.clearAllLedgerBooks()
 
     val now = System.currentTimeMillis()
@@ -780,6 +786,135 @@ suspend fun HisaabDatabase.restoreAllDataFromJson(root: JSONObject) {
                     epochDay = obj.optLong("epochDay", now / 86_400_000L),
                     note = obj.optString("note", ""),
                     createdAtEpochMs = obj.optLong("createdAtEpochMs", now)
+                )
+            )
+        }
+    }
+
+    // 15. Restore Receipt Service Logs (v13)
+    root.optJSONArray("receiptServiceLogs")?.let { logs ->
+        for (i in 0 until logs.length()) {
+            val obj = logs.getJSONObject(i)
+            val receiptId = obj.optLong("receiptId", 0L)
+            if (receiptId <= 0L) continue
+            dao.insertReceiptServiceLog(
+                com.example.data.model.ReceiptServiceLogEntity(
+                    id = obj.optLong("id", 0L),
+                    receiptId = receiptId,
+                    epochDay = obj.optLong("epochDay", now / 86_400_000L),
+                    status = obj.optString("status", "SERVICED"),
+                    note = obj.optString("note", ""),
+                    costPaisa = obj.optLong("costPaisa", 0L).coerceAtLeast(0L),
+                    createdAtEpochMs = obj.optLong("createdAtEpochMs", now)
+                )
+            )
+        }
+    }
+
+    // 16. Restore Saved Forecast Scenarios (v13)
+    root.optJSONArray("forecastScenarios")?.let { scenarios ->
+        for (i in 0 until scenarios.length()) {
+            val obj = scenarios.getJSONObject(i)
+            val name = obj.optString("name", "").trim()
+            if (name.isEmpty()) continue
+            dao.insertForecastScenario(
+                com.example.data.model.ForecastScenarioEntity(
+                    id = obj.optLong("id", 0L),
+                    name = name.take(36),
+                    ledgerId = obj.optLong("ledgerId", 1L).coerceAtLeast(1L),
+                    delayKametiDays = obj.optInt("delayKametiDays", 0).coerceIn(0, 90),
+                    bonusIncomePaisa = obj.optLong("bonusIncomePaisa", 0L).coerceAtLeast(0L),
+                    bonusDayOffset = obj.optInt("bonusDayOffset", 15).coerceIn(0, 90),
+                    oneTimeExpensePaisa = obj.optLong("oneTimeExpensePaisa", 0L).coerceAtLeast(0L),
+                    oneTimeExpenseDayOffset = obj.optInt("oneTimeExpenseDayOffset", 10).coerceIn(0, 90),
+                    createdAtEpochMs = obj.optLong("createdAtEpochMs", now)
+                )
+            )
+        }
+    }
+
+    // 17. Restore Unified Auto-Categorization Rules (v14)
+    root.optJSONArray("autoCategoryRules")?.let { rules ->
+        for (i in 0 until rules.length()) {
+            val obj = rules.getJSONObject(i)
+            val pattern = obj.optString("merchantPattern", "").trim()
+            val categoryId = obj.optLong("categoryId", 0L)
+            if (pattern.isEmpty() || categoryId <= 0L) continue
+            dao.insertAutoCategoryRule(
+                com.example.data.model.AutoCategoryRuleEntity(
+                    id = obj.optLong("id", 0L),
+                    merchantPattern = pattern.take(80),
+                    matchMode = obj.optString("matchMode", com.example.data.model.AutoCategoryRuleEntity.MATCH_CONTAINS),
+                    categoryId = categoryId,
+                    transactionType = obj.optString("transactionType", com.example.data.model.AutoCategoryRuleEntity.TYPE_EXPENSE),
+                    priority = obj.optInt("priority", 100).coerceIn(1, 999),
+                    isEnabled = obj.optBoolean("isEnabled", true),
+                    createdAtEpochMs = obj.optLong("createdAtEpochMs", now)
+                )
+            )
+        }
+    }
+
+    // 18. Restore Multi-Category Transaction Splits (v14)
+    root.optJSONArray("transactionSplits")?.let { splits ->
+        for (i in 0 until splits.length()) {
+            val obj = splits.getJSONObject(i)
+            val txId = obj.optLong("transactionId", 0L)
+            val categoryId = obj.optLong("categoryId", 0L)
+            val amount = obj.optLong("amountPaisa", 0L)
+            if (txId <= 0L || categoryId <= 0L || amount <= 0L) continue
+            dao.insertTransactionSplit(
+                com.example.data.model.TransactionSplitEntity(
+                    id = obj.optLong("id", 0L),
+                    transactionId = txId,
+                    categoryId = categoryId,
+                    amountPaisa = amount,
+                    note = obj.optString("note", "").take(120)
+                )
+            )
+        }
+    }
+
+    // 19. Restore Physical Assets (v15)
+    root.optJSONArray("physicalAssets")?.let { assets ->
+        for (i in 0 until assets.length()) {
+            val obj = assets.getJSONObject(i)
+            val name = obj.optString("name", "").trim()
+            if (name.isEmpty()) continue
+            dao.insertPhysicalAsset(
+                com.example.data.model.PhysicalAssetEntity(
+                    id = obj.optLong("id", 0L),
+                    name = name.take(80),
+                    category = obj.optString("category", com.example.data.model.PhysicalAssetEntity.CATEGORY_GOLD),
+                    quantityMg = obj.optLong("quantityMg", 0L).coerceAtLeast(0L),
+                    unit = obj.optString("unit", com.example.data.model.PhysicalAssetEntity.UNIT_GRAM),
+                    purityKarat = obj.optInt("purityKarat", 24).coerceIn(1, 100),
+                    ratePerGramPaisa = obj.optLong("ratePerGramPaisa", 0L).coerceAtLeast(0L),
+                    estimatedTotalPaisa = obj.optLong("estimatedTotalPaisa", 0L).coerceAtLeast(0L),
+                    isZakatable = obj.optBoolean("isZakatable", true),
+                    note = obj.optString("note", "").take(200),
+                    archived = obj.optBoolean("archived", false),
+                    updatedAtEpochMs = obj.optLong("updatedAtEpochMs", now)
+                )
+            )
+        }
+    }
+
+    // 20. Restore Subscription Price-Hike Logs (v15)
+    root.optJSONArray("subscriptionPriceLogs")?.let { logs ->
+        for (i in 0 until logs.length()) {
+            val obj = logs.getJSONObject(i)
+            val ruleId = obj.optLong("recurringRuleId", 0L)
+            if (ruleId <= 0L) continue
+            dao.insertSubscriptionPriceLog(
+                com.example.data.model.SubscriptionPriceLogEntity(
+                    id = obj.optLong("id", 0L),
+                    recurringRuleId = ruleId,
+                    previousAmountPaisa = obj.optLong("previousAmountPaisa", 0L).coerceAtLeast(0L),
+                    newAmountPaisa = obj.optLong("newAmountPaisa", 0L).coerceAtLeast(0L),
+                    effectiveEpochMs = obj.optLong("effectiveEpochMs", now),
+                    source = obj.optString("source", com.example.data.model.SubscriptionPriceLogEntity.SOURCE_MANUAL),
+                    note = obj.optString("note", "").take(160)
                 )
             )
         }

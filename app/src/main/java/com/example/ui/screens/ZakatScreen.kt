@@ -60,6 +60,8 @@ fun ZakatScreen(
     val zakatCalculations by viewModel.zakatCalculations.collectAsStateWithLifecycle()
     val totalBalancePaisa by viewModel.totalBalancePaisa.collectAsStateWithLifecycle()
     val karzSummary by viewModel.karzSummary.collectAsStateWithLifecycle()
+    val physicalAssets by viewModel.physicalAssets.collectAsStateWithLifecycle()
+    val zakatAutoSyncAssets by viewModel.zakatAutoSyncAssets.collectAsStateWithLifecycle()
 
     val zakatProgress = remember(zakatCalculations, charityRecords) {
         ZakatProgressCalculator.calculate(zakatCalculations, charityRecords)
@@ -161,6 +163,8 @@ fun ZakatScreen(
                         zakatProgress = zakatProgress,
                         recentCalculations = recentCalculations,
                         comparisonPoints = comparisonPoints,
+                        physicalAssets = physicalAssets,
+                        autoSyncAssets = zakatAutoSyncAssets,
                         onSaveSnapshot = { calculation ->
                             viewModel.saveZakatCalculation(calculation)
                         },

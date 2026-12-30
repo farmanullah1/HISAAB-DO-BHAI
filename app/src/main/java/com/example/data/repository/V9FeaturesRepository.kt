@@ -8,6 +8,7 @@ import com.example.data.database.HisaabDao
 import com.example.data.database.HisaabDatabase
 import com.example.data.model.AuditLogEntity
 import com.example.data.model.CsvMappingProfileEntity
+import com.example.data.model.ForecastScenarioEntity
 import com.example.data.model.FxRateSnapshotEntity
 import com.example.data.model.ImportFingerprintEntity
 import com.example.data.model.LedgerBookEntity
@@ -17,72 +18,53 @@ import com.example.data.model.QadaPrayerType
 import com.example.data.model.RamadanDailyLogEntity
 import com.example.data.model.RamadanPlanEntity
 import com.example.data.model.ReceiptAttachmentEntity
+import com.example.data.model.ReceiptServiceLogEntity
 import com.example.data.model.ReservedAmountEntity
 import com.example.data.model.TransactionEntity
 import com.example.data.model.TransactionType
-import com.example.data.model.UserReminderEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 
+/**
+ * Slim facade uniting [LedgerBookRepository], [FxReceiptRepository],
+ * [ForecastScenarioRepository], plus payday, Qada, Ramadan, and CSV import workflows.
+ */
 class V9FeaturesRepository(
     private val dao: HisaabDao,
     private val dbProvider: () -> HisaabDatabase
 ) {
-    val activeLedgerBooks: Flow<List<LedgerBookEntity>> = dao.getActiveLedgerBooksFlow()
-    val allLedgerBooks: Flow<List<LedgerBookEntity>> = dao.getAllLedgerBooksFlow()
+    val ledgerBooks = LedgerBookRepository(dao, dbProvider)
+    val fxReceipts = FxReceiptRepository(dao, dbProvider)
+    val forecastScenariosRepo = ForecastScenarioRepository(dao)
+    val smartRulesRepo = SmartRulesRepository(dao)
+    val transactionSplitsRepo = TransactionSplitsRepository(dao, dbProvider)
+
+    val activeLedgerBooks: Flow<List<LedgerBookEntity>> = ledgerBooks.activeLedgerBooks
+    val allLedgerBooks: Flow<List<LedgerBookEntity>> = ledgerBooks.allLedgerBooks
     val paydayRules: Flow<List<PaydayRuleEntity>> = dao.getAllPaydayRulesFlow()
     val qadaLogs: Flow<List<QadaPrayerLogEntity>> = dao.getAllQadaLogsFlow()
     val ramadanPlans: Flow<List<RamadanPlanEntity>> = dao.getAllRamadanPlansFlow()
     val ramadanDailyLogs: Flow<List<RamadanDailyLogEntity>> = dao.getAllRamadanDailyLogsFlow()
     val csvMappingProfiles: Flow<List<CsvMappingProfileEntity>> = dao.getAllCsvMappingProfilesFlow()
-    val allReceipts: Flow<List<ReceiptAttachmentEntity>> = dao.getAllReceiptsFlow()
-    val fxRateSnapshots: Flow<List<FxRateSnapshotEntity>> = dao.getAllFxRateSnapshotsFlow()
+    val allReceipts: Flow<List<ReceiptAttachmentEntity>> = fxReceipts.allReceipts
+    val fxRateSnapshots: Flow<List<FxRateSnapshotEntity>> = fxReceipts.fxRateSnapshots
+    val allReceiptServiceLogs: Flow<List<ReceiptServiceLogEntity>> = fxReceipts.allReceiptServiceLogs
+    val forecastScenarios: Flow<List<ForecastScenarioEntity>> = forecastScenariosRepo.scenarios
 
-    suspend fun createLedgerBook(name: String, iconKey: String, colorHex: String): Long = withContext(Dispatchers.IO) {
-        val clean = name.trim().take(32)
-        require(clean.isNotEmpty()) { "Book name cannot be empty" }
-        val existingCount = dao.getAllLedgerBooksOnce().size
-        dao.insertLedgerBook(
-            LedgerBookEntity(
-                name = clean,
-                iconKey = iconKey,
-                colorHex = colorHex,
-                sortOrder = existingCount,
-                isDefault = false,
-                archived = false
-            )
-        )
-    }
+    suspend fun createLedgerBook(name: String, iconKey: String, colorHex: String): Long =
+        ledgerBooks.createLedgerBook(name, iconKey, colorHex)
 
-    suspend fun renameLedgerBook(book: LedgerBookEntity, newName: String) = withContext(Dispatchers.IO) {
-        val clean = newName.trim().take(32)
-        if (clean.isEmpty()) return@withContext
-        dao.updateLedgerBook(book.copy(name = clean))
-    }
+    suspend fun renameLedgerBook(book: LedgerBookEntity, newName: String) =
+        ledgerBooks.renameLedgerBook(book, newName)
 
-    suspend fun updateLedgerBookDetails(
-        book: LedgerBookEntity,
-        name: String,
-        iconKey: String,
-        colorHex: String
-    ) = withContext(Dispatchers.IO) {
-        val clean = name.trim().take(32)
-        require(clean.isNotEmpty()) { "Book name cannot be empty" }
-        dao.updateLedgerBook(book.copy(name = clean, iconKey = iconKey, colorHex = colorHex))
-    }
+    suspend fun updateLedgerBookDetails(book: LedgerBookEntity, name: String, iconKey: String, colorHex: String) =
+        ledgerBooks.updateLedgerBookDetails(book, name, iconKey, colorHex)
 
-    suspend fun setLedgerBookArchived(book: LedgerBookEntity, archived: Boolean): Boolean = withContext(Dispatchers.IO) {
-        if (book.isDefault) return@withContext false
-        if (archived) {
-            val activeCount = dao.getAllLedgerBooksOnce().count { !it.archived }
-            if (activeCount <= 1) return@withContext false
-        }
-        dao.updateLedgerBook(book.copy(archived = archived))
-        true
-    }
+    suspend fun setLedgerBookArchived(book: LedgerBookEntity, archived: Boolean): Boolean =
+        ledgerBooks.setLedgerBookArchived(book, archived)
 
     suspend fun savePaydayRule(rule: PaydayRuleEntity): Long = withContext(Dispatchers.IO) {
         dao.insertPaydayRule(rule)
@@ -205,45 +187,51 @@ class V9FeaturesRepository(
         alertLeadDays: Int = receipt.warrantyAlertLeadDays,
         claimStatus: String = receipt.warrantyClaimStatus,
         serviceLogNote: String = receipt.serviceLogNote
-    ) = withContext(Dispatchers.IO) {
-        val safeLead = if (alertLeadDays in setOf(7, 14, 30)) alertLeadDays else 14
-        val validStatuses = setOf("ACTIVE", "CLAIMED", "REPLACED", "EXPIRED")
-        val safeStatus = claimStatus.trim().uppercase().takeIf { it in validStatuses } ?: "ACTIVE"
-        val safeLog = serviceLogNote.trim().take(500)
-        val db = dbProvider()
-        db.withTransaction {
-            var reminderId = receipt.linkedReminderId
-            if (reminderEnabled && expiryEpochDay != null) {
-                val reminderDay = (expiryEpochDay - safeLead).coerceAtLeast(LocalDate.now().toEpochDay())
-                val title = "Warranty (${safeLead}d alert): ${itemName?.trim().takeUnless { it.isNullOrBlank() } ?: "Receipt #${receipt.transactionId}"}"
-                if (reminderId != null) {
-                    val existing = dao.getReminderById(reminderId)
-                    if (existing != null) {
-                        dao.updateReminder(existing.copy(title = title, dateEpochDay = reminderDay, done = false))
-                    } else {
-                        reminderId = dao.insertReminder(UserReminderEntity(title = title, dateEpochDay = reminderDay))
-                    }
-                } else {
-                    reminderId = dao.insertReminder(UserReminderEntity(title = title, dateEpochDay = reminderDay))
-                }
-            } else if (reminderId != null) {
-                dao.deleteReminderById(reminderId)
-                reminderId = null
-            }
-            dao.updateReceiptAttachment(
-                receipt.copy(
-                    warrantyItemName = itemName?.trim()?.takeIf { it.isNotEmpty() },
-                    vendorName = vendorName?.trim()?.takeIf { it.isNotEmpty() },
-                    warrantyExpiryEpochDay = expiryEpochDay,
-                    warrantyReminderEnabled = reminderEnabled && expiryEpochDay != null,
-                    linkedReminderId = reminderId,
-                    warrantyAlertLeadDays = safeLead,
-                    warrantyClaimStatus = safeStatus,
-                    serviceLogNote = safeLog
-                )
-            )
-        }
-    }
+    ) = fxReceipts.updateReceiptWarranty(
+        receipt = receipt,
+        itemName = itemName,
+        vendorName = vendorName,
+        expiryEpochDay = expiryEpochDay,
+        reminderEnabled = reminderEnabled,
+        alertLeadDays = alertLeadDays,
+        claimStatus = claimStatus,
+        serviceLogNote = serviceLogNote
+    )
+
+    fun getServiceLogsForReceipt(receiptId: Long): Flow<List<ReceiptServiceLogEntity>> =
+        fxReceipts.getServiceLogsForReceipt(receiptId)
+
+    suspend fun addReceiptServiceLog(
+        receiptId: Long,
+        epochDay: Long = LocalDate.now().toEpochDay(),
+        status: String,
+        note: String,
+        costPaisa: Long = 0L
+    ): Long = fxReceipts.addReceiptServiceLog(receiptId, epochDay, status, note, costPaisa)
+
+    suspend fun deleteReceiptServiceLog(log: ReceiptServiceLogEntity) =
+        fxReceipts.deleteReceiptServiceLog(log)
+
+    suspend fun saveForecastScenario(
+        name: String,
+        ledgerId: Long,
+        delayKametiDays: Int,
+        bonusIncomePaisa: Long,
+        bonusDayOffset: Int,
+        oneTimeExpensePaisa: Long,
+        oneTimeExpenseDayOffset: Int
+    ): Long = forecastScenariosRepo.saveScenario(
+        name = name,
+        ledgerId = ledgerId,
+        delayKametiDays = delayKametiDays,
+        bonusIncomePaisa = bonusIncomePaisa,
+        bonusDayOffset = bonusDayOffset,
+        oneTimeExpensePaisa = oneTimeExpensePaisa,
+        oneTimeExpenseDayOffset = oneTimeExpenseDayOffset
+    )
+
+    suspend fun deleteForecastScenario(scenario: ForecastScenarioEntity) =
+        forecastScenariosRepo.deleteScenario(scenario)
 
     suspend fun getExistingFingerprints(): Set<String> = withContext(Dispatchers.IO) {
         dao.getAllImportFingerprintsOnce().mapTo(HashSet()) { it.fingerprint }
@@ -252,8 +240,8 @@ class V9FeaturesRepository(
     suspend fun commitCsvImport(
         rows: List<ParsedCsvRow>,
         accountId: Long,
-        defaultExpenseCategoryId: Long,
-        defaultIncomeCategoryId: Long,
+        defaultExpenseCategoryId: Long?,
+        defaultIncomeCategoryId: Long?,
         ledgerId: Long
     ): Int = withContext(Dispatchers.IO) {
         if (rows.isEmpty()) return@withContext 0
@@ -263,15 +251,19 @@ class V9FeaturesRepository(
             val acc = dao.getAccountById(accountId)
                 ?: throw IllegalStateException("Selected wallet does not exist")
             val now = System.currentTimeMillis()
+            val rules = dao.getAllAutoCategoryRulesOnce()
             rows.forEach { row ->
                 if (row.isDuplicate || row.amountPaisa <= 0L) return@forEach
                 if (dao.hasFingerprint(row.fingerprint)) return@forEach
+                val matchedCatId = com.example.core.finance.AutoCategoryMatcher
+                    .match(row.description, row.type, rules)
+                    ?.categoryId
                 val tx = when (row.type) {
                     TransactionType.INCOME -> TransactionEntity(
                         type = TransactionType.INCOME,
                         amountPaisa = row.amountPaisa,
                         toAccountId = acc.id,
-                        categoryId = defaultIncomeCategoryId,
+                        categoryId = matchedCatId ?: defaultIncomeCategoryId,
                         note = row.description.take(180),
                         sourceType = "CSV_IMPORT",
                         dateEpochMs = row.dateEpochMs,
@@ -284,7 +276,7 @@ class V9FeaturesRepository(
                         type = TransactionType.EXPENSE,
                         amountPaisa = row.amountPaisa,
                         fromAccountId = acc.id,
-                        categoryId = defaultExpenseCategoryId,
+                        categoryId = matchedCatId ?: defaultExpenseCategoryId,
                         note = row.description.take(180),
                         sourceType = "CSV_IMPORT",
                         dateEpochMs = row.dateEpochMs,
@@ -324,213 +316,39 @@ class V9FeaturesRepository(
         fxRateMicros: Long,
         epochDay: Long = LocalDate.now().toEpochDay(),
         note: String = ""
-    ): Long = withContext(Dispatchers.IO) {
-        val code = currencyCode.trim().uppercase().take(8)
-        require(code.isNotEmpty() && code != "PKR") { "Select a foreign currency code" }
-        require(fxRateMicros > 0L) { "FX rate must be greater than zero" }
-        dao.insertFxRateSnapshot(
-            FxRateSnapshotEntity(
-                currencyCode = code,
-                rateMicros = fxRateMicros,
-                epochDay = epochDay,
-                note = note.trim().take(120)
-            )
-        )
-    }
+    ): Long = fxReceipts.logFxRateSnapshot(currencyCode, fxRateMicros, epochDay, note)
 
     suspend fun updateFxRateSnapshot(
         snapshot: FxRateSnapshotEntity,
         fxRateMicros: Long,
         epochDay: Long,
         note: String
-    ) = withContext(Dispatchers.IO) {
-        require(fxRateMicros > 0L) { "FX rate must be greater than zero" }
-        dao.updateFxRateSnapshot(
-            snapshot.copy(
-                rateMicros = fxRateMicros,
-                epochDay = epochDay,
-                note = note.trim().take(120)
-            )
-        )
-    }
+    ) = fxReceipts.updateFxRateSnapshot(snapshot, fxRateMicros, epochDay, note)
 
-    suspend fun deleteFxRateSnapshot(snapshot: FxRateSnapshotEntity) = withContext(Dispatchers.IO) {
-        dao.deleteFxRateSnapshot(snapshot)
-    }
+    suspend fun deleteFxRateSnapshot(snapshot: FxRateSnapshotEntity) =
+        fxReceipts.deleteFxRateSnapshot(snapshot)
 
-    suspend fun importFxRateSnapshots(csvText: String): Int = withContext(Dispatchers.IO) {
-        val parsed = com.example.core.finance.FxRateHistoryCalculator.parseCsv(csvText)
-        if (parsed.isEmpty()) return@withContext 0
-        val db = dbProvider()
-        var inserted = 0
-        db.withTransaction {
-            val existingKeys = dao.getAllFxRateSnapshotsOnce()
-                .mapTo(HashSet()) { Triple(it.currencyCode.uppercase(), it.epochDay, it.rateMicros) }
-            parsed.forEach { snap ->
-                val key = Triple(snap.currencyCode.uppercase(), snap.epochDay, snap.rateMicros)
-                if (existingKeys.add(key)) {
-                    dao.insertFxRateSnapshot(snap)
-                    inserted++
-                }
-            }
-        }
-        inserted
-    }
+    suspend fun importFxRateSnapshots(csvText: String): Int =
+        fxReceipts.importFxRateSnapshots(csvText)
 
     suspend fun batchUpdateTransactionCategory(ids: Set<Long>, categoryId: Long): Int =
-        batchUpdateTransactionCategoryWithUndo(ids, categoryId).size
+        ledgerBooks.batchUpdateTransactionCategoryWithUndo(ids, categoryId).size
 
-    suspend fun batchUpdateTransactionCategoryWithUndo(ids: Set<Long>, categoryId: Long): Map<Long, Long?> = withContext(Dispatchers.IO) {
-        if (ids.isEmpty()) return@withContext emptyMap()
-        val db = dbProvider()
-        val previousCategories = linkedMapOf<Long, Long?>()
-        db.withTransaction {
-            val category = dao.getCategoryById(categoryId)
-                ?: throw IllegalStateException("Selected category no longer exists")
-            val targetType = when (category.type) {
-                com.example.data.model.CategoryType.INCOME -> TransactionType.INCOME
-                com.example.data.model.CategoryType.EXPENSE -> TransactionType.EXPENSE
-            }
-            val now = System.currentTimeMillis()
-            val selectedRows = dao.getTransactionsByIdsOnce(ids.toList())
-            selectedRows.forEach { row ->
-                if (row.type == targetType && row.voidedAtEpochMs == null && row.categoryId != category.id) {
-                    previousCategories[row.id] = row.categoryId
-                }
-            }
-            if (previousCategories.isNotEmpty()) {
-                dao.batchUpdateTransactionCategoryByType(
-                    ids = previousCategories.keys.toList(),
-                    categoryId = category.id,
-                    expectedType = targetType,
-                    updatedAtEpochMs = now
-                )
-                dao.insertAuditLog(
-                    AuditLogEntity(
-                        entityType = "TXN_BATCH",
-                        entityId = category.id,
-                        action = "REASSIGN_CATEGORY",
-                        amountPaisa = previousCategories.size.toLong(),
-                        createdAtEpochMs = now
-                    )
-                )
-            }
-        }
-        previousCategories
-    }
+    suspend fun batchUpdateTransactionCategoryWithUndo(ids: Set<Long>, categoryId: Long): Map<Long, Long?> =
+        ledgerBooks.batchUpdateTransactionCategoryWithUndo(ids, categoryId)
 
-    suspend fun restoreTransactionCategories(previousByTxId: Map<Long, Long?>): Int = withContext(Dispatchers.IO) {
-        if (previousByTxId.isEmpty()) return@withContext 0
-        val db = dbProvider()
-        var restored = 0
-        val now = System.currentTimeMillis()
-        db.withTransaction {
-            previousByTxId.forEach { (txId, oldCatId) ->
-                restored += dao.updateTransactionCategoryById(txId, oldCatId, now)
-            }
-            if (restored > 0) {
-                dao.insertAuditLog(
-                    AuditLogEntity(
-                        entityType = "TXN_BATCH",
-                        entityId = 0L,
-                        action = "UNDO_CATEGORY",
-                        amountPaisa = restored.toLong(),
-                        createdAtEpochMs = now
-                    )
-                )
-            }
-        }
-        restored
-    }
+    suspend fun restoreTransactionCategories(previousByTxId: Map<Long, Long?>): Int =
+        ledgerBooks.restoreTransactionCategories(previousByTxId)
 
     suspend fun moveTransactionsToLedger(ids: Set<Long>, targetLedgerId: Long): Int =
-        moveTransactionsToLedgerWithUndo(ids, targetLedgerId).size
+        ledgerBooks.moveTransactionsToLedgerWithUndo(ids, targetLedgerId).size
 
-    /**
-     * Moves selected transactions (and any paired transfer legs sharing [TransactionEntity.transferId])
-     * to [targetLedgerId], returning a map of `txId -> previousLedgerId` for every moved row so
-     * the caller can offer an exact Undo action.
-     */
-    suspend fun moveTransactionsToLedgerWithUndo(ids: Set<Long>, targetLedgerId: Long): Map<Long, Long> = withContext(Dispatchers.IO) {
-        if (ids.isEmpty()) return@withContext emptyMap()
-        val db = dbProvider()
-        val previousByTxId = linkedMapOf<Long, Long>()
-        db.withTransaction {
-            val targetBook = dao.getLedgerBookById(targetLedgerId)
-                ?: throw IllegalStateException("Target ledger book no longer exists")
-            val idList = ids.toList()
-            val selectedRows = dao.getTransactionsByIdsOnce(idList)
-            if (selectedRows.isEmpty()) return@withTransaction
-            val transferIds = selectedRows.mapNotNull { it.transferId?.takeIf(String::isNotBlank) }.distinct()
-            val pairedRows = if (transferIds.isNotEmpty()) {
-                dao.getTransactionsByTransferIdsOnce(transferIds)
-            } else {
-                emptyList()
-            }
-            val allRows = (selectedRows + pairedRows).distinctBy { it.id }
-            val toMove = allRows.filter { it.ledgerId != targetBook.id }
-            if (toMove.isEmpty()) return@withTransaction
-            toMove.forEach { previousByTxId[it.id] = it.ledgerId }
+    suspend fun moveTransactionsToLedgerWithUndo(ids: Set<Long>, targetLedgerId: Long): Map<Long, Long> =
+        ledgerBooks.moveTransactionsToLedgerWithUndo(ids, targetLedgerId)
 
-            dao.moveTransactionsToLedger(idList, targetBook.id)
-            if (transferIds.isNotEmpty()) {
-                dao.moveTransferPairsToLedger(transferIds, targetBook.id)
-            }
-            dao.insertAuditLog(
-                AuditLogEntity(
-                    entityType = "LEDGER_MOVE",
-                    entityId = targetBook.id,
-                    action = "MOVE_TXNS",
-                    amountPaisa = previousByTxId.size.toLong(),
-                    createdAtEpochMs = System.currentTimeMillis()
-                )
-            )
-        }
-        previousByTxId
-    }
+    suspend fun restoreTransactionLedgers(previousByTxId: Map<Long, Long>): Int =
+        ledgerBooks.restoreTransactionLedgers(previousByTxId)
 
-    suspend fun restoreTransactionLedgers(previousByTxId: Map<Long, Long>): Int = withContext(Dispatchers.IO) {
-        if (previousByTxId.isEmpty()) return@withContext 0
-        val db = dbProvider()
-        var restored = 0
-        val now = System.currentTimeMillis()
-        db.withTransaction {
-            previousByTxId.forEach { (txId, prevLedgerId) ->
-                restored += dao.updateTransactionLedgerById(txId, prevLedgerId, now)
-            }
-            if (restored > 0) {
-                dao.insertAuditLog(
-                    AuditLogEntity(
-                        entityType = "LEDGER_MOVE",
-                        entityId = 0L,
-                        action = "UNDO_MOVE_TXNS",
-                        amountPaisa = restored.toLong(),
-                        createdAtEpochMs = now
-                    )
-                )
-            }
-        }
-        restored
-    }
-
-    suspend fun moveAccountsToLedger(accountIds: Set<Long>, targetLedgerId: Long): Int = withContext(Dispatchers.IO) {
-        if (accountIds.isEmpty()) return@withContext 0
-        val db = dbProvider()
-        var moved = 0
-        db.withTransaction {
-            val targetBook = dao.getLedgerBookById(targetLedgerId)
-                ?: throw IllegalStateException("Target ledger book no longer exists")
-            moved = dao.moveAccountsToLedger(accountIds.toList(), targetBook.id)
-            dao.insertAuditLog(
-                AuditLogEntity(
-                    entityType = "LEDGER_MOVE",
-                    entityId = targetBook.id,
-                    action = "MOVE_ACCOUNTS",
-                    amountPaisa = moved.toLong(),
-                    createdAtEpochMs = System.currentTimeMillis()
-                )
-            )
-        }
-        moved
-    }
+    suspend fun moveAccountsToLedger(accountIds: Set<Long>, targetLedgerId: Long): Int =
+        ledgerBooks.moveAccountsToLedger(accountIds, targetLedgerId)
 }

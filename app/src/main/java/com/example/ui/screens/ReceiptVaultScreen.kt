@@ -18,11 +18,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -83,6 +91,9 @@ import com.example.ui.theme.Space
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
+import com.example.data.model.ReceiptServiceLogEntity
+import com.example.ui.theme.LocalMoneyFormat
+
 private enum class WarrantyFilter(val label: String) {
     ALL("All"),
     ACTIVE("Active"),
@@ -91,6 +102,7 @@ private enum class WarrantyFilter(val label: String) {
 }
 
 private val CLAIM_STATUS_OPTIONS = listOf("ACTIVE", "CLAIMED", "REPLACED", "EXPIRED")
+private val SERVICE_LOG_STATUS_OPTIONS = listOf("SERVICED", "CLAIMED", "REPAIRED", "REPLACED", "INSPECTED")
 
 @Composable
 fun ReceiptVaultScreen(
@@ -109,7 +121,10 @@ fun ReceiptVaultScreen(
     onShareClaimCard: ((ReceiptAttachmentEntity) -> Unit)? = null,
     onExportPdfPacket: ((List<ReceiptAttachmentEntity>) -> Unit)? = null,
     onExportCsv: ((List<ReceiptAttachmentEntity>) -> Unit)? = null,
-    transactionsById: Map<Long, com.example.data.model.TransactionEntity> = emptyMap()
+    transactionsById: Map<Long, com.example.data.model.TransactionEntity> = emptyMap(),
+    serviceLogsByReceiptId: Map<Long, List<ReceiptServiceLogEntity>> = emptyMap(),
+    onAddServiceLog: ((receiptId: Long, status: String, note: String, costPaisa: Long) -> Unit)? = null,
+    onDeleteServiceLog: ((ReceiptServiceLogEntity) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
@@ -370,7 +385,8 @@ fun ReceiptVaultScreen(
                                     }
                                     Text(statusText, style = MaterialTheme.typography.labelSmall, color = statusColor, fontWeight = FontWeight.SemiBold)
                                     val claimBadge = receipt.warrantyClaimStatus.uppercase().takeIf { it != "ACTIVE" && it.isNotBlank() }
-                                    if (claimBadge != null || receipt.serviceLogNote.isNotBlank()) {
+                                    val logsForReceipt = serviceLogsByReceiptId[receipt.id].orEmpty()
+                                    if (claimBadge != null || receipt.serviceLogNote.isNotBlank() || logsForReceipt.isNotEmpty()) {
                                         Row(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically
@@ -387,7 +403,31 @@ fun ReceiptVaultScreen(
                                                     }
                                                 )
                                             }
-                                            if (receipt.serviceLogNote.isNotBlank()) {
+                                            if (logsForReceipt.isNotEmpty()) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(Radius.pill))
+                                                        .background(colors.primaryContainer.copy(alpha = 0.7f))
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        .testTag("receipt_service_count_${receipt.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Build,
+                                                        contentDescription = null,
+                                                        tint = colors.onPrimaryContainer,
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                    Text(
+                                                        text = "${logsForReceipt.size} log${if (logsForReceipt.size == 1) "" else "s"}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = colors.onPrimaryContainer
+                                                    )
+                                                }
+                                            }
+                                            if (receipt.serviceLogNote.isNotBlank() && logsForReceipt.isEmpty()) {
                                                 Text(
                                                     text = receipt.serviceLogNote.lines().first().take(36),
                                                     style = MaterialTheme.typography.labelSmall,
@@ -445,8 +485,14 @@ fun ReceiptVaultScreen(
     }
 
     editingReceipt?.let { receipt ->
+        val logsForReceipt = serviceLogsByReceiptId[receipt.id].orEmpty()
         EditWarrantyDialog(
             receipt = receipt,
+            serviceLogs = logsForReceipt,
+            onAddServiceLog = onAddServiceLog?.let { addFn ->
+                { status, note, costPaisa -> addFn(receipt.id, status, note, costPaisa) }
+            },
+            onDeleteServiceLog = onDeleteServiceLog,
             onSave = { item, vendor, expiryDay, remind, leadDays, claimStatus, serviceLog ->
                 onUpdateWarranty(receipt, item, vendor, expiryDay, remind, leadDays, claimStatus, serviceLog)
                 editingReceipt = null
@@ -635,12 +681,17 @@ private fun WarrantyPacketPreviewDialog(
 @Composable
 private fun EditWarrantyDialog(
     receipt: ReceiptAttachmentEntity,
+    serviceLogs: List<ReceiptServiceLogEntity>,
+    onAddServiceLog: ((status: String, note: String, costPaisa: Long) -> Unit)?,
+    onDeleteServiceLog: ((ReceiptServiceLogEntity) -> Unit)?,
     onSave: (String?, String?, Long?, Boolean, Int, String, String) -> Unit,
     onShareClaim: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
+    val datePrefs = LocalDatePrefs.current
+    val moneyFormat = LocalMoneyFormat.current
     var itemName by remember { mutableStateOf(receipt.warrantyItemName.orEmpty()) }
     var vendor by remember { mutableStateOf(receipt.vendorName.orEmpty()) }
     var expiryText by remember {
@@ -654,13 +705,22 @@ private fun EditWarrantyDialog(
         mutableStateOf(receipt.warrantyClaimStatus.uppercase().takeIf { it in CLAIM_STATUS_OPTIONS } ?: "ACTIVE")
     }
     var serviceLogNote by remember { mutableStateOf(receipt.serviceLogNote) }
+    var newLogStatus by remember { mutableStateOf("SERVICED") }
+    var newLogNote by remember { mutableStateOf("") }
+    var newLogCostText by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceRaised,
         title = { Text(stringResource(R.string.warranty_edit_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = itemName,
                     onValueChange = { itemName = it.take(60) },
@@ -711,13 +771,191 @@ private fun EditWarrantyDialog(
                 OutlinedTextField(
                     value = serviceLogNote,
                     onValueChange = { serviceLogNote = it.take(500) },
-                    label = { Text("Service / claim log notes") },
+                    label = { Text("Summary / claim notes") },
                     minLines = 2,
-                    maxLines = 4,
+                    maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("warranty_service_log_input")
                 )
+
+                // Dated Repair & Service Timeline (Room v13)
+                if (onAddServiceLog != null || serviceLogs.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(Radius.m),
+                        color = glass.subtleFill,
+                        border = BorderStroke(1.dp, glass.borderEdge),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("warranty_service_timeline_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Build,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Service Timeline (${serviceLogs.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.ink
+                                )
+                            }
+                            if (serviceLogs.isNotEmpty()) {
+                                serviceLogs
+                                    .sortedByDescending { it.epochDay }
+                                    .forEach { log ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(Radius.s))
+                                                .background(colors.surface)
+                                                .padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = log.status.lowercase().replaceFirstChar { it.uppercase() },
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = colors.primary
+                                                    )
+                                                    Text(
+                                                        text = datePrefs.formatDate(LocalDate.ofEpochDay(log.epochDay), "d MMM yyyy"),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.inkSecondary
+                                                    )
+                                                    if (log.costPaisa > 0L) {
+                                                        Text(
+                                                            text = moneyFormat.format(log.costPaisa),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = colors.expense
+                                                        )
+                                                    }
+                                                }
+                                                if (log.note.isNotBlank()) {
+                                                    Text(
+                                                        text = log.note,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = colors.ink
+                                                    )
+                                                }
+                                            }
+                                            if (onDeleteServiceLog != null) {
+                                                IconButton(
+                                                    onClick = { onDeleteServiceLog(log) },
+                                                    modifier = Modifier
+                                                        .size(Sizes.minTouch)
+                                                        .testTag("service_log_delete_${log.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.DeleteOutline,
+                                                        contentDescription = "Delete service log",
+                                                        tint = colors.inkSecondary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                            }
+                            if (onAddServiceLog != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    SERVICE_LOG_STATUS_OPTIONS.forEach { statusOpt ->
+                                        val selected = newLogStatus == statusOpt
+                                        Surface(
+                                            shape = RoundedCornerShape(Radius.pill),
+                                            color = if (selected) colors.primaryContainer else colors.surface,
+                                            border = BorderStroke(
+                                                if (selected) 1.5.dp else 1.dp,
+                                                if (selected) colors.primary else glass.borderEdge
+                                            ),
+                                            modifier = Modifier
+                                                .heightIn(min = Sizes.minTouch)
+                                                .clip(RoundedCornerShape(Radius.pill))
+                                                .clickable { newLogStatus = statusOpt }
+                                                .testTag("service_log_status_$statusOpt")
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier.padding(horizontal = 10.dp)
+                                            ) {
+                                                Text(
+                                                    text = statusOpt.lowercase().replaceFirstChar { it.uppercase() },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) colors.onPrimaryContainer else colors.ink
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = newLogNote,
+                                    onValueChange = { newLogNote = it.take(180) },
+                                    label = { Text("Repair / inspection note") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("service_log_new_note_input")
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = newLogCostText,
+                                        onValueChange = { newLogCostText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(10) },
+                                        label = { Text("Cost (optional)") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("service_log_new_cost_input")
+                                    )
+                                    Button(
+                                        onClick = {
+                                            val costPaisa = ((newLogCostText.toDoubleOrNull() ?: 0.0) * 100.0).toLong().coerceAtLeast(0L)
+                                            onAddServiceLog(newLogStatus, newLogNote.trim(), costPaisa)
+                                            newLogNote = ""
+                                            newLogCostText = ""
+                                        },
+                                        enabled = newLogNote.isNotBlank() || newLogCostText.isNotBlank(),
+                                        modifier = Modifier
+                                            .heightIn(min = Sizes.minTouch)
+                                            .testTag("service_log_add_button")
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Add")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

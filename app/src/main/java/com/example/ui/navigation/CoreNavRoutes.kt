@@ -109,8 +109,33 @@ internal fun NavGraphBuilder.homeAndOverviewRoutes(
         val paydayRules by viewModel.paydayRules.collectAsStateWithLifecycle()
         val snoozedPaydayMonthKeys by viewModel.snoozedPaydayMonthKeys.collectAsStateWithLifecycle()
         val incomeCategories by viewModel.incomeCategories.collectAsStateWithLifecycle()
+        val recurringRules by viewModel.recurringRules.collectAsStateWithLifecycle()
+        val safeToSpendEnabled by viewModel.safeToSpendEnabled.collectAsStateWithLifecycle()
+        val safeToSpendIncludeBills by viewModel.safeToSpendIncludeBills.collectAsStateWithLifecycle()
+        val safeToSpendBufferPercent by viewModel.safeToSpendBufferPercent.collectAsStateWithLifecycle()
+        val activeReservedTotalPaisa by viewModel.activeReservedTotalPaisa.collectAsStateWithLifecycle()
         val prayerState by prayerViewModel.state.collectAsStateWithLifecycle()
         val nextPrayerUi = (prayerState as? UiState.Content)?.data?.nextEventUi
+        val currentMonthKey = remember { com.example.core.finance.BudgetEnvelopeCalculator.monthKey() }
+        val safeToSpendBreakdown = remember(
+            safeToSpendEnabled,
+            totalBalancePaisa,
+            activeReservedTotalPaisa,
+            recurringRules,
+            budgetCycleStartDay,
+            safeToSpendIncludeBills,
+            safeToSpendBufferPercent
+        ) {
+            if (!safeToSpendEnabled) null
+            else com.example.core.finance.SafeToSpendCalculator.calculate(
+                currentBalancePaisa = totalBalancePaisa,
+                reservedPaisa = activeReservedTotalPaisa,
+                activeRecurringRules = recurringRules,
+                cycleStartDay = budgetCycleStartDay,
+                includeUpcomingBills = safeToSpendIncludeBills,
+                bufferPercent = safeToSpendBufferPercent
+            )
+        }
 
         val today = LocalDate.now()
         val hijri = remember(today) {
@@ -299,7 +324,21 @@ internal fun NavGraphBuilder.homeAndOverviewRoutes(
             onSnoozePaydayRule = { ruleId ->
                 viewModel.snoozePaydayRuleForMonth(ruleId)
             },
-            onNavigateToPayday = { navController.navigate(NavScreen.Plans.route) }
+            onNavigateToPayday = { navController.navigate(NavScreen.Plans.route) },
+            safeToSpendBreakdown = safeToSpendBreakdown,
+            onOpenSettings = { navController.navigate(NavScreen.Settings.route) },
+            onRebalanceBudgets = { source, target, shiftPaisa ->
+                viewModel.rebalanceCategoryBudgets(
+                    sourceCategoryId = source.category.id,
+                    targetCategoryId = target.category.id,
+                    monthKey = currentMonthKey,
+                    sourceCurrentLimitPaisa = source.limitPaisa,
+                    sourceSpentPaisa = source.spentPaisa,
+                    targetCurrentLimitPaisa = target.limitPaisa,
+                    shiftAmountPaisa = shiftPaisa,
+                    ledgerId = activeLedgerId
+                )
+            }
         )
     }
 
@@ -330,6 +369,8 @@ internal fun NavGraphBuilder.homeAndOverviewRoutes(
         val activeAccounts by viewModel.activeAccounts.collectAsStateWithLifecycle()
         val activeLedgerBooks by viewModel.activeLedgerBooks.collectAsStateWithLifecycle()
         val activeLedgerId by viewModel.activeLedgerId.collectAsStateWithLifecycle()
+        val allSplits by viewModel.allTransactionSplits.collectAsStateWithLifecycle()
+        val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
 
         SpendingInsightsScreen(
             transactions = transactions,
@@ -344,7 +385,9 @@ internal fun NavGraphBuilder.homeAndOverviewRoutes(
             },
             onFilterLedgerByTag = { tag ->
                 navController.navigate(NavScreen.Ledger.createRoute(query = "#$tag"))
-            }
+            },
+            splits = allSplits,
+            categories = expenseCategories
         )
     }
 
@@ -353,6 +396,7 @@ internal fun NavGraphBuilder.homeAndOverviewRoutes(
         val accountsWithBalances by viewModel.accountsWithBalances.collectAsStateWithLifecycle()
         val fxRateSnapshots by viewModel.fxRateSnapshots.collectAsStateWithLifecycle()
         val privacyMode by viewModel.privacyMode.collectAsStateWithLifecycle()
+        val physicalAssets by viewModel.physicalAssets.collectAsStateWithLifecycle()
 
         NetWorthScreen(
             snapshot = netWorthSnapshot,
@@ -368,6 +412,9 @@ internal fun NavGraphBuilder.homeAndOverviewRoutes(
             },
             onDeleteFxRateSnapshot = { viewModel.deleteFxRateSnapshot(it) },
             onImportFxRatesCsv = { viewModel.importFxRateSnapshots(it) },
+            physicalAssets = physicalAssets,
+            onSavePhysicalAsset = { viewModel.savePhysicalAsset(it) },
+            onDeletePhysicalAsset = { viewModel.deletePhysicalAsset(it) },
             onNavigateBack = { navController.safePopBackStack() },
             onOpenGoals = { navController.navigate(NavScreen.Goals.route) },
             onOpenDebts = { navController.navigate(NavScreen.Karz.route) }
@@ -547,7 +594,8 @@ internal fun NavGraphBuilder.ledgerAndTransactionRoutes(
         route = NavScreen.Ledger.routePattern,
         arguments = listOf(
             navArgument("category") { type = NavType.StringType; defaultValue = "" },
-            navArgument("query") { type = NavType.StringType; defaultValue = "" }
+            navArgument("query") { type = NavType.StringType; defaultValue = "" },
+            navArgument("uncategorized") { type = NavType.BoolType; defaultValue = false }
         )
     ) { backStackEntry ->
         val transactions by viewModel.transactions.collectAsStateWithLifecycle()
@@ -560,9 +608,14 @@ internal fun NavGraphBuilder.ledgerAndTransactionRoutes(
         val activeLedgerBooks by viewModel.activeLedgerBooks.collectAsStateWithLifecycle()
         val activeLedgerId by viewModel.activeLedgerId.collectAsStateWithLifecycle()
         val allReceipts by viewModel.allReceipts.collectAsStateWithLifecycle()
+        val rememberLedgerFilters by viewModel.rememberLedgerFilters.collectAsStateWithLifecycle()
+        val autoCategoryRules by viewModel.autoCategoryRules.collectAsStateWithLifecycle()
         val receiptTxIds = remember(allReceipts) { allReceipts.map { it.transactionId }.toSet() }
         val initialCategory = backStackEntry.arguments?.getString("category")?.takeIf { it.isNotBlank() }
         val initialQuery = backStackEntry.arguments?.getString("query").orEmpty()
+        val initialUncategorized = backStackEntry.arguments?.getBoolean("uncategorized") ?: false
+        val savedDateWindow = remember(rememberLedgerFilters) { viewModel.getLastLedgerDateWindow() }
+        val savedAccountId = remember(rememberLedgerFilters) { viewModel.getLastLedgerAccountId() }
 
         LedgerScreen(
             transactions = transactions,
@@ -635,6 +688,9 @@ internal fun NavGraphBuilder.ledgerAndTransactionRoutes(
             onSaveCustomBankRule = { viewModel.saveCustomBankRule(it) },
             onDeleteCustomBankRule = { viewModel.deleteCustomBankRule(it) },
             onImportBankTransactionEnhanced = { type, amountPaisa, accountId, categoryId, note, dateEpochMs, fingerprint, allowDuplicate ->
+                val resolvedCategoryId = categoryId ?: com.example.core.finance.AutoCategoryMatcher
+                    .match(note, type, autoCategoryRules)
+                    ?.categoryId
                 viewModel.importBankTransaction(
                     type = type,
                     amountPaisa = amountPaisa,
@@ -642,7 +698,7 @@ internal fun NavGraphBuilder.ledgerAndTransactionRoutes(
                     note = note,
                     dateEpochMs = dateEpochMs,
                     fingerprint = fingerprint,
-                    categoryId = categoryId,
+                    categoryId = resolvedCategoryId,
                     allowDuplicate = allowDuplicate
                 )
             },
@@ -665,7 +721,27 @@ internal fun NavGraphBuilder.ledgerAndTransactionRoutes(
                 viewModel.undoLastBatchCategoryUpdate()
             },
             receiptTxIds = receiptTxIds,
-            onOpenReceiptVault = { navController.navigate(NavScreen.ReceiptVault.route) }
+            onOpenReceiptVault = { navController.navigate(NavScreen.ReceiptVault.route) },
+            initialOnlyUncategorized = initialUncategorized,
+            rememberLedgerFilters = rememberLedgerFilters,
+            onToggleRememberFilters = { enabled -> viewModel.setRememberLedgerFilters(enabled) },
+            initialDateWindowName = savedDateWindow,
+            onDateWindowChanged = { windowName -> viewModel.setLastLedgerDateWindow(windowName) },
+            initialAccountId = savedAccountId,
+            onAccountFilterChanged = { accId -> viewModel.setLastLedgerAccountId(accId) },
+            autoCategoryRules = autoCategoryRules,
+            onSaveAutoCategoryRule = { pattern, mode, catId, txType, prio ->
+                viewModel.saveAutoCategoryRule(pattern, mode, catId, txType, prio)
+            },
+            onToggleAutoCategoryRule = { rule, enabled ->
+                viewModel.setAutoCategoryRuleEnabled(rule, enabled)
+            },
+            onAdjustAutoCategoryRulePriority = { rule, prio ->
+                viewModel.setAutoCategoryRulePriority(rule, prio)
+            },
+            onDeleteAutoCategoryRule = { rule ->
+                viewModel.deleteAutoCategoryRule(rule)
+            }
         )
     }
 
@@ -677,6 +753,11 @@ internal fun NavGraphBuilder.ledgerAndTransactionRoutes(
             if (txId > 0L) viewModel.getReceiptsForTransaction(txId)
             else kotlinx.coroutines.flow.flowOf(emptyList())
         }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val splits by remember(txId) {
+            if (txId > 0L) viewModel.observeSplitsForTransaction(txId)
+            else kotlinx.coroutines.flow.flowOf(emptyList())
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val expenseCategories by viewModel.expenseCategories.collectAsStateWithLifecycle()
 
         TransactionDetailScreen(
             item = item,
@@ -730,7 +811,12 @@ internal fun NavGraphBuilder.ledgerAndTransactionRoutes(
             receipts = receipts,
             onSaveReceiptImage = { uri -> viewModel.saveReceiptImage(uri) },
             onAddReceiptPath = { id, path -> viewModel.addReceiptToTransaction(id, path) },
-            onRemoveReceipt = { id, receiptId -> viewModel.removeReceiptFromTransaction(id, receiptId) }
+            onRemoveReceipt = { id, receiptId -> viewModel.removeReceiptFromTransaction(id, receiptId) },
+            categories = expenseCategories,
+            splits = splits,
+            onSaveSplits = { id, amountPaisa, lines ->
+                viewModel.saveTransactionSplits(id, amountPaisa, lines)
+            }
         )
     }
 }

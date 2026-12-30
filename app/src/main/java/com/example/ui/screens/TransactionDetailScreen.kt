@@ -126,6 +126,9 @@ fun TransactionDetailScreen(
     onSaveReceiptImage: (suspend (android.net.Uri) -> String?)? = null,
     onAddReceiptPath: ((Long, String) -> Unit)? = null,
     onRemoveReceipt: ((Long, Long) -> Unit)? = null,
+    categories: List<com.example.data.model.CategoryEntity> = emptyList(),
+    splits: List<com.example.data.model.TransactionSplitEntity> = emptyList(),
+    onSaveSplits: ((Long, Long, List<com.example.core.finance.SplitDraftLine>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
@@ -136,6 +139,7 @@ fun TransactionDetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showTemplateDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
+    var showSplitDialog by remember { mutableStateOf(false) }
 
     if (item == null) {
         Scaffold(
@@ -472,7 +476,40 @@ fun TransactionDetailScreen(
                 GlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
                         if (!item.categoryName.isNullOrBlank()) {
-                            DetailRow(label = "Category", value = item.categoryName)
+                            DetailRow(
+                                label = "Category",
+                                value = if (splits.size >= 2) "Split (${splits.size} categories)" else item.categoryName
+                            )
+                        }
+
+                        if (splits.size >= 2) {
+                            val catMap = remember(categories) { categories.associate { it.id to it.name } }
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                splits.forEach { sp ->
+                                    DetailRow(
+                                        label = "  • ${catMap[sp.categoryId] ?: "Category"}${sp.note.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}",
+                                        value = PkrFormatter.formatPaisa(sp.amountPaisa)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (onSaveSplits != null && tx.type == TransactionType.EXPENSE && tx.voidedAtEpochMs == null && categories.size >= 2) {
+                            OutlinedButton(
+                                onClick = { showSplitDialog = true },
+                                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(Radius.m),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Sizes.minTouch)
+                                    .testTag("split_transaction_button")
+                            ) {
+                                Text(
+                                    text = if (splits.size >= 2) "Edit Split Categories (${splits.size})" else "Split Across Categories",
+                                    color = colors.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
 
                         if (!item.fromAccountName.isNullOrBlank()) {
@@ -642,6 +679,19 @@ fun TransactionDetailScreen(
                 }
             }
         }
+    }
+
+    if (showSplitDialog && onSaveSplits != null) {
+        com.example.ui.components.SplitTransactionDialog(
+            parentAmountPaisa = tx.amountPaisa,
+            categories = categories,
+            existingSplits = splits,
+            onDismiss = { showSplitDialog = false },
+            onSaveSplits = { lines ->
+                onSaveSplits(tx.id, tx.amountPaisa, lines)
+                showSplitDialog = false
+            }
+        )
     }
 
     if (showTemplateDialog && onSaveAsTemplate != null) {

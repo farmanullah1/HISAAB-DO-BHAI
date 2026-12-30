@@ -19,10 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.WarningAmber
@@ -89,6 +93,8 @@ import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
 import com.example.ui.theme.Space
 import com.example.ui.theme.hisaabGlass
+import com.example.ui.theme.isShortHeight
+import com.example.data.model.ForecastScenarioEntity
 
 @Composable
 fun CashflowForecastScreen(
@@ -119,18 +125,25 @@ fun CashflowForecastScreen(
         frequency: RecurringFrequency,
         startDateEpochMs: Long,
         note: String
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    savedScenarios: List<ForecastScenarioEntity> = emptyList(),
+    onSaveScenario: ((name: String, delayKametiDays: Int, bonusIncomePaisa: Long, bonusDayOffset: Int, oneTimeExpensePaisa: Long, oneTimeExpenseDayOffset: Int) -> Unit)? = null,
+    onDeleteScenario: ((ForecastScenarioEntity) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
     val moneyFmt = LocalMoneyFormat.current
     val datePrefs = LocalDatePrefs.current
+    val compactLandscape = isShortHeight()
     var horizonDays by remember { mutableIntStateOf(30) }
     var scopeThisBook by remember { mutableStateOf(false) }
     var delayKametiDays by remember { mutableIntStateOf(0) }
     var bonusIncomePaisa by remember { mutableLongStateOf(0L) }
+    var bonusDayOffset by remember { mutableIntStateOf(15) }
     var oneTimeExpensePaisa by remember { mutableLongStateOf(0L) }
+    var oneTimeExpenseDayOffset by remember { mutableIntStateOf(10) }
     var showCreatePaydayDialog by remember { mutableStateOf(false) }
+    var showSaveScenarioDialog by remember { mutableStateOf(false) }
     var billRuleSource by remember { mutableStateOf<PaydayRuleEntity?>(null) }
 
     val scopedAccountIds = remember(accounts, activeLedgerId) {
@@ -167,13 +180,13 @@ fun CashflowForecastScreen(
         if (scopeThisBook) paydayRules.filter { it.ledgerId == activeLedgerId } else paydayRules
     }
 
-    val scenario = remember(delayKametiDays, bonusIncomePaisa, oneTimeExpensePaisa) {
+    val scenario = remember(delayKametiDays, bonusIncomePaisa, bonusDayOffset, oneTimeExpensePaisa, oneTimeExpenseDayOffset) {
         ForecastScenarioOptions(
             delayKametiDays = delayKametiDays,
             bonusIncomePaisa = bonusIncomePaisa,
-            bonusDayOffset = 15,
+            bonusDayOffset = bonusDayOffset,
             oneTimeExpensePaisa = oneTimeExpensePaisa,
-            oneTimeExpenseDayOffset = 10
+            oneTimeExpenseDayOffset = oneTimeExpenseDayOffset
         )
     }
 
@@ -247,15 +260,16 @@ fun CashflowForecastScreen(
             contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.m),
             verticalArrangement = Arrangement.spacedBy(Space.m)
         ) {
-            // Unified Emerald Glass Hero Banner
-            item {
-                SanctuaryHeroBanner(
-                    imageRes = R.drawable.img_hero_forecast_gold_1798366491738,
-                    title = stringResource(R.string.forecast_title),
-                    subtitle = stringResource(R.string.forecast_subtitle),
-                    icon = Icons.AutoMirrored.Filled.TrendingUp,
-                    badgeLabel = "${horizonDays}d"
-                )
+            if (!compactLandscape) {
+                item {
+                    SanctuaryHeroBanner(
+                        imageRes = R.drawable.img_hero_forecast_gold_1798366491738,
+                        title = stringResource(R.string.forecast_title),
+                        subtitle = stringResource(R.string.forecast_subtitle),
+                        icon = Icons.AutoMirrored.Filled.TrendingUp,
+                        badgeLabel = "${horizonDays}d"
+                    )
+                }
             }
 
             // Book scope toggle + horizon selector
@@ -452,18 +466,96 @@ fun CashflowForecastScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = colors.ink
                             )
-                            if (scenario.isActive) {
-                                TextButton(
-                                    onClick = {
-                                        delayKametiDays = 0
-                                        bonusIncomePaisa = 0L
-                                        oneTimeExpensePaisa = 0L
-                                    },
-                                    modifier = Modifier
-                                        .heightIn(min = Sizes.minTouch)
-                                        .testTag("forecast_scenario_reset")
-                                ) {
-                                    Text("Reset")
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                if (scenario.isActive && onSaveScenario != null) {
+                                    TextButton(
+                                        onClick = { showSaveScenarioDialog = true },
+                                        modifier = Modifier
+                                            .heightIn(min = Sizes.minTouch)
+                                            .testTag("forecast_scenario_save_button")
+                                    ) {
+                                        Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Save")
+                                    }
+                                }
+                                if (scenario.isActive) {
+                                    TextButton(
+                                        onClick = {
+                                            delayKametiDays = 0
+                                            bonusIncomePaisa = 0L
+                                            bonusDayOffset = 15
+                                            oneTimeExpensePaisa = 0L
+                                            oneTimeExpenseDayOffset = 10
+                                        },
+                                        modifier = Modifier
+                                            .heightIn(min = Sizes.minTouch)
+                                            .testTag("forecast_scenario_reset")
+                                    ) {
+                                        Text("Reset")
+                                    }
+                                }
+                            }
+                        }
+                        if (savedScenarios.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                savedScenarios.forEach { sc ->
+                                    val isApplied = delayKametiDays == sc.delayKametiDays &&
+                                        bonusIncomePaisa == sc.bonusIncomePaisa &&
+                                        oneTimeExpensePaisa == sc.oneTimeExpensePaisa
+                                    Surface(
+                                        shape = RoundedCornerShape(Radius.pill),
+                                        color = if (isApplied) colors.accent.copy(alpha = 0.22f) else glass.cardFill,
+                                        border = BorderStroke(
+                                            if (isApplied) 1.5.dp else 1.dp,
+                                            if (isApplied) colors.accent else glass.borderEdge
+                                        ),
+                                        modifier = Modifier
+                                            .heightIn(min = Sizes.minTouch)
+                                            .clip(RoundedCornerShape(Radius.pill))
+                                            .clickable {
+                                                delayKametiDays = sc.delayKametiDays
+                                                bonusIncomePaisa = sc.bonusIncomePaisa
+                                                bonusDayOffset = sc.bonusDayOffset
+                                                oneTimeExpensePaisa = sc.oneTimeExpensePaisa
+                                                oneTimeExpenseDayOffset = sc.oneTimeExpenseDayOffset
+                                            }
+                                            .testTag("forecast_saved_scenario_${sc.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 12.dp, end = if (onDeleteScenario != null) 2.dp else 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = sc.name,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (isApplied) FontWeight.Bold else FontWeight.Medium,
+                                                color = colors.ink,
+                                                maxLines = 1
+                                            )
+                                            if (onDeleteScenario != null) {
+                                                IconButton(
+                                                    onClick = { onDeleteScenario(sc) },
+                                                    modifier = Modifier.size(Sizes.minTouch)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Close,
+                                                        contentDescription = "Delete scenario ${sc.name}",
+                                                        tint = colors.inkSecondary,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -813,6 +905,79 @@ fun CashflowForecastScreen(
                 onDismiss = { billRuleSource = null }
             )
         }
+    }
+
+    if (showSaveScenarioDialog && onSaveScenario != null) {
+        var scenarioName by remember { mutableStateOf("") }
+        var bonusDayText by remember { mutableStateOf(bonusDayOffset.toString()) }
+        var expDayText by remember { mutableStateOf(oneTimeExpenseDayOffset.toString()) }
+        AlertDialog(
+            onDismissRequest = { showSaveScenarioDialog = false },
+            containerColor = colors.surfaceRaised,
+            title = { Text("Save What-If Scenario") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = scenarioName,
+                        onValueChange = { scenarioName = it.take(36) },
+                        label = { Text("Scenario name (e.g. Eid Bonus)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("forecast_save_scenario_name_input")
+                    )
+                    if (bonusIncomePaisa > 0L) {
+                        OutlinedTextField(
+                            value = bonusDayText,
+                            onValueChange = { bonusDayText = it.filter(Char::isDigit).take(2) },
+                            label = { Text("Inflow day offset (0–90)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (oneTimeExpensePaisa > 0L) {
+                        OutlinedTextField(
+                            value = expDayText,
+                            onValueChange = { expDayText = it.filter(Char::isDigit).take(2) },
+                            label = { Text("Expense day offset (0–90)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val bDay = (bonusDayText.toIntOrNull() ?: bonusDayOffset).coerceIn(0, 90)
+                        val eDay = (expDayText.toIntOrNull() ?: oneTimeExpenseDayOffset).coerceIn(0, 90)
+                        bonusDayOffset = bDay
+                        oneTimeExpenseDayOffset = eDay
+                        onSaveScenario(
+                            scenarioName.trim(),
+                            delayKametiDays,
+                            bonusIncomePaisa,
+                            bDay,
+                            oneTimeExpensePaisa,
+                            eDay
+                        )
+                        showSaveScenarioDialog = false
+                    },
+                    enabled = scenarioName.trim().isNotEmpty(),
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSaveScenarioDialog = false },
+                    modifier = Modifier.heightIn(min = Sizes.minTouch)
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 
