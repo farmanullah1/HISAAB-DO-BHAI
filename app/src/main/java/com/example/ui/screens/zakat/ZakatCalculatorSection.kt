@@ -88,6 +88,7 @@ fun ZakatCalculatorContent(
     onPayZakatNow: ((Long, Long?) -> Unit)? = null
 ) {
     val focusManager = LocalFocusManager.current
+    val zakatDefaults = com.example.ui.theme.LocalZakatDefaults.current
     val assetSummary = remember(physicalAssets) {
         com.example.core.finance.PhysicalAssetCalculator.summarize(physicalAssets)
     }
@@ -95,7 +96,9 @@ fun ZakatCalculatorContent(
     val syncedMetalValuePaisa = remember(assetSummary) {
         if (!hasZakatableMetals) 0L else assetSummary.metalValuePaisa
     }
-    var isSilverStandard by remember { mutableStateOf(true) }
+    var isSilverStandard by remember(zakatDefaults.nisabBasis) {
+        mutableStateOf(zakatDefaults.nisabBasis != com.example.core.preferences.ZakatNisabBasis.GOLD)
+    }
     var silverRateGramInput by remember(autoSyncAssets, assetSummary.avgSilverRatePerGramPaisa) {
         val synced = if (autoSyncAssets && assetSummary.avgSilverRatePerGramPaisa > 0L) {
             (assetSummary.avgSilverRatePerGramPaisa / 100L).toString()
@@ -124,7 +127,12 @@ fun ZakatCalculatorContent(
         (PkrFormatter.parsePaisa(input) ?: 0L)
     }
 
-    val weightMg = if (isSilverStandard) NisabCalculator.DEFAULT_SILVER_NISAB_MG else NisabCalculator.DEFAULT_GOLD_NISAB_MG
+    val screenConfig = com.example.ui.theme.LocalScreenCustomization.current
+    val weightMg = if (isSilverStandard) {
+        screenConfig.customSilverNisabGrams?.let { (it * 1000f).toLong().coerceAtLeast(1L) } ?: NisabCalculator.DEFAULT_SILVER_NISAB_MG
+    } else {
+        screenConfig.customGoldNisabGrams?.let { (it * 1000f).toLong().coerceAtLeast(1L) } ?: NisabCalculator.DEFAULT_GOLD_NISAB_MG
+    }
     val nisabThresholdPaisa = remember(weightMg, rateGramPaisa) {
         if (rateGramPaisa > 0L) NisabCalculator.nisabThresholdPaisa(weightMg, rateGramPaisa) else 0L
     }
@@ -134,7 +142,17 @@ fun ZakatCalculatorContent(
     val effectivePayables = if (includePayables) payablesPaisa else 0L
     val netEligibleWealth = (totalCashPaisa + effectiveReceivables - effectivePayables + additionalPaisa).coerceAtLeast(0L)
     val isNisabReached = NisabCalculator.isNisabReached(netEligibleWealth, nisabThresholdPaisa)
-    val zakatPayablePaisa = if (isNisabReached) NisabCalculator.zakatPayablePaisa(netEligibleWealth) else 0L
+    val rateLabel = if (zakatDefaults.rateBasis == com.example.core.preferences.ZakatRateBasis.LUNAR_2_5) "2.5%" else "2.577%"
+    val zakatPayablePaisa = if (isNisabReached) {
+        if (zakatDefaults.rateBasis == com.example.core.preferences.ZakatRateBasis.LUNAR_2_5) {
+            NisabCalculator.zakatPayablePaisa(netEligibleWealth)
+        } else {
+            java.math.BigDecimal.valueOf(netEligibleWealth)
+                .multiply(java.math.BigDecimal.valueOf(2577L))
+                .divide(java.math.BigDecimal.valueOf(100_000L), 0, java.math.RoundingMode.HALF_UP)
+                .toLong()
+        }
+    } else 0L
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 600.dp
@@ -420,7 +438,7 @@ fun ZakatCalculatorContent(
                     Column(modifier = Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val textColor = if (isNisabReached) colors.onPrimaryContainer else colors.inkSecondary
                         Text(
-                            text = if (isNisabReached) "Zakat is Due (2.5%)" else "Below Nisab Threshold",
+                            text = if (isNisabReached) "Zakat is Due ($rateLabel)" else "Below Nisab Threshold",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = textColor
@@ -439,7 +457,7 @@ fun ZakatCalculatorContent(
                                 hidden = privacyMode,
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                 color = textColor,
-                                format = { "2.5% of net eligible wealth: ${PkrFormatter.format(it)}" }
+                                format = { "$rateLabel of net eligible wealth: ${PkrFormatter.format(it)}" }
                             )
 
                             Row(

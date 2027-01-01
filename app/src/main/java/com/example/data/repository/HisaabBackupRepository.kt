@@ -21,6 +21,9 @@ class HisaabBackupRepository(
     context: Context,
     private val dao: HisaabDao,
     private val dbProvider: () -> HisaabDatabase,
+    private val onExportPreferences: () -> JSONObject? = { null },
+    private val onRestorePreferences: (JSONObject) -> Unit = {},
+    private val onPreferencesReloadNeeded: () -> Unit = {},
     private val onBackupExported: () -> Unit
 ) : BackupRepository {
 
@@ -28,6 +31,9 @@ class HisaabBackupRepository(
 
     override suspend fun exportDataAsJsonFile(): File = withContext(Dispatchers.IO) {
         val root = dbProvider().exportAllDataAsJson()
+        onExportPreferences()?.let { prefsObj ->
+            root.put("preferences", prefsObj)
+        }
         val exportDir = File(appContext.filesDir, "exports").apply { mkdirs() }
         val exportFile = File(exportDir, "hisaab_backup_${System.currentTimeMillis()}.json")
         exportFile.writeText(root.toString(2))
@@ -44,6 +50,13 @@ class HisaabBackupRepository(
                 db.restoreAllDataFromJson(root)
                 LedgerInvariantChecker.verify(dao, enforceNonNegativeBalances = false)
             }
+            var prefsNote = ""
+            root.optJSONObject("preferences")?.let { prefsObj ->
+                runCatching {
+                    onRestorePreferences(prefsObj)
+                    prefsNote = " (preferences restored)"
+                }
+            }
             val accountsCount = root.optJSONArray("accounts")?.length() ?: 0
             val categoriesCount = root.optJSONArray("categories")?.length() ?: 0
             val txCount = root.optJSONArray("transactions")?.length() ?: 0
@@ -51,7 +64,7 @@ class HisaabBackupRepository(
             val debtsCount = root.optJSONArray("debts")?.length() ?: 0
             val kametiCount = root.optJSONArray("kametis")?.length() ?: 0
             val goalsCount = root.optJSONArray("savingsGoals")?.length() ?: 0
-            "Restored $accountsCount accounts, $categoriesCount categories, $txCount transactions, $needsCount needs, $debtsCount debts, $kametiCount kametis, and $goalsCount goals."
+            "Restored $accountsCount accounts, $categoriesCount categories, $txCount transactions, $needsCount needs, $debtsCount debts, $kametiCount kametis, and $goalsCount goals.$prefsNote"
         }
     }
 
@@ -73,5 +86,9 @@ class HisaabBackupRepository(
         bytes: ByteArray,
         passphrase: CharArray
     ): Result<BackupRestoreSummary> =
-        BackupManager.restoreEncryptedBackup(appContext, bytes, passphrase)
+        BackupManager.restoreEncryptedBackup(appContext, bytes, passphrase).also { result ->
+            if (result.getOrNull()?.restoredPreferences == true) {
+                onPreferencesReloadNeeded()
+            }
+        }
 }

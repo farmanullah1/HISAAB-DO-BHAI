@@ -25,7 +25,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,11 +78,30 @@ fun BalanceHeroCard(
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
-    val shape = RoundedCornerShape(Radius.xl)
+    val heroStyle = com.example.ui.theme.LocalHeroCardStyle.current
+    val privacyExtras = com.example.ui.theme.LocalPrivacyExtras.current
+    val cornerRadius = com.example.ui.theme.LocalCornerRadius.current
+    val customTheme = com.example.ui.theme.LocalCustomThemeOverrides.current
+    val screenConfig = com.example.ui.theme.LocalScreenCustomization.current
+    val shape = RoundedCornerShape(cornerRadius.extraLargeDp.dp)
     val reservedPaisa = (totalBalancePaisa - remainingBalancePaisa).coerceAtLeast(0L)
+    var peekRevealed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val baseMasked = privacyMode || heroStyle == com.example.core.preferences.HeroCardStyle.PRIVACY_DEFAULT
+    val effectiveHidden = baseMasked && !(privacyExtras.privacyPeekEnabled && peekRevealed)
+    androidx.compose.runtime.LaunchedEffect(peekRevealed) {
+        if (peekRevealed) {
+            kotlinx.coroutines.delay(4000L)
+            peekRevealed = false
+        }
+    }
 
-    val gradient = remember(colors.heroTop, colors.heroBottom) {
-        Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom))
+    val gradient = remember(colors.heroTop, colors.heroBottom, customTheme.heroGradientAngleDeg) {
+        when (customTheme.heroGradientAngleDeg % 360) {
+            in 0..44, in 316..360 -> Brush.horizontalGradient(listOf(colors.heroTop, colors.heroBottom))
+            in 45..134 -> Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom))
+            in 135..224 -> Brush.linearGradient(listOf(colors.heroTop, colors.heroBottom))
+            else -> Brush.verticalGradient(listOf(colors.heroBottom, colors.heroTop))
+        }
     }
     val heroRim = remember(colors.onHero, colors.accent) {
         Brush.linearGradient(
@@ -117,19 +138,23 @@ fun BalanceHeroCard(
                 vertical = if (com.example.ui.theme.isShortHeight()) Space.m else Space.xl - 4.dp
             )
     ) {
-        IslamicGeometricLattice(
-            modifier = Modifier.matchParentSize(),
-            color = colors.onHero,
-            accentColor = colors.accent,
-            alpha = if (glass.isTranslucent) 0.08f else 0.04f,
-            cellSize = 54.dp,
-            rightWeighted = true
-        )
-        HeroGoldSheen(
-            modifier = Modifier.matchParentSize(),
-            goldColor = colors.accent,
-            highlightColor = colors.onHero
-        )
+        if (customTheme.heroLatticeEnabled) {
+            IslamicGeometricLattice(
+                modifier = Modifier.matchParentSize(),
+                color = colors.onHero,
+                accentColor = colors.accent,
+                alpha = if (glass.isTranslucent) 0.08f else 0.04f,
+                cellSize = 54.dp,
+                rightWeighted = true
+            )
+        }
+        if (customTheme.heroSheenEnabled) {
+            HeroGoldSheen(
+                modifier = Modifier.matchParentSize(),
+                goldColor = colors.accent,
+                highlightColor = colors.onHero
+            )
+        }
 
         Column(
             modifier = Modifier.fillMaxWidth()
@@ -193,7 +218,7 @@ fun BalanceHeroCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                val nwLabel = if (netWorthPaisa != null && !privacyMode && scopeTitle == null) {
+                                val nwLabel = if (netWorthPaisa != null && !effectiveHidden && scopeTitle == null) {
                                     "Net Worth ${PkrFormatter.format(netWorthPaisa)}"
                                 } else {
                                     "Net Worth"
@@ -219,18 +244,28 @@ fun BalanceHeroCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (baseMasked && privacyExtras.privacyPeekEnabled) {
+                            Modifier.clickable(
+                                role = Role.Button,
+                                onClickLabel = if (peekRevealed) "Hide balance" else "Peek balance"
+                            ) { peekRevealed = !peekRevealed }
+                        } else Modifier
+                    ),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val baseHeroStyle = if (heroStyle == com.example.core.preferences.HeroCardStyle.COMPACT) AmountStyle.large else AmountStyle.hero
                 AnimatedAmountText(
                     paisa = totalBalancePaisa,
-                    hidden = privacyMode,
-                    style = AmountStyle.hero,
+                    hidden = effectiveHidden,
+                    style = baseHeroStyle.copy(fontSize = baseHeroStyle.fontSize * screenConfig.amountScaleMultiplier.coerceIn(0.85f, 1.35f)),
                     color = colors.onHero,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                if (trendPoints.size >= 2 && !privacyMode) {
+                if (screenConfig.homeShowHeroSparkline && heroStyle != com.example.core.preferences.HeroCardStyle.COMPACT && trendPoints.size >= 2 && !effectiveHidden) {
                     Spacer(Modifier.width(Space.s))
                     MiniSparkline(
                         values = trendPoints,
@@ -245,9 +280,9 @@ fun BalanceHeroCard(
 
             Spacer(Modifier.height(Space.xs))
 
-            val remainingFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(remainingBalancePaisa)
-            val reservedFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(reservedPaisa)
-            val virtualFormatted = if (privacyMode) "₨ •••••" else PkrFormatter.format(virtualSavingsPaisa)
+            val remainingFormatted = if (effectiveHidden) "₨ •••••" else PkrFormatter.format(remainingBalancePaisa)
+            val reservedFormatted = if (effectiveHidden) "₨ •••••" else PkrFormatter.format(reservedPaisa)
+            val virtualFormatted = if (effectiveHidden) "₨ •••••" else PkrFormatter.format(virtualSavingsPaisa)
 
             if (scopeTitle != null) {
                 Text(
@@ -287,8 +322,8 @@ fun BalanceHeroCard(
 
             Spacer(Modifier.height(Space.m))
 
-            val incomeText = if (privacyMode) "₨ ••••" else PkrFormatter.format(incomeMonthPaisa)
-            val spentText = if (privacyMode) "₨ ••••" else PkrFormatter.format(spentMonthPaisa)
+            val incomeText = if (effectiveHidden) "₨ ••••" else PkrFormatter.format(incomeMonthPaisa)
+            val spentText = if (effectiveHidden) "₨ ••••" else PkrFormatter.format(spentMonthPaisa)
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -320,7 +355,7 @@ fun BalanceHeroCard(
                     )
                     AnimatedAmountText(
                         paisa = incomeMonthPaisa,
-                        hidden = privacyMode,
+                        hidden = effectiveHidden,
                         style = AmountStyle.small.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.onHero
                     )
@@ -351,7 +386,7 @@ fun BalanceHeroCard(
                     )
                     AnimatedAmountText(
                         paisa = spentMonthPaisa,
-                        hidden = privacyMode,
+                        hidden = effectiveHidden,
                         style = AmountStyle.small.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.onHero
                     )

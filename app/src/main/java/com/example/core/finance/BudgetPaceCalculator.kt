@@ -34,8 +34,10 @@ object BudgetPaceCalculator {
 
     fun calculate(
         budgets: List<BudgetProgressItem>,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        approachingThresholdPct: Int = 80
     ): BudgetPaceSummary {
+        val approachingRatio = approachingThresholdPct.coerceIn(50, 95) / 100f
         val daysInMonth = YearMonth.of(today.year, today.month).lengthOfMonth()
         val daysRemaining = (daysInMonth - today.dayOfMonth + 1).coerceAtLeast(1)
 
@@ -50,7 +52,7 @@ object BudgetPaceCalculator {
             } else 0f
             val status = when {
                 ratio >= 1.0f -> BudgetAlertStatus.EXCEEDED
-                ratio >= 0.8f -> BudgetAlertStatus.APPROACHING
+                ratio >= approachingRatio -> BudgetAlertStatus.APPROACHING
                 else -> BudgetAlertStatus.ON_TRACK
             }
             BudgetAlertItem(
@@ -64,7 +66,7 @@ object BudgetPaceCalculator {
         val overallRatio = if (totalLimit > 0L) totalSpent.toFloat() / totalLimit.toFloat() else 0f
         val overallStatus = when {
             overallRatio >= 1.0f -> BudgetAlertStatus.EXCEEDED
-            overallRatio >= 0.8f -> BudgetAlertStatus.APPROACHING
+            overallRatio >= approachingRatio -> BudgetAlertStatus.APPROACHING
             else -> BudgetAlertStatus.ON_TRACK
         }
 

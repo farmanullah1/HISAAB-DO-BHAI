@@ -89,13 +89,17 @@ fun computeGlassTokens(
     reduceTransparency: Boolean,
     reduceMotion: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
-    glassIntensity: GlassIntensityPreset = GlassIntensityPreset.RICH
+    glassIntensity: GlassIntensityPreset = GlassIntensityPreset.RICH,
+    glassOpacityScale: Float = 1.0f,
+    borderOpacityScale: Float = 1.0f
 ): HisaabGlassTokens {
     val effectiveIntensity = if (reduceTransparency) GlassIntensityPreset.SOLID else glassIntensity
     val translucent = effectiveIntensity != GlassIntensityPreset.SOLID
     val isSubtle = effectiveIntensity == GlassIntensityPreset.SUBTLE
     val isAmoledCanvas = colors.isDark && amoled && colors.canvas == Color.Black
     val blurSupported = sdkInt >= Build.VERSION_CODES.S && translucent && !reduceMotion && !isAmoledCanvas && !isSubtle
+    val fillScale = glassOpacityScale.coerceIn(0.2f, 1.0f)
+    val rimScale = borderOpacityScale.coerceIn(0.0f, 1.0f)
 
     val cardFill = when {
         !translucent -> colors.surfaceRaised
@@ -163,15 +167,15 @@ fun computeGlassTokens(
     val glowScale = if (isSubtle) 0.55f else 1.0f
 
     return HisaabGlassTokens(
-        cardFill = cardFill,
-        subtleFill = subtleFill,
-        chromeFill = chromeFill,
-        sheetFill = sheetFill,
+        cardFill = cardFill.copy(alpha = (cardFill.alpha * fillScale).coerceIn(0.18f, 1f)),
+        subtleFill = subtleFill.copy(alpha = (subtleFill.alpha * fillScale).coerceIn(0.14f, 1f)),
+        chromeFill = chromeFill.copy(alpha = (chromeFill.alpha * fillScale).coerceIn(0.28f, 1f)),
+        sheetFill = sheetFill.copy(alpha = (sheetFill.alpha * fillScale).coerceIn(0.65f, 1f)),
         heroFill = heroFill,
         inputFill = inputFill,
-        borderHighlight = borderHighlight,
-        borderEdge = borderEdge,
-        borderShadow = borderShadow,
+        borderHighlight = borderHighlight.copy(alpha = (borderHighlight.alpha * rimScale).coerceIn(0f, 1f)),
+        borderEdge = borderEdge.copy(alpha = (borderEdge.alpha * rimScale).coerceIn(0f, 1f)),
+        borderShadow = borderShadow.copy(alpha = (borderShadow.alpha * rimScale).coerceIn(0f, 1f)),
         ambientGlowPrimary = colors.accent.copy(
             alpha = when {
                 !translucent -> 0f
@@ -212,17 +216,43 @@ fun Modifier.hisaabGlass(
 ): Modifier {
     val glass = HisaabTheme.glass
     val colors = HisaabTheme.colors
-    val fillColor = overrideColor ?: glass.fillFor(variant)
-    val rimBrush = remember(glass.borderHighlight, glass.borderEdge, glass.borderShadow) {
-        Brush.linearGradient(
-            listOf(
-                glass.borderHighlight,
-                glass.borderEdge,
-                glass.borderShadow
-            )
-        )
+    val surfaceStyle = LocalCardSurfaceStyle.current
+    val fillColor = overrideColor ?: when (surfaceStyle) {
+        com.example.core.preferences.CardSurfaceStyle.FLAT_MINIMAL,
+        com.example.core.preferences.CardSurfaceStyle.HIGH_CONTRAST -> {
+            if (variant == GlassVariant.Subtle) colors.surface else colors.surfaceRaised
+        }
+        else -> glass.fillFor(variant)
     }
-    val effectiveElevation = if (colors.isDark && colors.canvas == Color.Black) 0.dp else elevation
+    val borderWidth = when (surfaceStyle) {
+        com.example.core.preferences.CardSurfaceStyle.HIGH_CONTRAST -> 1.5.dp
+        else -> 1.dp
+    }
+    val rimBrush = remember(glass.borderHighlight, glass.borderEdge, glass.borderShadow, colors.outlineStrong, surfaceStyle) {
+        when (surfaceStyle) {
+            com.example.core.preferences.CardSurfaceStyle.HIGH_CONTRAST ->
+                Brush.linearGradient(listOf(colors.outlineStrong, colors.outlineStrong))
+            com.example.core.preferences.CardSurfaceStyle.FLAT_MINIMAL ->
+                Brush.linearGradient(listOf(colors.outline.copy(alpha = 0.55f), colors.outline.copy(alpha = 0.55f)))
+            else ->
+                Brush.linearGradient(
+                    listOf(
+                        glass.borderHighlight,
+                        glass.borderEdge,
+                        glass.borderShadow
+                    )
+                )
+        }
+    }
+    val elevScale = LocalCustomThemeOverrides.current.cardElevationScale.coerceIn(0f, 2f)
+    val effectiveElevation = when {
+        colors.isDark && colors.canvas == Color.Black -> 0.dp
+        surfaceStyle == com.example.core.preferences.CardSurfaceStyle.FLAT_MINIMAL -> 0.dp
+        surfaceStyle == com.example.core.preferences.CardSurfaceStyle.HIGH_CONTRAST -> 0.dp
+        surfaceStyle == com.example.core.preferences.CardSurfaceStyle.ELEVATED && variant != GlassVariant.Subtle -> (elevation + 3.dp) * elevScale
+        else -> elevation * elevScale
+    }
+    val drawRim = showRim && (surfaceStyle != com.example.core.preferences.CardSurfaceStyle.FLAT_MINIMAL || variant == GlassVariant.Card || variant == GlassVariant.Hero)
     return this
         .then(
             if (effectiveElevation > 0.dp) {
@@ -239,13 +269,12 @@ fun Modifier.hisaabGlass(
         )
         .clip(shape)
         .then(if (fillColor != Color.Transparent) Modifier.background(fillColor) else Modifier)
-        .then(if (showRim) Modifier.border(1.dp, rimBrush, shape) else Modifier)
+        .then(if (drawRim) Modifier.border(borderWidth, rimBrush, shape) else Modifier)
 }
 
 /**
- * Renders a single restrained emerald + gold ambient atmosphere behind root content so frosted
- * glass surfaces have subtle depth. Degrades to solid canvas in AMOLED or Reduce Transparency mode.
- * Blur is applied strictly to this background layer—never on text, icons, or charts.
+ * Renders the root atmosphere according to [LocalBackdropStyle]: ambient glow orbs, soft gradient wash,
+ * minimal solid canvas, or subtle geometric grid.
  */
 @Composable
 fun GlassAtmosphereBackdrop(
@@ -253,58 +282,104 @@ fun GlassAtmosphereBackdrop(
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
+    val backdropStyle = LocalBackdropStyle.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvas)
     ) {
-        if (glass.isTranslucent && (glass.ambientGlowPrimary.alpha > 0f || glass.ambientGlowAccent.alpha > 0f)) {
-            val glowPrimary = glass.ambientGlowPrimary
-            val glowAccent = glass.ambientGlowAccent
-            Spacer(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithCache {
-                        val topRightCenter = Offset(size.width * 0.86f, size.height * 0.08f)
-                        val topRightRadius = (size.maxDimension * 0.62f).coerceAtLeast(1f)
-                        val topRightBrush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to glowPrimary,
-                                0.45f to glowPrimary.copy(alpha = glowPrimary.alpha * 0.45f),
-                                1.0f to Color.Transparent
-                            ),
-                            center = topRightCenter,
-                            radius = topRightRadius
-                        )
-                        val midLeftCenter = Offset(size.width * 0.12f, size.height * 0.44f)
-                        val midLeftRadius = (size.maxDimension * 0.48f).coerceAtLeast(1f)
-                        val midLeftBrush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to glowAccent,
-                                0.5f to glowAccent.copy(alpha = glowAccent.alpha * 0.4f),
-                                1.0f to Color.Transparent
-                            ),
-                            center = midLeftCenter,
-                            radius = midLeftRadius
-                        )
-                        val bottomCenter = Offset(size.width * 0.72f, size.height * 0.88f)
-                        val bottomRadius = (size.maxDimension * 0.44f).coerceAtLeast(1f)
-                        val bottomBrush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to glowPrimary.copy(alpha = glowPrimary.alpha * 0.55f),
-                                0.55f to glowPrimary.copy(alpha = glowPrimary.alpha * 0.18f),
-                                1.0f to Color.Transparent
-                            ),
-                            center = bottomCenter,
-                            radius = bottomRadius
-                        )
-                        onDrawBehind {
-                            drawCircle(brush = topRightBrush, center = topRightCenter, radius = topRightRadius)
-                            drawCircle(brush = midLeftBrush, center = midLeftCenter, radius = midLeftRadius)
-                            drawCircle(brush = bottomBrush, center = bottomCenter, radius = bottomRadius)
+        when (backdropStyle) {
+            com.example.core.preferences.BackdropStyle.MINIMAL_SOLID -> Unit
+            com.example.core.preferences.BackdropStyle.SOFT_GRADIENT -> {
+                val topTint = colors.primaryContainer.copy(alpha = if (colors.isDark) 0.14f else 0.42f)
+                val bottomTint = colors.accentContainer.copy(alpha = if (colors.isDark) 0.08f else 0.28f)
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val brush = Brush.linearGradient(
+                                colors = listOf(topTint, Color.Transparent, bottomTint),
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height)
+                            )
+                            onDrawBehind {
+                                drawRect(brush = brush)
+                            }
                         }
-                    }
-            )
+                )
+            }
+            com.example.core.preferences.BackdropStyle.SUBTLE_GRID -> {
+                val lineColor = colors.outline.copy(alpha = if (colors.isDark) 0.18f else 0.30f)
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val step = 36.dp.toPx().coerceAtLeast(16f)
+                            onDrawBehind {
+                                var x = 0f
+                                while (x < size.width) {
+                                    drawLine(lineColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                                    x += step
+                                }
+                                var y = 0f
+                                while (y < size.height) {
+                                    drawLine(lineColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                                    y += step
+                                }
+                            }
+                        }
+                )
+            }
+            com.example.core.preferences.BackdropStyle.AMBIENT_GLOW -> {
+                if (glass.isTranslucent && (glass.ambientGlowPrimary.alpha > 0f || glass.ambientGlowAccent.alpha > 0f)) {
+                    val glowPrimary = glass.ambientGlowPrimary
+                    val glowAccent = glass.ambientGlowAccent
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val topRightCenter = Offset(size.width * 0.86f, size.height * 0.08f)
+                                val topRightRadius = (size.maxDimension * 0.62f).coerceAtLeast(1f)
+                                val topRightBrush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to glowPrimary,
+                                        0.45f to glowPrimary.copy(alpha = glowPrimary.alpha * 0.45f),
+                                        1.0f to Color.Transparent
+                                    ),
+                                    center = topRightCenter,
+                                    radius = topRightRadius
+                                )
+                                val midLeftCenter = Offset(size.width * 0.12f, size.height * 0.44f)
+                                val midLeftRadius = (size.maxDimension * 0.48f).coerceAtLeast(1f)
+                                val midLeftBrush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to glowAccent,
+                                        0.5f to glowAccent.copy(alpha = glowAccent.alpha * 0.4f),
+                                        1.0f to Color.Transparent
+                                    ),
+                                    center = midLeftCenter,
+                                    radius = midLeftRadius
+                                )
+                                val bottomCenter = Offset(size.width * 0.72f, size.height * 0.88f)
+                                val bottomRadius = (size.maxDimension * 0.44f).coerceAtLeast(1f)
+                                val bottomBrush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to glowPrimary.copy(alpha = glowPrimary.alpha * 0.55f),
+                                        0.55f to glowPrimary.copy(alpha = glowPrimary.alpha * 0.18f),
+                                        1.0f to Color.Transparent
+                                    ),
+                                    center = bottomCenter,
+                                    radius = bottomRadius
+                                )
+                                onDrawBehind {
+                                    drawCircle(brush = topRightBrush, center = topRightCenter, radius = topRightRadius)
+                                    drawCircle(brush = midLeftBrush, center = midLeftCenter, radius = midLeftRadius)
+                                    drawCircle(brush = bottomBrush, center = bottomCenter, radius = bottomRadius)
+                                }
+                            }
+                    )
+                }
+            }
         }
     }
 }

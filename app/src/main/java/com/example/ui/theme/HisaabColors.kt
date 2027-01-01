@@ -22,7 +22,11 @@ enum class AccentPreset(
     EMERALD_NOOR("Emerald Noor", "Frosted emerald glass & warm ivory", 0xFF176B4B),
     AMBER_SAFFRON("Amber Saffron", "Warm antique gold & sandstone", 0xFFB8740E),
     SLATE_INDIGO("Slate Indigo", "Crisp editorial indigo & cool ink", 0xFF33499E),
-    TERRACOTTA_CLAY("Terracotta Clay", "Earthy ceramic terracotta & sand", 0xFFA6462F)
+    TERRACOTTA_CLAY("Terracotta Clay", "Earthy ceramic terracotta & sand", 0xFFA6462F),
+    MIDNIGHT_SAPPHIRE("Sapphire", "Deep ocean blue & silver frost", 0xFF1E5F8C),
+    ROSE_QUARTZ("Rose Quartz", "Muted rose plum & warm blush", 0xFF9E3B5C),
+    FOREST_PINE("Forest Pine", "Botanical pine & sage mist", 0xFF286144),
+    COPPER_BRONZE("Copper", "Brushed bronze & soft cream", 0xFF8C5328)
 }
 
 @Immutable
@@ -257,6 +261,98 @@ fun tokensFor(
             heroTop = if (amoled) Color(0xFF4B1E14) else Color(0xFF5E261A),
             heroBottom = if (amoled) Color(0xFF220D08) else Color(0xFF36140D),
             onHeroSecondary = Color(0xFFF5D7CE)
+        )
+        AccentPreset.MIDNIGHT_SAPPHIRE -> if (!dark) base.copy(
+            primary = Color(0xFF195885),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFD6EAFB),
+            onPrimaryContainer = Color(0xFF0A2B45),
+            accent = Color(0xFF3A7CA5),
+            onAccent = Color(0xFFFFFFFF),
+            accentContainer = Color(0xFFE0F0FC),
+            heroTop = Color(0xFF195885),
+            heroBottom = Color(0xFF0D304A),
+            onHeroSecondary = Color(0xFFCDE6FA)
+        ) else base.copy(
+            primary = Color(0xFF84C5F5),
+            onPrimary = Color(0xFF06263D),
+            primaryContainer = Color(0xFF163C59),
+            onPrimaryContainer = Color(0xFFD6ECFC),
+            accent = Color(0xFF68B0E8),
+            onAccent = Color(0xFF052136),
+            accentContainer = Color(0xFF132E45),
+            heroTop = if (amoled) Color(0xFF12334C) else Color(0xFF194261),
+            heroBottom = if (amoled) Color(0xFF071624) else Color(0xFF0C2233),
+            onHeroSecondary = Color(0xFFCDE6FA)
+        )
+        AccentPreset.ROSE_QUARTZ -> if (!dark) base.copy(
+            primary = Color(0xFF963455),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFFCE0E9),
+            onPrimaryContainer = Color(0xFF471124),
+            accent = Color(0xFFC45B7E),
+            onAccent = Color(0xFFFFFFFF),
+            accentContainer = Color(0xFFFBE7EE),
+            heroTop = Color(0xFF963455),
+            heroBottom = Color(0xFF5A1C32),
+            onHeroSecondary = Color(0xFFFCD9E5)
+        ) else base.copy(
+            primary = Color(0xFFF29BB8),
+            onPrimary = Color(0xFF450E22),
+            primaryContainer = Color(0xFF591F34),
+            onPrimaryContainer = Color(0xFFFCE0E9),
+            accent = Color(0xFFEC84A7),
+            onAccent = Color(0xFF3E0C1E),
+            accentContainer = Color(0xFF471B2A),
+            heroTop = if (amoled) Color(0xFF471A2A) else Color(0xFF5C2237),
+            heroBottom = if (amoled) Color(0xFF1E0A11) else Color(0xFF30111D),
+            onHeroSecondary = Color(0xFFFADAE5)
+        )
+        AccentPreset.FOREST_PINE -> if (!dark) base.copy(
+            primary = Color(0xFF23593D),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFD6EDE0),
+            onPrimaryContainer = Color(0xFF0C2E1C),
+            accent = Color(0xFF498566),
+            onAccent = Color(0xFFFFFFFF),
+            accentContainer = Color(0xFFE1F2E8),
+            heroTop = Color(0xFF23593D),
+            heroBottom = Color(0xFF123322),
+            onHeroSecondary = Color(0xFFCDE8D8)
+        ) else base.copy(
+            primary = Color(0xFF8CD1AA),
+            onPrimary = Color(0xFF092B19),
+            primaryContainer = Color(0xFF1A422D),
+            onPrimaryContainer = Color(0xFFD9F2E4),
+            accent = Color(0xFF72C296),
+            onAccent = Color(0xFF072615),
+            accentContainer = Color(0xFF143624),
+            heroTop = if (amoled) Color(0xFF153825) else Color(0xFF1E4A32),
+            heroBottom = if (amoled) Color(0xFF081A10) else Color(0xFF0E291B),
+            onHeroSecondary = Color(0xFFCDE8D8)
+        )
+        AccentPreset.COPPER_BRONZE -> if (!dark) base.copy(
+            primary = Color(0xFF854D23),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFF9E5D5),
+            onPrimaryContainer = Color(0xFF402009),
+            accent = Color(0xFFB5723D),
+            onAccent = Color(0xFFFFFFFF),
+            accentContainer = Color(0xFFFAF0E6),
+            heroTop = Color(0xFF854D23),
+            heroBottom = Color(0xFF4F2B11),
+            onHeroSecondary = Color(0xFFF7DEC8)
+        ) else base.copy(
+            primary = Color(0xFFEAB080),
+            onPrimary = Color(0xFF3A1E08),
+            primaryContainer = Color(0xFF523017),
+            onPrimaryContainer = Color(0xFFFAE5D4),
+            accent = Color(0xFFE09F6A),
+            onAccent = Color(0xFF331A06),
+            accentContainer = Color(0xFF422713),
+            heroTop = if (amoled) Color(0xFF452813) else Color(0xFF593419),
+            heroBottom = if (amoled) Color(0xFF1D1007) else Color(0xFF2E1A0C),
+            onHeroSecondary = Color(0xFFF7DEC8)
         )
     }
 }
@@ -548,6 +644,112 @@ fun HisaabColors.toMaterial(): ColorScheme =
         errorContainer = Color(0xFFFEE2E2),
         onErrorContainer = Color(0xFF7F1D1D)
     )
+
+/**
+ * Layers user-configured hex/RGB color overrides on top of the active base palette.
+ * Automatically derives accessible on-colors and tinted containers.
+ */
+fun applyCustomThemeOverrides(
+    base: HisaabColors,
+    overrides: com.example.core.preferences.CustomThemeOverrides
+): HisaabColors {
+    if (!overrides.enabled) return base
+    fun c(argb: Int?, fallback: Color): Color = if (argb != null) Color(argb) else fallback
+
+    val primaryArgb = overrides.effectivePrimaryArgb(base.isDark)
+    val accentArgb = overrides.effectiveAccentArgb(base.isDark)
+    val canvasArgb = overrides.effectiveCanvasArgb(base.isDark)
+    val surfaceRaisedArgb = overrides.effectiveSurfaceRaisedArgb(base.isDark)
+    val incomeArgb = overrides.effectiveIncomeArgb(base.isDark)
+    val expenseArgb = overrides.effectiveExpenseArgb(base.isDark)
+    val transferArgb = overrides.effectiveTransferArgb(base.isDark)
+    val heroTopArgb = overrides.effectiveHeroTopArgb(base.isDark)
+    val heroBottomArgb = overrides.effectiveHeroBottomArgb(base.isDark)
+
+    val canvas = c(canvasArgb, base.canvas)
+    val surfaceRaised = c(surfaceRaisedArgb, base.surfaceRaised)
+    val surface = if (surfaceRaisedArgb != null) lerp(canvas, surfaceRaised, 0.72f) else base.surface
+    val surfaceSunken = if (canvasArgb != null) {
+        lerp(canvas, if (base.isDark) Color.Black else Color(0xFF151411), if (base.isDark) 0.30f else 0.06f)
+    } else base.surfaceSunken
+
+    val ink = if (canvasArgb != null) {
+        Color(com.example.core.preferences.ContrastHelper.autoFixForContrast(
+            fgArgb = if (base.isDark) 0xFFF7F5EE.toInt() else 0xFF151411.toInt(),
+            bgArgb = canvasArgb,
+            minRatio = 7.0
+        ))
+    } else base.ink
+
+    val primary = c(primaryArgb, base.primary)
+    val onPrimary = if (primaryArgb != null) {
+        Color(com.example.core.preferences.ContrastHelper.bestOnColorArgb(primaryArgb))
+    } else base.onPrimary
+    val primaryContainer = if (primaryArgb != null) {
+        lerp(primary, canvas, if (base.isDark) 0.68f else 0.84f)
+    } else base.primaryContainer
+    val onPrimaryContainer = if (primaryArgb != null) {
+        Color(com.example.core.preferences.ContrastHelper.autoFixForContrast(
+            fgArgb = if (base.isDark) 0xFFFFFFFF.toInt() else primaryArgb,
+            bgArgb = (0xFF000000.toInt() or ((primaryContainer.red * 255).toInt() shl 16) or ((primaryContainer.green * 255).toInt() shl 8) or (primaryContainer.blue * 255).toInt()),
+            minRatio = 4.5
+        ))
+    } else base.onPrimaryContainer
+
+    val accent = c(accentArgb, base.accent)
+    val onAccent = if (accentArgb != null) {
+        Color(com.example.core.preferences.ContrastHelper.bestOnColorArgb(accentArgb))
+    } else base.onAccent
+    val accentContainer = if (accentArgb != null) {
+        lerp(accent, canvas, if (base.isDark) 0.72f else 0.86f)
+    } else base.accentContainer
+
+    val heroTop = c(heroTopArgb, if (primaryArgb != null) lerp(primary, Color.Black, 0.25f) else base.heroTop)
+    val heroBottom = c(heroBottomArgb, if (heroTopArgb != null) lerp(heroTop, Color.Black, 0.42f) else base.heroBottom)
+    val heroBgArgb = (0xFF000000.toInt() or ((heroTop.red * 255).toInt() shl 16) or ((heroTop.green * 255).toInt() shl 8) or (heroTop.blue * 255).toInt())
+    val onHero = if (heroTopArgb != null || heroBottomArgb != null) {
+        Color(com.example.core.preferences.ContrastHelper.bestOnColorArgb(heroBgArgb))
+    } else base.onHero
+    val onHeroSecondary = if (heroTopArgb != null || heroBottomArgb != null) {
+        onHero.copy(alpha = 0.84f)
+    } else base.onHeroSecondary
+
+    val income = c(incomeArgb, base.income)
+    val expense = c(expenseArgb, base.expense)
+    val transfer = c(transferArgb, base.transfer)
+
+    return base.copy(
+        canvas = canvas,
+        surface = surface,
+        surfaceRaised = surfaceRaised,
+        surfaceSunken = surfaceSunken,
+        ink = ink,
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        accent = accent,
+        onAccent = onAccent,
+        accentContainer = accentContainer,
+        income = income,
+        expense = expense,
+        transfer = transfer,
+        success = if (incomeArgb != null) income else base.success,
+        heroTop = heroTop,
+        heroBottom = heroBottom,
+        onHero = onHero,
+        onHeroSecondary = onHeroSecondary
+    )
+}
+
+fun resolveCategoryColor(
+    categoryName: String?,
+    defaultColor: Color,
+    overrides: com.example.core.preferences.CustomThemeOverrides
+): Color {
+    val overrideArgb = if (overrides.enabled) overrides.resolveCategoryColorArgb(categoryName) else null
+    return if (overrideArgb != null) Color(overrideArgb) else defaultColor
+}
 
 /** Convenience accessor: HisaabTheme.colors.income, HisaabTheme.glass.cardFill */
 object HisaabTheme {

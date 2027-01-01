@@ -36,7 +36,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.preferences.KeypadLayoutPreset
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalEntryWorkflowPrefs
 import com.example.ui.theme.Sizes
 
 @Composable
@@ -50,13 +52,25 @@ fun NumericKeypad(
 ) {
     val haptic = LocalHapticFeedback.current
     val colors = HisaabTheme.colors
+    val keypadLayout = LocalEntryWorkflowPrefs.current.keypadLayout
 
-    val keys = listOf(
-        listOf('1', '2', '3'),
-        listOf('4', '5', '6'),
-        listOf('7', '8', '9'),
-        listOf('.', '0', 'B') // 'B' for Backspace
-    )
+    val keys = remember(keypadLayout) {
+        if (keypadLayout == KeypadLayoutPreset.CALCULATOR) {
+            listOf(
+                listOf('7', '8', '9'),
+                listOf('4', '5', '6'),
+                listOf('1', '2', '3'),
+                listOf('.', '0', 'B') // 'B' for Backspace
+            )
+        } else {
+            listOf(
+                listOf('1', '2', '3'),
+                listOf('4', '5', '6'),
+                listOf('7', '8', '9'),
+                listOf('.', '0', 'B') // 'B' for Backspace
+            )
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),

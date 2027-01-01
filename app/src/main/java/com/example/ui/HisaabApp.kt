@@ -106,12 +106,41 @@ fun HisaabApp(
         }
     }
 
-    val navItems = remember {
-        listOf(
-            NavItem(NavScreen.Home.route, R.string.nav_home, HisaabIcons.Home, HisaabIcons.Home),
-            NavItem(NavScreen.Karz.route, R.string.nav_karz, HisaabIcons.Karz, HisaabIcons.Karz),
-            NavItem(NavScreen.Plans.route, R.string.nav_plans, HisaabIcons.Plans, HisaabIcons.Plans),
-            NavItem(NavScreen.Settings.route, R.string.nav_settings, HisaabIcons.Settings, HisaabIcons.Settings)
+    val navChrome = com.example.ui.theme.LocalNavChromeConfig.current
+    val navItems = remember(navChrome.tabs) {
+        navChrome.visibleTabs().map { tab ->
+            when (tab.key) {
+                com.example.core.preferences.NavTabKey.HOME -> NavItem(NavScreen.Home.route, R.string.nav_home, HisaabIcons.Home, HisaabIcons.Home, tab.customLabel)
+                com.example.core.preferences.NavTabKey.LEDGER -> NavItem(NavScreen.Ledger.createRoute(), R.string.nav_ledger, HisaabIcons.Ledger, HisaabIcons.Ledger, tab.customLabel)
+                com.example.core.preferences.NavTabKey.KARZ -> NavItem(NavScreen.Karz.route, R.string.nav_karz, HisaabIcons.Karz, HisaabIcons.Karz, tab.customLabel)
+                com.example.core.preferences.NavTabKey.PLANS -> NavItem(NavScreen.Plans.route, R.string.nav_plans, HisaabIcons.Plans, HisaabIcons.Plans, tab.customLabel)
+                com.example.core.preferences.NavTabKey.ZAKAT -> NavItem(NavScreen.Zakat.route, R.string.nav_zakat, HisaabIcons.Zakat, HisaabIcons.Zakat, tab.customLabel)
+                com.example.core.preferences.NavTabKey.SETTINGS -> NavItem(NavScreen.Settings.route, R.string.nav_settings, HisaabIcons.Settings, HisaabIcons.Settings, tab.customLabel)
+            }
+        }
+    }
+    var showQuickFabMenu by remember { mutableStateOf(false) }
+    var pendingStudioTab by remember { mutableStateOf<String?>(null) }
+
+    val studioNavActions = remember(pendingStudioTab) {
+        com.example.ui.theme.StudioNavActions(
+            onOpenSettings = {
+                runCatching {
+                    navController.navigate(NavScreen.Settings.route) {
+                        launchSingleTop = true
+                    }
+                }
+            },
+            onOpenStudioTab = { tab ->
+                pendingStudioTab = tab
+                runCatching {
+                    navController.navigate(NavScreen.Settings.route) {
+                        launchSingleTop = true
+                    }
+                }
+            },
+            pendingStudioTab = pendingStudioTab,
+            onConsumeStudioTab = { pendingStudioTab = null }
         )
     }
 
@@ -124,7 +153,10 @@ fun HisaabApp(
     }
 
     ProvideContainerWindowDimensions {
-        CompositionLocalProvider(LocalHisaabBanner provides bannerHost) {
+        CompositionLocalProvider(
+            LocalHisaabBanner provides bannerHost,
+            com.example.ui.theme.LocalStudioNav provides studioNavActions
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (!isOnboardingDone) {
                     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
@@ -160,7 +192,15 @@ fun HisaabApp(
                         }
                     )
                 } else {
-                    val showNavigationChrome = !isLocked && NavScreen.isTopLevelRoute(currentRoute)
+                    val showNavigationChrome = !isLocked && (
+                        currentRoute == NavScreen.Home.route ||
+                            currentRoute == NavScreen.Karz.route ||
+                            currentRoute == NavScreen.Plans.route ||
+                            currentRoute == NavScreen.Settings.route ||
+                            currentRoute?.startsWith("settings?") == true ||
+                            (currentRoute == NavScreen.Zakat.route && navChrome.visibleTabs().any { it.key == com.example.core.preferences.NavTabKey.ZAKAT }) ||
+                            (currentRoute?.startsWith("ledger") == true && navChrome.visibleTabs().any { it.key == com.example.core.preferences.NavTabKey.LEDGER })
+                        )
                     val appColors = HisaabTheme.colors
                     AdaptiveScaffold(
                         items = navItems,
@@ -168,6 +208,17 @@ fun HisaabApp(
                         showNavigationChrome = showNavigationChrome,
                         onNavigate = { route ->
                             if (currentRoute != route) {
+                                val tabKey = when {
+                                    route == NavScreen.Karz.route -> "KARZ"
+                                    route == NavScreen.Plans.route -> "PLANS"
+                                    route == NavScreen.Settings.route -> "SETTINGS"
+                                    route == NavScreen.Zakat.route -> "ZAKAT"
+                                    route.startsWith("ledger") -> "LEDGER"
+                                    else -> "HOME"
+                                }
+                                if (tabKey != "SETTINGS") {
+                                    viewModel.recordVisitedTab(tabKey)
+                                }
                                 runCatching {
                                     navController.navigate(route) {
                                         popUpTo(navController.graph.findStartDestination().id) {
@@ -180,23 +231,102 @@ fun HisaabApp(
                             }
                         },
                         fab = {
-                            if (!isLocked && currentRoute == NavScreen.Home.route) {
-                                FloatingActionButton(
-                                    onClick = {
-                                        runCatching {
-                                            navController.navigate(
-                                                NavScreen.Add.createRoute(accountId = homeSelectedAccountId)
+                            val showFab = !isLocked && when (navChrome.fabVisibility) {
+                                com.example.core.preferences.FabVisibility.HIDDEN -> false
+                                com.example.core.preferences.FabVisibility.HOME_ONLY -> currentRoute == NavScreen.Home.route
+                                com.example.core.preferences.FabVisibility.ALL_TABS -> NavScreen.isTopLevelRoute(currentRoute)
+                            }
+                            if (showFab) {
+                                val onFabClick: () -> Unit = {
+                                    when (navChrome.fabAction) {
+                                        com.example.core.preferences.FabAction.ADD_EXPENSE ->
+                                            runCatching { navController.navigate(NavScreen.Add.createRoute(type = TransactionType.EXPENSE, accountId = homeSelectedAccountId)) }
+                                        com.example.core.preferences.FabAction.ADD_INCOME ->
+                                            runCatching { navController.navigate(NavScreen.Add.createRoute(type = TransactionType.INCOME, accountId = homeSelectedAccountId)) }
+                                        com.example.core.preferences.FabAction.TRANSFER ->
+                                            runCatching { navController.navigate(NavScreen.Add.createRoute(type = TransactionType.TRANSFER, accountId = homeSelectedAccountId)) }
+                                        com.example.core.preferences.FabAction.QUICK_CALC ->
+                                            runCatching { navController.navigate(NavScreen.Calculators.route) }
+                                        com.example.core.preferences.FabAction.QUICK_MENU ->
+                                            showQuickFabMenu = true
+                                    }
+                                }
+                                val fabLabel = when (navChrome.fabAction) {
+                                    com.example.core.preferences.FabAction.ADD_EXPENSE -> "Expense"
+                                    com.example.core.preferences.FabAction.ADD_INCOME -> "Income"
+                                    com.example.core.preferences.FabAction.TRANSFER -> "Transfer"
+                                    com.example.core.preferences.FabAction.QUICK_CALC -> "Calc"
+                                    com.example.core.preferences.FabAction.QUICK_MENU -> "Quick"
+                                }
+                                Box {
+                                    when (navChrome.fabStyle) {
+                                        com.example.core.preferences.FabStyle.COMPACT -> {
+                                            androidx.compose.material3.SmallFloatingActionButton(
+                                                onClick = onFabClick,
+                                                containerColor = appColors.primary,
+                                                contentColor = appColors.onPrimary,
+                                                modifier = Modifier.testTag("home_fab")
+                                            ) {
+                                                Icon(Icons.Default.Add, contentDescription = fabLabel)
+                                            }
+                                        }
+                                        com.example.core.preferences.FabStyle.EXTENDED -> {
+                                            androidx.compose.material3.ExtendedFloatingActionButton(
+                                                onClick = onFabClick,
+                                                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                                                text = { androidx.compose.material3.Text(fabLabel) },
+                                                containerColor = appColors.primary,
+                                                contentColor = appColors.onPrimary,
+                                                modifier = Modifier.testTag("home_fab")
                                             )
                                         }
-                                    },
-                                    containerColor = appColors.primary,
-                                    contentColor = appColors.onPrimary,
-                                    modifier = Modifier.testTag("home_fab")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Add,
-                                        contentDescription = "Add transaction"
-                                    )
+                                        com.example.core.preferences.FabStyle.STANDARD -> {
+                                            FloatingActionButton(
+                                                onClick = onFabClick,
+                                                containerColor = appColors.primary,
+                                                contentColor = appColors.onPrimary,
+                                                modifier = Modifier.testTag("home_fab")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = fabLabel
+                                                )
+                                            }
+                                        }
+                                    }
+                                    androidx.compose.material3.DropdownMenu(
+                                        expanded = showQuickFabMenu,
+                                        onDismissRequest = { showQuickFabMenu = false }
+                                    ) {
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { androidx.compose.material3.Text("Add Expense") },
+                                            onClick = {
+                                                showQuickFabMenu = false
+                                                runCatching { navController.navigate(NavScreen.Add.createRoute(type = TransactionType.EXPENSE, accountId = homeSelectedAccountId)) }
+                                            }
+                                        )
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { androidx.compose.material3.Text("Add Income") },
+                                            onClick = {
+                                                showQuickFabMenu = false
+                                                runCatching { navController.navigate(NavScreen.Add.createRoute(type = TransactionType.INCOME, accountId = homeSelectedAccountId)) }
+                                            }
+                                        )
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { androidx.compose.material3.Text("Transfer") },
+                                            onClick = {
+                                                showQuickFabMenu = false
+                                                runCatching { navController.navigate(NavScreen.Add.createRoute(type = TransactionType.TRANSFER, accountId = homeSelectedAccountId)) }
+                                            }
+                                        )
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { androidx.compose.material3.Text("Quick Calculator") },
+                                            onClick = {
+                                                showQuickFabMenu = false
+                                                runCatching { navController.navigate(NavScreen.Calculators.route) }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }

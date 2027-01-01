@@ -19,11 +19,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -139,6 +146,58 @@ fun SettingsScreen(
     onToggleMaskedWallet: (Long) -> Unit = {},
     onQuietHoursChange: (com.example.core.finance.QuietHoursPreset) -> Unit = {},
     onQuietHoursBypassPrayerChange: (Boolean) -> Unit = {},
+    cornerRadius: com.example.core.preferences.CornerRadiusPreset = com.example.core.preferences.CornerRadiusPreset.BALANCED,
+    cardSurfaceStyle: com.example.core.preferences.CardSurfaceStyle = com.example.core.preferences.CardSurfaceStyle.HAIRLINE_GLASS,
+    backdropStyle: com.example.core.preferences.BackdropStyle = com.example.core.preferences.BackdropStyle.AMBIENT_GLOW,
+    fontPreset: com.example.core.preferences.AppFontPreset = com.example.core.preferences.AppFontPreset.JAKARTA_INTER,
+    monoNumerals: Boolean = false,
+    startupTab: com.example.core.preferences.StartupTabPreset = com.example.core.preferences.StartupTabPreset.HOME,
+    navBarStyle: com.example.core.preferences.NavBarStyle = com.example.core.preferences.NavBarStyle.LABELS,
+    heroCardStyle: com.example.core.preferences.HeroCardStyle = com.example.core.preferences.HeroCardStyle.BALANCE_PACE,
+    greetingStyle: com.example.core.preferences.GreetingStyle = com.example.core.preferences.GreetingStyle.SALAM,
+    hapticStrength: com.example.core.preferences.HapticStrengthPreset = com.example.core.preferences.HapticStrengthPreset.SUBTLE,
+    confirmSoundsEnabled: Boolean = false,
+    entryWorkflowPrefs: com.example.core.preferences.EntryWorkflowPrefs = com.example.core.preferences.EntryWorkflowPrefs(),
+    ledgerRowPrefs: com.example.core.preferences.LedgerRowDisplayPrefs = com.example.core.preferences.LedgerRowDisplayPrefs(),
+    alertCategoryPrefs: com.example.core.preferences.AlertCategoryPrefs = com.example.core.preferences.AlertCategoryPrefs(),
+    zakatDefaults: com.example.core.preferences.ZakatDefaultsPrefs = com.example.core.preferences.ZakatDefaultsPrefs(),
+    privacyExtras: com.example.core.preferences.PrivacyExtrasPrefs = com.example.core.preferences.PrivacyExtrasPrefs(),
+    includePrefsInBackup: Boolean = true,
+    savedCustomizationPresets: List<com.example.core.preferences.SavedCustomizationPreset> = emptyList(),
+    homeLayoutConfig: List<com.example.core.finance.HomeSectionItemConfig> = com.example.core.finance.HomeDashboardConfigCodec.defaultConfig,
+    dismissedAlertCount: Int = 0,
+    onCornerRadiusChange: (com.example.core.preferences.CornerRadiusPreset) -> Unit = {},
+    onCardSurfaceStyleChange: (com.example.core.preferences.CardSurfaceStyle) -> Unit = {},
+    onBackdropStyleChange: (com.example.core.preferences.BackdropStyle) -> Unit = {},
+    onFontPresetChange: (com.example.core.preferences.AppFontPreset) -> Unit = {},
+    onMonoNumeralsChange: (Boolean) -> Unit = {},
+    onStartupTabChange: (com.example.core.preferences.StartupTabPreset) -> Unit = {},
+    onNavBarStyleChange: (com.example.core.preferences.NavBarStyle) -> Unit = {},
+    onHeroCardStyleChange: (com.example.core.preferences.HeroCardStyle) -> Unit = {},
+    onGreetingStyleChange: (com.example.core.preferences.GreetingStyle) -> Unit = {},
+    onHapticStrengthChange: (com.example.core.preferences.HapticStrengthPreset) -> Unit = {},
+    onConfirmSoundsChange: (Boolean) -> Unit = {},
+    onEntryWorkflowChange: (com.example.core.preferences.EntryWorkflowPrefs) -> Unit = {},
+    onLedgerRowPrefsChange: (com.example.core.preferences.LedgerRowDisplayPrefs) -> Unit = {},
+    onAlertCategoryPrefsChange: (com.example.core.preferences.AlertCategoryPrefs) -> Unit = {},
+    onZakatDefaultsChange: (com.example.core.preferences.ZakatDefaultsPrefs) -> Unit = {},
+    onPrivacyExtrasChange: (com.example.core.preferences.PrivacyExtrasPrefs) -> Unit = {},
+    onIncludePrefsInBackupChange: (Boolean) -> Unit = {},
+    onSaveCurrentPreset: (String) -> Unit = {},
+    onDeletePreset: (String) -> Unit = {},
+    onExportPresetJson: () -> String = { "{}" },
+    onImportPresetJson: (String) -> Result<com.example.core.preferences.CustomizationPresetPayload> = { Result.failure(IllegalStateException("Not configured")) },
+    onApplyPresetPayload: (com.example.core.preferences.CustomizationPresetPayload) -> Unit = {},
+    onResetAllCustomizations: () -> Unit = {},
+    customThemeOverrides: com.example.core.preferences.CustomThemeOverrides = com.example.core.preferences.CustomThemeOverrides(),
+    navChromeConfig: com.example.core.preferences.NavChromeConfig = com.example.core.preferences.NavChromeConfig(),
+    screenCustomization: com.example.core.preferences.ScreenCustomizationConfig = com.example.core.preferences.ScreenCustomizationConfig(),
+    onCustomThemeOverridesChange: (com.example.core.preferences.CustomThemeOverrides) -> Unit = {},
+    onNavChromeConfigChange: (com.example.core.preferences.NavChromeConfig) -> Unit = {},
+    onScreenCustomizationChange: (com.example.core.preferences.ScreenCustomizationConfig) -> Unit = {},
+    onUpdateHomeLayoutConfig: (List<com.example.core.finance.HomeSectionItemConfig>) -> Unit = {},
+    onResetHomeLayoutConfig: () -> Unit = {},
+    onResetDismissedAlerts: () -> Unit = {},
     onAddAccount: (name: String, type: AccountType, openingPaisa: Long, colorHex: String, allowOverdraft: Boolean) -> Unit,
     onUpdateAccount: (AccountEntity) -> Unit,
     onAddCategory: (name: String, type: CategoryType, iconKey: String, colorHex: String, limitPaisa: Long?) -> Unit,
@@ -195,6 +254,10 @@ fun SettingsScreen(
     }
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showQuickActionsDialog by remember { mutableStateOf(false) }
+    var showHomeLayoutDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
+    val studioCategories = remember { listOf("All", "Presets", "Theme", "Tabs", "Screens", "Workflow", "Privacy", "Data") }
 
     var showAddAccountDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<AccountEntity?>(null) }
@@ -213,6 +276,16 @@ fun SettingsScreen(
     var restoreSummary by remember { mutableStateOf<BackupRestoreSummary?>(null) }
     var isExporting by remember { mutableStateOf(false) }
     var isExportingEncrypted by remember { mutableStateOf(false) }
+
+    val studioNav = com.example.ui.theme.LocalStudioNav.current
+    androidx.compose.runtime.LaunchedEffect(studioNav.pendingStudioTab) {
+        val target = studioNav.pendingStudioTab
+        if (target != null && target in studioCategories) {
+            selectedCategory = target
+            searchQuery = ""
+            studioNav.onConsumeStudioTab()
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(openBackupOnStart) {
         if (openBackupOnStart) {
@@ -237,7 +310,8 @@ fun SettingsScreen(
         topBar = {
             GlassTopBar(
                 title = "Settings",
-                subtitle = "Accounts, categories, backup & theme"
+                subtitle = "Accounts, categories, backup & theme",
+                showSettingsFallback = false
             )
         }
     ) { innerPadding ->
@@ -259,77 +333,242 @@ fun SettingsScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(Space.l)
             ) {
-                item {
-                    SettingsAppearanceSectionCard(
-                        themeMode = themeMode,
-                        amoledMode = amoledMode,
-                        accentPreset = accentPreset,
-                        useWallpaperColors = useWallpaperColors,
-                        reduceMotion = reduceMotion,
-                        reduceTransparency = reduceTransparency,
-                        appLanguage = appLanguage,
-                        glassIntensity = glassIntensity,
-                        uiDensity = uiDensity,
-                        fontScalePreset = fontScalePreset,
-                        onThemeModeChange = onThemeModeChange,
-                        onAmoledModeChange = onAmoledModeChange,
-                        onAccentPresetChange = onAccentPresetChange,
-                        onUseWallpaperColorsChange = onUseWallpaperColorsChange,
-                        onReduceMotionChange = onReduceMotionChange,
-                        onReduceTransparencyChange = onReduceTransparencyChange,
-                        onAppLanguageChange = onAppLanguageChange,
-                        onGlassIntensityChange = onGlassIntensityChange,
-                        onUiDensityChange = onUiDensityChange,
-                        onFontScalePresetChange = onFontScalePresetChange
-                    )
+                val q = searchQuery.trim().lowercase()
+                fun matches(cat: String, keywords: String): Boolean {
+                    val catOk = selectedCategory == "All" || selectedCategory == cat
+                    val qOk = q.isEmpty() || cat.lowercase().contains(q) || keywords.lowercase().contains(q)
+                    return catOk && qOk
                 }
 
                 item {
-                    com.example.ui.screens.settings.SettingsFormatsCycleCard(
-                        moneyFormat = moneyFormat,
-                        datePrefs = datePrefs,
-                        budgetCycleStartDay = budgetCycleStartDay,
-                        keypadPreset = keypadPreset,
-                        homeQuickActions = homeQuickActions,
-                        onMoneyFormatChange = onMoneyFormatChange,
-                        onDatePrefsChange = onDatePrefsChange,
-                        onBudgetCycleStartDayChange = onBudgetCycleStartDayChange,
-                        onKeypadPresetChange = onKeypadPresetChange,
-                        onOpenQuickActionsCustomize = { showQuickActionsDialog = true }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Search customization settings...") },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(Radius.m),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_search_input")
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            studioCategories.forEach { cat ->
+                                FilterChip(
+                                    selected = selectedCategory == cat,
+                                    onClick = { selectedCategory = cat },
+                                    label = { Text(cat) },
+                                    modifier = Modifier
+                                        .heightIn(min = Sizes.minTouch)
+                                        .testTag("settings_filter_${cat.lowercase().replace(' ', '_').replace("&", "and")}")
+                                )
+                            }
+                        }
+                    }
                 }
 
-                item {
-                    com.example.ui.screens.settings.SettingsPrivacyAlertsCard(
-                        lockTimeoutPreset = lockTimeoutPreset,
-                        quietHoursPreset = quietHoursPreset,
-                        quietHoursBypassPrayer = quietHoursBypassPrayer,
-                        accounts = accounts,
-                        maskedWalletIds = maskedWalletIds,
-                        onLockTimeoutChange = { securityManager.setLockTimeoutPreset(it) },
-                        onQuietHoursChange = onQuietHoursChange,
-                        onQuietHoursBypassPrayerChange = onQuietHoursBypassPrayerChange,
-                        onToggleMaskedWallet = onToggleMaskedWallet
-                    )
+                if (matches("Presets", "preset theme save export import json backup reset solar emerald obsidian contrast")) {
+                    item {
+                        com.example.ui.screens.settings.SettingsSavedPresetsCard(
+                            savedPresets = savedCustomizationPresets,
+                            includePrefsInBackup = includePrefsInBackup,
+                            onIncludePrefsInBackupChange = onIncludePrefsInBackupChange,
+                            onApplyPreset = onApplyPresetPayload,
+                            onSaveCurrentPreset = onSaveCurrentPreset,
+                            onDeletePreset = onDeletePreset,
+                            onExportPresetJson = onExportPresetJson,
+                            onImportPresetJson = onImportPresetJson,
+                            onResetAllCustomizations = onResetAllCustomizations,
+                            onFeedback = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                        )
+                    }
                 }
 
-                item {
-                    com.example.ui.screens.settings.SettingsSmartControlsCard(
-                        safeToSpendEnabled = safeToSpendEnabled,
-                        safeToSpendIncludeBills = safeToSpendIncludeBills,
-                        safeToSpendBufferPercent = safeToSpendBufferPercent,
-                        zakatAutoSyncAssets = zakatAutoSyncAssets,
-                        rememberLedgerFilters = rememberLedgerFilters,
-                        csvDriftThresholdPercent = csvDriftThresholdPercent,
-                        onSafeToSpendEnabledChange = onSafeToSpendEnabledChange,
-                        onSafeToSpendIncludeBillsChange = onSafeToSpendIncludeBillsChange,
-                        onSafeToSpendBufferPercentChange = onSafeToSpendBufferPercentChange,
-                        onZakatAutoSyncAssetsChange = onZakatAutoSyncAssetsChange,
-                        onRememberLedgerFiltersChange = onRememberLedgerFiltersChange,
-                        onCsvDriftThresholdChange = onCsvDriftThresholdChange,
-                        onOpenRecurringOverrides = onNavigateToRecurringRules
-                    )
+                if (matches("Theme", "theme dark light system amoled accent color palette hex rgb custom hero gradient angle sheen lattice wallpaper glass opacity border elevation radius corner font typography mono numerals density motion language")) {
+                    item {
+                        com.example.ui.screens.settings.StudioLiveMiniPreview(
+                            overrides = customThemeOverrides,
+                            navChrome = navChromeConfig,
+                            screenConfig = screenCustomization
+                        )
+                    }
+                    item {
+                        SettingsAppearanceSectionCard(
+                            themeMode = themeMode,
+                            amoledMode = amoledMode,
+                            accentPreset = accentPreset,
+                            useWallpaperColors = useWallpaperColors,
+                            reduceMotion = reduceMotion,
+                            reduceTransparency = reduceTransparency,
+                            appLanguage = appLanguage,
+                            glassIntensity = glassIntensity,
+                            uiDensity = uiDensity,
+                            fontScalePreset = fontScalePreset,
+                            cornerRadius = cornerRadius,
+                            cardSurfaceStyle = cardSurfaceStyle,
+                            backdropStyle = backdropStyle,
+                            fontPreset = fontPreset,
+                            monoNumerals = monoNumerals,
+                            onThemeModeChange = onThemeModeChange,
+                            onAmoledModeChange = onAmoledModeChange,
+                            onAccentPresetChange = onAccentPresetChange,
+                            onUseWallpaperColorsChange = onUseWallpaperColorsChange,
+                            onReduceMotionChange = onReduceMotionChange,
+                            onReduceTransparencyChange = onReduceTransparencyChange,
+                            onAppLanguageChange = onAppLanguageChange,
+                            onGlassIntensityChange = onGlassIntensityChange,
+                            onUiDensityChange = onUiDensityChange,
+                            onFontScalePresetChange = onFontScalePresetChange,
+                            onCornerRadiusChange = onCornerRadiusChange,
+                            onCardSurfaceStyleChange = onCardSurfaceStyleChange,
+                            onBackdropStyleChange = onBackdropStyleChange,
+                            onFontPresetChange = onFontPresetChange,
+                            onMonoNumeralsChange = onMonoNumeralsChange
+                        )
+                    }
+                    item {
+                        val categoryNames = remember(categories) {
+                            categories.map { it.name }.filter { it.isNotBlank() }.distinct().sorted()
+                        }
+                        com.example.ui.screens.settings.SettingsCustomColorBuilderCard(
+                            overrides = customThemeOverrides,
+                            onOverridesChange = onCustomThemeOverridesChange,
+                            onFeedback = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                            categoryNames = categoryNames
+                        )
+                    }
                 }
+
+                if (matches("Tabs", "tabs navigation bar reorder hide rename indicator pill underline dot glow fab floating button position style action home nav startup greeting haptics sound widgets quick actions")) {
+                    if (selectedCategory == "Tabs") {
+                        item {
+                            com.example.ui.screens.settings.StudioLiveMiniPreview(
+                                overrides = customThemeOverrides,
+                                navChrome = navChromeConfig,
+                                screenConfig = screenCustomization
+                            )
+                        }
+                    }
+                    item {
+                        com.example.ui.screens.settings.SettingsTabAndFabStudioCard(
+                            config = navChromeConfig,
+                            onConfigChange = onNavChromeConfigChange,
+                            onFeedback = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                        )
+                    }
+                    item {
+                        com.example.ui.screens.settings.SettingsHomeNavFeelCard(
+                            startupTab = startupTab,
+                            navBarStyle = navBarStyle,
+                            heroCardStyle = heroCardStyle,
+                            greetingStyle = greetingStyle,
+                            hapticStrength = hapticStrength,
+                            confirmSoundsEnabled = confirmSoundsEnabled,
+                            onStartupTabChange = onStartupTabChange,
+                            onNavBarStyleChange = onNavBarStyleChange,
+                            onHeroCardStyleChange = onHeroCardStyleChange,
+                            onGreetingStyleChange = onGreetingStyleChange,
+                            onHapticStrengthChange = onHapticStrengthChange,
+                            onConfirmSoundsChange = onConfirmSoundsChange,
+                            onOpenHomeLayoutCustomize = { showHomeLayoutDialog = true },
+                            onOpenQuickActionsCustomize = { showQuickActionsDialog = true },
+                            onOpenWidgetThemes = onNavigateToWidgets
+                        )
+                    }
+                }
+
+                if (matches("Screens", "header alignment subtitle transition slide fade scale instant book name branding home sparkline safe to spend ledger sort filter density swipe left right karz debts view settled reminder plans grid pinned recent budget threshold zakat nisab grams add transaction keypad chips templates tags receipts stay after save")) {
+                    item {
+                        com.example.ui.screens.settings.SettingsPerScreenStudioCard(
+                            config = screenCustomization,
+                            onConfigChange = onScreenCustomizationChange,
+                            onOpenHomeLayoutEditor = { showHomeLayoutDialog = true },
+                            onFeedback = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                        )
+                    }
+                }
+
+                if (matches("Workflow", "formats currency date cycle keypad quick actions entry mode category note ledger row icons wallet relative dates daily totals alerts budget bills karz goals zakat nisab lunar solar prayer banner")) {
+                    item {
+                        com.example.ui.screens.settings.SettingsWorkflowDefaultsCard(
+                            entryWorkflowPrefs = entryWorkflowPrefs,
+                            ledgerRowPrefs = ledgerRowPrefs,
+                            alertCategoryPrefs = alertCategoryPrefs,
+                            zakatDefaults = zakatDefaults,
+                            privacyExtras = privacyExtras,
+                            onEntryWorkflowChange = onEntryWorkflowChange,
+                            onLedgerRowPrefsChange = onLedgerRowPrefsChange,
+                            onAlertCategoryPrefsChange = onAlertCategoryPrefsChange,
+                            onZakatDefaultsChange = onZakatDefaultsChange,
+                            onPrivacyExtrasChange = onPrivacyExtrasChange
+                        )
+                    }
+                    item {
+                        com.example.ui.screens.settings.SettingsFormatsCycleCard(
+                            moneyFormat = moneyFormat,
+                            datePrefs = datePrefs,
+                            budgetCycleStartDay = budgetCycleStartDay,
+                            keypadPreset = keypadPreset,
+                            homeQuickActions = homeQuickActions,
+                            onMoneyFormatChange = onMoneyFormatChange,
+                            onDatePrefsChange = onDatePrefsChange,
+                            onBudgetCycleStartDayChange = onBudgetCycleStartDayChange,
+                            onKeypadPresetChange = onKeypadPresetChange,
+                            onOpenQuickActionsCustomize = { showQuickActionsDialog = true }
+                        )
+                    }
+                }
+
+                if (matches("Privacy", "privacy lock timeout quiet hours prayer bypass masked wallet peek share")) {
+                    item {
+                        com.example.ui.screens.settings.SettingsPrivacyAlertsCard(
+                            lockTimeoutPreset = lockTimeoutPreset,
+                            quietHoursPreset = quietHoursPreset,
+                            quietHoursBypassPrayer = quietHoursBypassPrayer,
+                            accounts = accounts,
+                            maskedWalletIds = maskedWalletIds,
+                            onLockTimeoutChange = { securityManager.setLockTimeoutPreset(it) },
+                            onQuietHoursChange = onQuietHoursChange,
+                            onQuietHoursBypassPrayerChange = onQuietHoursBypassPrayerChange,
+                            onToggleMaskedWallet = onToggleMaskedWallet
+                        )
+                    }
+                }
+
+                if (matches("Workflow", "safe to spend buffer bills zakat sync remember ledger filters csv drift")) {
+                    item {
+                        com.example.ui.screens.settings.SettingsSmartControlsCard(
+                            safeToSpendEnabled = safeToSpendEnabled,
+                            safeToSpendIncludeBills = safeToSpendIncludeBills,
+                            safeToSpendBufferPercent = safeToSpendBufferPercent,
+                            zakatAutoSyncAssets = zakatAutoSyncAssets,
+                            rememberLedgerFilters = rememberLedgerFilters,
+                            csvDriftThresholdPercent = csvDriftThresholdPercent,
+                            onSafeToSpendEnabledChange = onSafeToSpendEnabledChange,
+                            onSafeToSpendIncludeBillsChange = onSafeToSpendIncludeBillsChange,
+                            onSafeToSpendBufferPercentChange = onSafeToSpendBufferPercentChange,
+                            onZakatAutoSyncAssetsChange = onZakatAutoSyncAssetsChange,
+                            onRememberLedgerFiltersChange = onRememberLedgerFiltersChange,
+                            onCsvDriftThresholdChange = onCsvDriftThresholdChange,
+                            onOpenRecurringOverrides = onNavigateToRecurringRules
+                        )
+                    }
+                }
+
+                if (matches("Data", "accounts wallets categories recurring bills reconciliation security pin backup restore encrypted json prayer widgets diagnostics about")) {
 
                 item {
                     SettingsAccountsSectionCard(
@@ -529,6 +768,8 @@ fun SettingsScreen(
                     }
                 }
 
+                }
+
                 item {
                     Spacer(modifier = Modifier.height(30.dp))
                 }
@@ -555,6 +796,17 @@ fun SettingsScreen(
                 showQuickActionsDialog = false
             },
             onDismiss = { showQuickActionsDialog = false }
+        )
+    }
+
+    if (showHomeLayoutDialog) {
+        com.example.ui.screens.home.HomeCustomizeSheet(
+            sections = homeLayoutConfig,
+            dismissedAlertCount = dismissedAlertCount,
+            onResetDismissedAlerts = onResetDismissedAlerts,
+            onUpdateSections = onUpdateHomeLayoutConfig,
+            onResetDefault = onResetHomeLayoutConfig,
+            onDismiss = { showHomeLayoutDialog = false }
         )
     }
 

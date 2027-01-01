@@ -79,6 +79,52 @@ class PreferencesDelegate(
     val zakatAutoSyncAssets: StateFlow<Boolean> =
         runner.stateInSafe(repository.zakatAutoSyncAssets, true, "zakat asset sync")
 
+    // --- Customization Studio ---
+    val cornerRadius: StateFlow<com.example.core.preferences.CornerRadiusPreset> =
+        runner.stateInSafe(repository.cornerRadius, com.example.core.preferences.CornerRadiusPreset.BALANCED, "corner radius")
+    val cardSurfaceStyle: StateFlow<com.example.core.preferences.CardSurfaceStyle> =
+        runner.stateInSafe(repository.cardSurfaceStyle, com.example.core.preferences.CardSurfaceStyle.HAIRLINE_GLASS, "card style")
+    val backdropStyle: StateFlow<com.example.core.preferences.BackdropStyle> =
+        runner.stateInSafe(repository.backdropStyle, com.example.core.preferences.BackdropStyle.AMBIENT_GLOW, "backdrop style")
+    val fontPreset: StateFlow<com.example.core.preferences.AppFontPreset> =
+        runner.stateInSafe(repository.fontPreset, com.example.core.preferences.AppFontPreset.JAKARTA_INTER, "font preset")
+    val monoNumerals: StateFlow<Boolean> =
+        runner.stateInSafe(repository.monoNumerals, false, "mono numerals")
+    val startupTab: StateFlow<com.example.core.preferences.StartupTabPreset> =
+        runner.stateInSafe(repository.startupTab, com.example.core.preferences.StartupTabPreset.HOME, "startup tab")
+    val lastVisitedTab: StateFlow<String> =
+        runner.stateInSafe(repository.lastVisitedTab, "HOME", "last tab")
+    val navBarStyle: StateFlow<com.example.core.preferences.NavBarStyle> =
+        runner.stateInSafe(repository.navBarStyle, com.example.core.preferences.NavBarStyle.LABELS, "nav bar style")
+    val heroCardStyle: StateFlow<com.example.core.preferences.HeroCardStyle> =
+        runner.stateInSafe(repository.heroCardStyle, com.example.core.preferences.HeroCardStyle.BALANCE_PACE, "hero card style")
+    val greetingStyle: StateFlow<com.example.core.preferences.GreetingStyle> =
+        runner.stateInSafe(repository.greetingStyle, com.example.core.preferences.GreetingStyle.SALAM, "greeting style")
+    val hapticStrength: StateFlow<com.example.core.preferences.HapticStrengthPreset> =
+        runner.stateInSafe(repository.hapticStrength, com.example.core.preferences.HapticStrengthPreset.SUBTLE, "haptic strength")
+    val confirmSoundsEnabled: StateFlow<Boolean> =
+        runner.stateInSafe(repository.confirmSoundsEnabled, false, "confirm sounds")
+    val entryWorkflowPrefs: StateFlow<com.example.core.preferences.EntryWorkflowPrefs> =
+        runner.stateInSafe(repository.entryWorkflowPrefs, com.example.core.preferences.EntryWorkflowPrefs(), "entry workflow")
+    val ledgerRowPrefs: StateFlow<com.example.core.preferences.LedgerRowDisplayPrefs> =
+        runner.stateInSafe(repository.ledgerRowPrefs, com.example.core.preferences.LedgerRowDisplayPrefs(), "ledger rows")
+    val alertCategoryPrefs: StateFlow<com.example.core.preferences.AlertCategoryPrefs> =
+        runner.stateInSafe(repository.alertCategoryPrefs, com.example.core.preferences.AlertCategoryPrefs(), "alert categories")
+    val zakatDefaults: StateFlow<com.example.core.preferences.ZakatDefaultsPrefs> =
+        runner.stateInSafe(repository.zakatDefaults, com.example.core.preferences.ZakatDefaultsPrefs(), "zakat defaults")
+    val privacyExtras: StateFlow<com.example.core.preferences.PrivacyExtrasPrefs> =
+        runner.stateInSafe(repository.privacyExtras, com.example.core.preferences.PrivacyExtrasPrefs(), "privacy extras")
+    val includePrefsInBackup: StateFlow<Boolean> =
+        runner.stateInSafe(repository.includePrefsInBackup, true, "backup preferences")
+    val savedCustomizationPresets: StateFlow<List<com.example.core.preferences.SavedCustomizationPreset>> =
+        runner.stateInSafe(repository.savedCustomizationPresets, emptyList(), "saved presets")
+    val customThemeOverrides: StateFlow<com.example.core.preferences.CustomThemeOverrides> =
+        runner.stateInSafe(repository.customThemeOverrides, com.example.core.preferences.CustomThemeOverrides(), "custom theme")
+    val navChromeConfig: StateFlow<com.example.core.preferences.NavChromeConfig> =
+        runner.stateInSafe(repository.navChromeConfig, com.example.core.preferences.NavChromeConfig(), "navigation tabs")
+    val screenCustomization: StateFlow<com.example.core.preferences.ScreenCustomizationConfig> =
+        runner.stateInSafe(repository.screenCustomization, com.example.core.preferences.ScreenCustomizationConfig(), "screen customization")
+
     fun setPrivacyMode(enabled: Boolean) = repository.setPrivacyMode(enabled)
     fun setThemeMode(mode: ThemeMode) = repository.setThemeMode(mode)
     fun setAmoledMode(enabled: Boolean) = repository.setAmoledMode(enabled)
@@ -124,6 +170,37 @@ class PreferencesDelegate(
     fun setSafeToSpendIncludeBills(include: Boolean) = repository.setSafeToSpendIncludeBills(include)
     fun setSafeToSpendBufferPercent(percent: Int) = repository.setSafeToSpendBufferPercent(percent)
     fun setZakatAutoSyncAssets(enabled: Boolean) = repository.setZakatAutoSyncAssets(enabled)
+    fun setCornerRadius(preset: com.example.core.preferences.CornerRadiusPreset) = repository.setCornerRadius(preset)
+    fun setCardSurfaceStyle(style: com.example.core.preferences.CardSurfaceStyle) = repository.setCardSurfaceStyle(style)
+    fun setBackdropStyle(style: com.example.core.preferences.BackdropStyle) = repository.setBackdropStyle(style)
+    fun setFontPreset(preset: com.example.core.preferences.AppFontPreset) = repository.setFontPreset(preset)
+    fun setMonoNumerals(enabled: Boolean) = repository.setMonoNumerals(enabled)
+    fun setStartupTab(preset: com.example.core.preferences.StartupTabPreset) = repository.setStartupTab(preset)
+    fun recordVisitedTab(tabKey: String) = repository.recordVisitedTab(tabKey)
+    fun setNavBarStyle(style: com.example.core.preferences.NavBarStyle) = repository.setNavBarStyle(style)
+    fun setHeroCardStyle(style: com.example.core.preferences.HeroCardStyle) = repository.setHeroCardStyle(style)
+    fun setGreetingStyle(style: com.example.core.preferences.GreetingStyle) = repository.setGreetingStyle(style)
+    fun setHapticStrength(preset: com.example.core.preferences.HapticStrengthPreset) = repository.setHapticStrength(preset)
+    fun setConfirmSoundsEnabled(enabled: Boolean) = repository.setConfirmSoundsEnabled(enabled)
+    fun setEntryWorkflowPrefs(value: com.example.core.preferences.EntryWorkflowPrefs) = repository.setEntryWorkflowPrefs(value)
+    fun setLedgerRowPrefs(value: com.example.core.preferences.LedgerRowDisplayPrefs) = repository.setLedgerRowPrefs(value)
+    fun setAlertCategoryPrefs(value: com.example.core.preferences.AlertCategoryPrefs) = repository.setAlertCategoryPrefs(value)
+    fun setZakatDefaults(value: com.example.core.preferences.ZakatDefaultsPrefs) = repository.setZakatDefaults(value)
+    fun setPrivacyExtras(value: com.example.core.preferences.PrivacyExtrasPrefs) = repository.setPrivacyExtras(value)
+    fun setIncludePrefsInBackup(enabled: Boolean) = repository.setIncludePrefsInBackup(enabled)
+    fun saveCurrentAsPreset(name: String) = repository.saveCurrentAsPreset(name)
+    fun deleteSavedPreset(id: String) = repository.deleteSavedPreset(id)
+    fun exportCustomizationPresetJson(): String = repository.exportCustomizationPresetJson()
+    fun importCustomizationPresetJson(raw: String) = repository.importCustomizationPresetJson(raw)
+    fun applyCustomizationPayload(payload: com.example.core.preferences.CustomizationPresetPayload) =
+        repository.applyCustomizationPayload(payload)
+    fun resetAllCustomizations() = repository.resetAllCustomizations()
+    fun setCustomThemeOverrides(value: com.example.core.preferences.CustomThemeOverrides) =
+        repository.setCustomThemeOverrides(value)
+    fun setNavChromeConfig(value: com.example.core.preferences.NavChromeConfig) =
+        repository.setNavChromeConfig(value)
+    fun setScreenCustomization(value: com.example.core.preferences.ScreenCustomizationConfig) =
+        repository.setScreenCustomization(value)
 }
 
 class PreferencesViewModel(
@@ -169,4 +246,26 @@ class PreferencesViewModel(
     val safeToSpendIncludeBills = delegate.safeToSpendIncludeBills
     val safeToSpendBufferPercent = delegate.safeToSpendBufferPercent
     val zakatAutoSyncAssets = delegate.zakatAutoSyncAssets
+    val cornerRadius = delegate.cornerRadius
+    val cardSurfaceStyle = delegate.cardSurfaceStyle
+    val backdropStyle = delegate.backdropStyle
+    val fontPreset = delegate.fontPreset
+    val monoNumerals = delegate.monoNumerals
+    val startupTab = delegate.startupTab
+    val lastVisitedTab = delegate.lastVisitedTab
+    val navBarStyle = delegate.navBarStyle
+    val heroCardStyle = delegate.heroCardStyle
+    val greetingStyle = delegate.greetingStyle
+    val hapticStrength = delegate.hapticStrength
+    val confirmSoundsEnabled = delegate.confirmSoundsEnabled
+    val entryWorkflowPrefs = delegate.entryWorkflowPrefs
+    val ledgerRowPrefs = delegate.ledgerRowPrefs
+    val alertCategoryPrefs = delegate.alertCategoryPrefs
+    val zakatDefaults = delegate.zakatDefaults
+    val privacyExtras = delegate.privacyExtras
+    val includePrefsInBackup = delegate.includePrefsInBackup
+    val savedCustomizationPresets = delegate.savedCustomizationPresets
+    val customThemeOverrides = delegate.customThemeOverrides
+    val navChromeConfig = delegate.navChromeConfig
+    val screenCustomization = delegate.screenCustomization
 }

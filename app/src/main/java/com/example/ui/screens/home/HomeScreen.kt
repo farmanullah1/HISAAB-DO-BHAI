@@ -182,8 +182,30 @@ fun RedesignedHomeScreen(
         )
     }
 
-    val visibleSections = remember(homeSections) {
-        homeSections.filter { it.visible }
+    val zakatDefaults = com.example.ui.theme.LocalZakatDefaults.current
+    val alertPrefs = com.example.ui.theme.LocalAlertCategoryPrefs.current
+    val screenConfig = com.example.ui.theme.LocalScreenCustomization.current
+    val visibleSections = remember(homeSections, zakatDefaults.showPrayerBanner, screenConfig.homeShowQuickActions) {
+        homeSections.filter {
+            it.visible &&
+                (it.key != HomeSectionKey.NEXT_PRAYER || zakatDefaults.showPrayerBanner) &&
+                (it.key != HomeSectionKey.QUICK_ACTIONS || screenConfig.homeShowQuickActions)
+        }
+    }
+    val filteredSmartAlerts = remember(smartAlerts, alertPrefs) {
+        smartAlerts.filter { alert ->
+            when (alert.target) {
+                com.example.core.finance.SmartAlertTarget.INSIGHTS,
+                com.example.core.finance.SmartAlertTarget.LEDGER -> alertPrefs.budgetWarnings
+                com.example.core.finance.SmartAlertTarget.DUES,
+                com.example.core.finance.SmartAlertTarget.KAMETI -> alertPrefs.billReminders
+                com.example.core.finance.SmartAlertTarget.DEBT_DETAIL,
+                com.example.core.finance.SmartAlertTarget.KARZ -> alertPrefs.karzOverdue
+                com.example.core.finance.SmartAlertTarget.GOALS -> alertPrefs.goalPace
+                com.example.core.finance.SmartAlertTarget.SETTINGS -> alertPrefs.backupNudge
+                else -> true
+            }
+        }
     }
 
     val selectedAccount = remember(accounts, selectedAccountId) {
@@ -299,7 +321,7 @@ fun RedesignedHomeScreen(
                 onAddNew = onNavigateToExpense
             )
             HomeSectionKey.SMART_ALERTS -> SmartAlertsCard(
-                alerts = smartAlerts,
+                alerts = filteredSmartAlerts,
                 onAlertClick = onAlertClick,
                 onDismissAlert = onDismissAlert
             )
@@ -382,6 +404,7 @@ fun RedesignedHomeScreen(
             onOpenPrayer = onNavigateToPrayer,
             onOpenSearch = onNavigateToSearch,
             onOpenCustomize = { showCustomizeSheet = true },
+            onOpenSettings = onOpenSettings,
             activeBookName = if (onSelectLedgerBook != null) (activeBookName ?: "Personal") else null,
             onOpenBooks = if (onSelectLedgerBook != null) ({ showBookSwitcher = true }) else null,
             modifier = (if (isExpanded) Modifier.fillMaxWidth() else Modifier.widthIn(max = 600.dp))
@@ -441,7 +464,7 @@ fun RedesignedHomeScreen(
                         )
                     }
 
-                    if (safeToSpendBreakdown != null && selectedAccount == null) {
+                    if (screenConfig.homeShowSafeToSpend && safeToSpendBreakdown != null && selectedAccount == null) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             SafeToSpendPill(
                                 breakdown = safeToSpendBreakdown,
@@ -535,7 +558,7 @@ fun RedesignedHomeScreen(
                         )
                     }
 
-                    if (safeToSpendBreakdown != null && selectedAccount == null) {
+                    if (screenConfig.homeShowSafeToSpend && safeToSpendBreakdown != null && selectedAccount == null) {
                         item(key = "home_safe_to_spend") {
                             SafeToSpendPill(
                                 breakdown = safeToSpendBreakdown,

@@ -45,6 +45,24 @@ class MainActivity : ComponentActivity() {
             val datePrefs by viewModel.dateDisplayPrefs.collectAsStateWithLifecycle()
             val maskedWalletIds by viewModel.maskedWalletIds.collectAsStateWithLifecycle()
             val budgetCycleStartDay by viewModel.budgetCycleStartDay.collectAsStateWithLifecycle()
+            val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
+            val cardSurfaceStyle by viewModel.cardSurfaceStyle.collectAsStateWithLifecycle()
+            val backdropStyle by viewModel.backdropStyle.collectAsStateWithLifecycle()
+            val fontPreset by viewModel.fontPreset.collectAsStateWithLifecycle()
+            val monoNumerals by viewModel.monoNumerals.collectAsStateWithLifecycle()
+            val hapticStrength by viewModel.hapticStrength.collectAsStateWithLifecycle()
+            val confirmSoundsEnabled by viewModel.confirmSoundsEnabled.collectAsStateWithLifecycle()
+            val navBarStyle by viewModel.navBarStyle.collectAsStateWithLifecycle()
+            val heroCardStyle by viewModel.heroCardStyle.collectAsStateWithLifecycle()
+            val greetingStyle by viewModel.greetingStyle.collectAsStateWithLifecycle()
+            val ledgerRowPrefs by viewModel.ledgerRowPrefs.collectAsStateWithLifecycle()
+            val alertCategoryPrefs by viewModel.alertCategoryPrefs.collectAsStateWithLifecycle()
+            val zakatDefaults by viewModel.zakatDefaults.collectAsStateWithLifecycle()
+            val privacyExtras by viewModel.privacyExtras.collectAsStateWithLifecycle()
+            val entryWorkflowPrefs by viewModel.entryWorkflowPrefs.collectAsStateWithLifecycle()
+            val customThemeOverrides by viewModel.customThemeOverrides.collectAsStateWithLifecycle()
+            val navChromeConfig by viewModel.navChromeConfig.collectAsStateWithLifecycle()
+            val screenCustomization by viewModel.screenCustomization.collectAsStateWithLifecycle()
             HisaabTheme(
                 mode = themeMode,
                 amoled = amoledMode,
@@ -56,12 +74,30 @@ class MainActivity : ComponentActivity() {
                 comfortPrefs = com.example.ui.theme.UiComfortPrefs(
                     glassIntensity = glassIntensity,
                     density = uiDensity,
-                    fontScale = fontScalePreset
+                    fontScale = fontScalePreset,
+                    cornerRadius = cornerRadius,
+                    cardSurfaceStyle = cardSurfaceStyle,
+                    backdropStyle = backdropStyle,
+                    fontPreset = fontPreset,
+                    monoNumerals = monoNumerals
                 ),
                 moneyFormat = moneyFormat,
                 datePrefs = datePrefs,
                 maskedWalletIds = maskedWalletIds,
-                budgetCycleStartDay = budgetCycleStartDay
+                budgetCycleStartDay = budgetCycleStartDay,
+                hapticStrength = hapticStrength,
+                confirmSoundsEnabled = confirmSoundsEnabled,
+                navBarStyle = navBarStyle,
+                heroCardStyle = heroCardStyle,
+                greetingStyle = greetingStyle,
+                ledgerRowPrefs = ledgerRowPrefs,
+                alertCategoryPrefs = alertCategoryPrefs,
+                zakatDefaults = zakatDefaults,
+                privacyExtras = privacyExtras,
+                entryWorkflowPrefs = entryWorkflowPrefs,
+                customThemeOverrides = customThemeOverrides,
+                navChromeConfig = navChromeConfig,
+                screenCustomization = screenCustomization
             ) {
                 HisaabApp(viewModel = viewModel)
             }

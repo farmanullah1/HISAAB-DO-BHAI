@@ -97,6 +97,7 @@ internal fun LedgerTopBar(
     GlassTopBar(
         title = if (state.isSelectionMode) "${state.batchSelectedIds.size} Selected" else "Transaction Ledger",
         subtitle = if (state.isSelectionMode) "Tap entries to toggle" else "${filteredTransactions.size} entries",
+        customizeStudioTab = if (state.isSelectionMode) null else "Screens",
         onBack = {
             if (state.isSelectionMode) state.exitSelectionMode() else onNavigateBack()
         },

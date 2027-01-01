@@ -94,8 +94,11 @@ fun BudgetsCard(
     var editingTarget by remember { mutableStateOf<BudgetEditTarget?>(null) }
     var showRebalanceDialog by remember { mutableStateOf(false) }
 
-    val paceSummary = remember(budgets) {
-        if (budgets.isNotEmpty()) BudgetPaceCalculator.calculate(budgets) else null
+    val budgetThresholdPct = com.example.ui.theme.LocalScreenCustomization.current.budgetAlertThresholdPct
+    val paceSummary = remember(budgets, budgetThresholdPct) {
+        if (budgets.isNotEmpty()) {
+            BudgetPaceCalculator.calculate(budgets, approachingThresholdPct = budgetThresholdPct)
+        } else null
     }
     val unbudgetedTop = remember(categorySpending) {
         categorySpending
@@ -245,6 +248,7 @@ fun BudgetsCard(
         if (categorySpending.isNotEmpty()) {
             Spacer(Modifier.height(Space.m))
 
+            val themeOverrides = com.example.ui.theme.LocalCustomThemeOverrides.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -253,9 +257,10 @@ fun BudgetsCard(
                     .background(colors.surfaceSunken)
             ) {
                 categorySpending.take(5).forEach { item ->
-                    val color = runCatching {
+                    val defaultColor = runCatching {
                         Color(item.category.colorHex.toColorInt())
                     }.getOrDefault(colors.primary)
+                    val color = com.example.ui.theme.resolveCategoryColor(item.category.name, defaultColor, themeOverrides)
 
                     if (item.percentageOfTotal > 0.01f) {
                         Box(
@@ -275,9 +280,10 @@ fun BudgetsCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 categorySpending.take(3).forEach { item ->
-                    val catColor = runCatching {
+                    val defaultCatColor = runCatching {
                         Color(item.category.colorHex.toColorInt())
                     }.getOrDefault(colors.primary)
+                    val catColor = com.example.ui.theme.resolveCategoryColor(item.category.name, defaultCatColor, themeOverrides)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),

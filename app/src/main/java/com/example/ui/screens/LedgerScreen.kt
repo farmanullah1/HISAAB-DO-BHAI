@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
@@ -42,6 +45,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -58,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -169,6 +174,7 @@ fun LedgerScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val screenConfig = com.example.ui.theme.LocalScreenCustomization.current
     val locale = Locale.getDefault()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -191,12 +197,31 @@ fun LedgerScreen(
         }
     }
 
+    val resolvedInitialTypeFilter = remember(
+        screenConfig.ledgerDefaultFilter,
+        initialOnlyUncategorized,
+        initialCategoryFilter,
+        initialSearchQuery
+    ) {
+        if (initialOnlyUncategorized || !initialCategoryFilter.isNullOrBlank() || initialSearchQuery.isNotBlank()) {
+            null
+        } else {
+            when (screenConfig.ledgerDefaultFilter) {
+                "EXPENSE" -> TransactionType.EXPENSE
+                "INCOME" -> TransactionType.INCOME
+                "TRANSFER" -> TransactionType.TRANSFER
+                else -> null
+            }
+        }
+    }
+
     val state = rememberLedgerFilterState(
         initialCategoryFilter = initialCategoryFilter,
         initialSearchQuery = initialSearchQuery,
         initialOnlyUncategorized = initialOnlyUncategorized,
         initialDateWindow = resolvedInitialDateWindow,
-        initialAccountId = resolvedInitialAccountId
+        initialAccountId = resolvedInitialAccountId,
+        initialTypeFilter = resolvedInitialTypeFilter
     )
     LaunchedEffect(state.selectedDateWindow, rememberLedgerFilters) {
         if (rememberLedgerFilters && state.selectedDateWindow != DateWindowFilter.CUSTOM) {
@@ -296,7 +321,18 @@ fun LedgerScreen(
     }
 
     val filteredTransactions = ledgerComputed.filtered
-    val groupedByDate = ledgerComputed.groupedByDate
+    val groupedByDate = remember(ledgerComputed.groupedByDate, screenConfig.ledgerDefaultSort) {
+        when (screenConfig.ledgerDefaultSort) {
+            com.example.core.preferences.LedgerSortPreset.NEWEST -> ledgerComputed.groupedByDate
+            com.example.core.preferences.LedgerSortPreset.OLDEST -> ledgerComputed.groupedByDate
+                .entries.toList().asReversed()
+                .associate { it.key to it.value.asReversed() }
+            com.example.core.preferences.LedgerSortPreset.HIGHEST_AMOUNT -> ledgerComputed.groupedByDate
+                .mapValues { (_, list) -> list.sortedByDescending { it.transaction.amountPaisa } }
+            com.example.core.preferences.LedgerSortPreset.LOWEST_AMOUNT -> ledgerComputed.groupedByDate
+                .mapValues { (_, list) -> list.sortedBy { it.transaction.amountPaisa } }
+        }
+    }
     val reviewQueueCount = remember(transactions, receiptTxIds) {
         var uncategorized = 0
         var missingReceipt = 0
@@ -629,6 +665,86 @@ fun LedgerScreen(
 
                     Spacer(Modifier.height(Space.xs))
 
+                    if (screenConfig.ledgerShowSummaryBar && filteredTransactions.isNotEmpty()) {
+                        val summaryTotals = remember(filteredTransactions) {
+                            var inflow = 0L
+                            var outflow = 0L
+                            filteredTransactions.forEach { row ->
+                                when (row.transaction.type) {
+                                    TransactionType.INCOME,
+                                    TransactionType.DEBT_BORROWED,
+                                    TransactionType.DEBT_REPAYMENT_IN -> inflow += row.transaction.amountPaisa
+                                    TransactionType.EXPENSE,
+                                    TransactionType.DEBT_LENT,
+                                    TransactionType.DEBT_REPAYMENT_OUT -> outflow += row.transaction.amountPaisa
+                                    TransactionType.TRANSFER -> Unit
+                                }
+                            }
+                            Triple(inflow, outflow, inflow - outflow)
+                        }
+                        val (inflowPaisa, outflowPaisa, netPaisa) = summaryTotals
+                        val glass = HisaabTheme.glass
+                        Surface(
+                            shape = RoundedCornerShape(Radius.m),
+                            color = glass.cardFill,
+                            border = BorderStroke(1.dp, glass.borderEdge),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = Space.l, vertical = Space.xs)
+                                .testTag("ledger_summary_bar")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = Space.m, vertical = Space.s),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Inflow", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                                    Text(
+                                        text = if (privacyMode) "Rs ••••" else "+${com.example.core.money.PkrFormatter.format(inflowPaisa)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (privacyMode) colors.inkSecondary else colors.income,
+                                        maxLines = 1
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Outflow", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                                    Text(
+                                        text = if (privacyMode) "Rs ••••" else "-${com.example.core.money.PkrFormatter.format(outflowPaisa)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (privacyMode) colors.inkSecondary else colors.expense,
+                                        maxLines = 1
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                    Text("Net", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                                    val netText = when {
+                                        privacyMode -> "Rs ••••"
+                                        netPaisa > 0L -> "+${com.example.core.money.PkrFormatter.format(netPaisa)}"
+                                        netPaisa < 0L -> "-${com.example.core.money.PkrFormatter.format(-netPaisa)}"
+                                        else -> com.example.core.money.PkrFormatter.format(0L)
+                                    }
+                                    Text(
+                                        text = netText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = when {
+                                            privacyMode -> colors.inkSecondary
+                                            netPaisa > 0L -> colors.income
+                                            netPaisa < 0L -> colors.expense
+                                            else -> colors.ink
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (filteredTransactions.isEmpty()) {
                         EmptyState(
                             icon = HisaabIcons.Ledger,
@@ -674,6 +790,7 @@ fun LedgerScreen(
                             } else null
                         )
                     } else {
+                        val showDailyTotals = com.example.ui.theme.LocalLedgerRowPrefs.current.showDailyTotals
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
@@ -686,33 +803,121 @@ fun LedgerScreen(
                         ) {
                             groupedByDate.forEach { (dateHeader, dayItems) ->
                                 item(key = "header_$dateHeader") {
-                                    Text(
-                                        text = dateHeader,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.inkSecondary,
-                                        modifier = Modifier.padding(vertical = Space.xs)
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = Space.xs),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = dateHeader,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.inkSecondary
+                                        )
+                                        if (showDailyTotals) {
+                                            val dayNet = remember(dayItems) {
+                                                dayItems.sumOf { row ->
+                                                    when (row.transaction.type) {
+                                                        TransactionType.INCOME,
+                                                        TransactionType.DEBT_BORROWED,
+                                                        TransactionType.DEBT_REPAYMENT_IN -> row.transaction.amountPaisa
+                                                        TransactionType.EXPENSE,
+                                                        TransactionType.DEBT_LENT,
+                                                        TransactionType.DEBT_REPAYMENT_OUT -> -row.transaction.amountPaisa
+                                                        TransactionType.TRANSFER -> 0L
+                                                    }
+                                                }
+                                            }
+                                            val netLabel = when {
+                                                privacyMode -> "Rs •••••"
+                                                dayNet > 0L -> "+${com.example.core.money.PkrFormatter.format(dayNet)}"
+                                                dayNet < 0L -> "-${com.example.core.money.PkrFormatter.format(-dayNet)}"
+                                                else -> com.example.core.money.PkrFormatter.format(0L)
+                                            }
+                                            val netColor = when {
+                                                privacyMode -> colors.inkSecondary
+                                                dayNet > 0L -> colors.income
+                                                dayNet < 0L -> colors.expense
+                                                else -> colors.inkSecondary
+                                            }
+                                            Text(
+                                                text = netLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = netColor
+                                            )
+                                        }
+                                    }
                                 }
 
                                 items(dayItems, key = { it.transaction.id }) { item ->
+                                    val swipeLeft = screenConfig.ledgerSwipeLeft
+                                    val swipeRight = screenConfig.ledgerSwipeRight
+                                    val canSwipeLeft = !state.isSelectionMode &&
+                                        swipeLeft != com.example.core.preferences.SwipeActionPreset.NONE &&
+                                        (swipeLeft != com.example.core.preferences.SwipeActionPreset.EDIT || onEditTransaction != null)
+                                    val canSwipeRight = !state.isSelectionMode &&
+                                        swipeRight != com.example.core.preferences.SwipeActionPreset.NONE &&
+                                        (swipeRight != com.example.core.preferences.SwipeActionPreset.EDIT || onEditTransaction != null)
                                     val dismissState = rememberSwipeToDismissBoxState(
                                         confirmValueChange = { value ->
-                                            if (value == SwipeToDismissBoxValue.EndToStart) {
-                                                onDeleteTransaction(item.transaction.id)
-                                                true
-                                            } else false
+                                            val action = when (value) {
+                                                SwipeToDismissBoxValue.EndToStart -> swipeLeft
+                                                SwipeToDismissBoxValue.StartToEnd -> swipeRight
+                                                SwipeToDismissBoxValue.Settled -> com.example.core.preferences.SwipeActionPreset.NONE
+                                            }
+                                            when (action) {
+                                                com.example.core.preferences.SwipeActionPreset.DELETE -> {
+                                                    onDeleteTransaction(item.transaction.id)
+                                                    true
+                                                }
+                                                com.example.core.preferences.SwipeActionPreset.EDIT -> {
+                                                    onEditTransaction?.invoke(item.transaction.id)
+                                                    false
+                                                }
+                                                com.example.core.preferences.SwipeActionPreset.DUPLICATE -> {
+                                                    if (onDuplicateTransaction != null) {
+                                                        onDuplicateTransaction(item)
+                                                    } else {
+                                                        state.selectedTxId = item.transaction.id
+                                                    }
+                                                    false
+                                                }
+                                                com.example.core.preferences.SwipeActionPreset.NONE -> false
+                                            }
                                         }
                                     )
                                     val isChecked = item.transaction.id in state.batchSelectedIds
                                     SwipeToDismissBox(
                                         state = dismissState,
-                                        enableDismissFromStartToEnd = false,
-                                        enableDismissFromEndToStart = !state.isSelectionMode,
+                                        enableDismissFromStartToEnd = canSwipeRight,
+                                        enableDismissFromEndToStart = canSwipeLeft,
                                         backgroundContent = {
-                                            val bg = when (dismissState.targetValue) {
-                                                SwipeToDismissBoxValue.EndToStart -> colors.error
-                                                else -> colors.surfaceSunken
+                                            val activeAction = when (dismissState.targetValue) {
+                                                SwipeToDismissBoxValue.EndToStart -> swipeLeft
+                                                SwipeToDismissBoxValue.StartToEnd -> swipeRight
+                                                SwipeToDismissBoxValue.Settled -> com.example.core.preferences.SwipeActionPreset.NONE
+                                            }
+                                            val isStart = dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd
+                                            val bg = when (activeAction) {
+                                                com.example.core.preferences.SwipeActionPreset.DELETE -> colors.error
+                                                com.example.core.preferences.SwipeActionPreset.EDIT -> colors.primary
+                                                com.example.core.preferences.SwipeActionPreset.DUPLICATE -> colors.accent
+                                                com.example.core.preferences.SwipeActionPreset.NONE -> colors.surfaceSunken
+                                            }
+                                            val icon = when (activeAction) {
+                                                com.example.core.preferences.SwipeActionPreset.DELETE -> Icons.Default.Delete
+                                                com.example.core.preferences.SwipeActionPreset.EDIT -> Icons.Default.Edit
+                                                com.example.core.preferences.SwipeActionPreset.DUPLICATE -> Icons.Default.ContentCopy
+                                                com.example.core.preferences.SwipeActionPreset.NONE -> Icons.Default.Edit
+                                            }
+                                            val desc = when (activeAction) {
+                                                com.example.core.preferences.SwipeActionPreset.DELETE -> "Delete"
+                                                com.example.core.preferences.SwipeActionPreset.EDIT -> "Edit"
+                                                com.example.core.preferences.SwipeActionPreset.DUPLICATE -> if (onDuplicateTransaction != null) "Duplicate transaction" else "Open transaction details"
+                                                com.example.core.preferences.SwipeActionPreset.NONE -> null
                                             }
                                             Box(
                                                 modifier = Modifier
@@ -720,13 +925,19 @@ fun LedgerScreen(
                                                     .clip(RoundedCornerShape(Radius.m))
                                                     .background(bg)
                                                     .padding(horizontal = Space.l),
-                                                contentAlignment = Alignment.CenterEnd
+                                                contentAlignment = if (isStart) Alignment.CenterStart else Alignment.CenterEnd
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Delete,
-                                                    contentDescription = "Delete",
-                                                    tint = MaterialTheme.colorScheme.onError
-                                                )
+                                                if (activeAction != com.example.core.preferences.SwipeActionPreset.NONE) {
+                                                    Icon(
+                                                        imageVector = icon,
+                                                        contentDescription = desc,
+                                                        tint = if (activeAction == com.example.core.preferences.SwipeActionPreset.DELETE) {
+                                                            MaterialTheme.colorScheme.onError
+                                                        } else {
+                                                            colors.onPrimary
+                                                        }
+                                                    )
+                                                }
                                             }
                                         },
                                         content = {

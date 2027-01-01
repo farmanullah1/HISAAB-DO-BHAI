@@ -108,23 +108,46 @@ fun AddTransactionScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = HisaabTheme.colors
+    val workflowPrefs = com.example.ui.theme.LocalEntryWorkflowPrefs.current
+    val screenConfig = com.example.ui.theme.LocalScreenCustomization.current
+    val resolvedInitialType = remember(initialType, editingTransaction?.id, workflowPrefs.defaultEntryMode) {
+        if (editingTransaction != null || initialType != TransactionType.EXPENSE) {
+            initialType
+        } else {
+            when (workflowPrefs.defaultEntryMode) {
+                com.example.core.preferences.DefaultEntryMode.EXPENSE -> TransactionType.EXPENSE
+                com.example.core.preferences.DefaultEntryMode.INCOME -> TransactionType.INCOME
+                com.example.core.preferences.DefaultEntryMode.TRANSFER -> TransactionType.TRANSFER
+                com.example.core.preferences.DefaultEntryMode.REMEMBER_LAST -> {
+                    val saved = context.getSharedPreferences("hisaab_prefs", android.content.Context.MODE_PRIVATE)
+                        .getString("studio_last_entry_mode", null)
+                    when (saved) {
+                        TransactionType.INCOME.name -> TransactionType.INCOME
+                        TransactionType.TRANSFER.name -> TransactionType.TRANSFER
+                        else -> TransactionType.EXPENSE
+                    }
+                }
+            }
+        }
+    }
 
     val state = rememberAddTransactionState(
         accounts = accounts,
         expenseCategories = expenseCategories,
         incomeCategories = incomeCategories,
-        initialType = initialType,
+        initialType = resolvedInitialType,
         editingTransaction = editingTransaction,
         initialAmountPaisa = initialAmountPaisa,
         initialNote = initialNote,
         initialAccountId = initialAccountId,
         initialCategoryId = initialCategoryId,
-        initialReceiptPaths = initialReceiptPaths
+        initialReceiptPaths = initialReceiptPaths,
+        requireCategory = workflowPrefs.requireCategory
     )
 
-    LaunchedEffect(initialType, editingTransaction?.id) {
+    LaunchedEffect(resolvedInitialType, editingTransaction?.id) {
         if (editingTransaction == null) {
-            state.selectedType = initialType
+            state.selectedType = resolvedInitialType
         }
     }
 
@@ -218,12 +241,14 @@ fun AddTransactionScreen(
             ) {
                 TransactionTypeSegmentedBar(
                     selectedType = state.selectedType,
-                    onSelectType = { type -> state.selectType(type, expenseCategories, incomeCategories) }
+                    onSelectType = { type ->
+                        state.selectType(type, expenseCategories, incomeCategories, requireCategory = workflowPrefs.requireCategory)
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                if (!state.isEditMode && templates.isNotEmpty()) {
+                if (screenConfig.addShowTemplatesStrip && !state.isEditMode && templates.isNotEmpty()) {
                     SavedTemplatesStrip(
                         templates = templates,
                         onApplyTemplate = { tpl ->
@@ -271,7 +296,10 @@ fun AddTransactionScreen(
                         }.onFailure { err ->
                             onError(err.message ?: "Photo picker is unavailable on this device")
                         }
-                    }
+                    },
+                    autoFocusNote = workflowPrefs.autoFocusNote && !state.isEditMode,
+                    showReceiptsSection = screenConfig.addShowReceiptsSection,
+                    showTagsSection = screenConfig.addShowTagsSection
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -281,7 +309,7 @@ fun AddTransactionScreen(
                     onDot = state::appendDot,
                     onBackspace = state::backspace,
                     onQuickAdd = { incrementPkr -> state.addRupees(incrementPkr) },
-                    increments = keypadIncrements
+                    increments = screenConfig.customKeypadChips.ifEmpty { keypadIncrements }
                 )
 
                 val inlineMsg = when {
@@ -313,9 +341,26 @@ fun AddTransactionScreen(
                         val finalAmount = state.amountPaisa
                         val encodedNote = TransactionTagCodec.encode(state.note, state.selectedTags)
                         val onSuccessCallback: () -> Unit = {
+                            if (!state.isEditMode) {
+                                context.getSharedPreferences("hisaab_prefs", android.content.Context.MODE_PRIVATE)
+                                    .edit()
+                                    .putString("studio_last_entry_mode", state.selectedType.name)
+                                    .apply()
+                            }
                             haptics?.confirm()
                             state.isSaving = false
-                            onTransactionSaved()
+                            if (!state.isEditMode && screenConfig.addStayAfterSave) {
+                                state.keypadBuffer = ""
+                                state.note = ""
+                                state.selectedTags = emptySet()
+                                state.receiptFilePaths = emptyList()
+                                state.submitAttempted = false
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Saved — ready for next entry")
+                                }
+                            } else {
+                                onTransactionSaved()
+                            }
                         }
                         val onFailureCallback: () -> Unit = {
                             haptics?.reject()

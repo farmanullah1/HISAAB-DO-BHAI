@@ -204,6 +204,57 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
     val zakatAutoSyncAssets: StateFlow<Boolean> = preferences.zakatAutoSyncAssets
     fun setZakatAutoSyncAssets(enabled: Boolean) = preferences.setZakatAutoSyncAssets(enabled)
 
+    // --- Customization Studio ---
+    val cornerRadius: StateFlow<com.example.core.preferences.CornerRadiusPreset> = preferences.cornerRadius
+    fun setCornerRadius(preset: com.example.core.preferences.CornerRadiusPreset) = preferences.setCornerRadius(preset)
+    val cardSurfaceStyle: StateFlow<com.example.core.preferences.CardSurfaceStyle> = preferences.cardSurfaceStyle
+    fun setCardSurfaceStyle(style: com.example.core.preferences.CardSurfaceStyle) = preferences.setCardSurfaceStyle(style)
+    val backdropStyle: StateFlow<com.example.core.preferences.BackdropStyle> = preferences.backdropStyle
+    fun setBackdropStyle(style: com.example.core.preferences.BackdropStyle) = preferences.setBackdropStyle(style)
+    val fontPreset: StateFlow<com.example.core.preferences.AppFontPreset> = preferences.fontPreset
+    fun setFontPreset(preset: com.example.core.preferences.AppFontPreset) = preferences.setFontPreset(preset)
+    val monoNumerals: StateFlow<Boolean> = preferences.monoNumerals
+    fun setMonoNumerals(enabled: Boolean) = preferences.setMonoNumerals(enabled)
+    val startupTab: StateFlow<com.example.core.preferences.StartupTabPreset> = preferences.startupTab
+    fun setStartupTab(preset: com.example.core.preferences.StartupTabPreset) = preferences.setStartupTab(preset)
+    val lastVisitedTab: StateFlow<String> = preferences.lastVisitedTab
+    fun recordVisitedTab(tabKey: String) = preferences.recordVisitedTab(tabKey)
+    val navBarStyle: StateFlow<com.example.core.preferences.NavBarStyle> = preferences.navBarStyle
+    fun setNavBarStyle(style: com.example.core.preferences.NavBarStyle) = preferences.setNavBarStyle(style)
+    val heroCardStyle: StateFlow<com.example.core.preferences.HeroCardStyle> = preferences.heroCardStyle
+    fun setHeroCardStyle(style: com.example.core.preferences.HeroCardStyle) = preferences.setHeroCardStyle(style)
+    val greetingStyle: StateFlow<com.example.core.preferences.GreetingStyle> = preferences.greetingStyle
+    fun setGreetingStyle(style: com.example.core.preferences.GreetingStyle) = preferences.setGreetingStyle(style)
+    val hapticStrength: StateFlow<com.example.core.preferences.HapticStrengthPreset> = preferences.hapticStrength
+    fun setHapticStrength(preset: com.example.core.preferences.HapticStrengthPreset) = preferences.setHapticStrength(preset)
+    val confirmSoundsEnabled: StateFlow<Boolean> = preferences.confirmSoundsEnabled
+    fun setConfirmSoundsEnabled(enabled: Boolean) = preferences.setConfirmSoundsEnabled(enabled)
+    val entryWorkflowPrefs: StateFlow<com.example.core.preferences.EntryWorkflowPrefs> = preferences.entryWorkflowPrefs
+    fun setEntryWorkflowPrefs(value: com.example.core.preferences.EntryWorkflowPrefs) = preferences.setEntryWorkflowPrefs(value)
+    val ledgerRowPrefs: StateFlow<com.example.core.preferences.LedgerRowDisplayPrefs> = preferences.ledgerRowPrefs
+    fun setLedgerRowPrefs(value: com.example.core.preferences.LedgerRowDisplayPrefs) = preferences.setLedgerRowPrefs(value)
+    val alertCategoryPrefs: StateFlow<com.example.core.preferences.AlertCategoryPrefs> = preferences.alertCategoryPrefs
+    fun setAlertCategoryPrefs(value: com.example.core.preferences.AlertCategoryPrefs) = preferences.setAlertCategoryPrefs(value)
+    val zakatDefaults: StateFlow<com.example.core.preferences.ZakatDefaultsPrefs> = preferences.zakatDefaults
+    fun setZakatDefaults(value: com.example.core.preferences.ZakatDefaultsPrefs) = preferences.setZakatDefaults(value)
+    val privacyExtras: StateFlow<com.example.core.preferences.PrivacyExtrasPrefs> = preferences.privacyExtras
+    fun setPrivacyExtras(value: com.example.core.preferences.PrivacyExtrasPrefs) = preferences.setPrivacyExtras(value)
+    val includePrefsInBackup: StateFlow<Boolean> = preferences.includePrefsInBackup
+    fun setIncludePrefsInBackup(enabled: Boolean) = preferences.setIncludePrefsInBackup(enabled)
+    val savedCustomizationPresets: StateFlow<List<com.example.core.preferences.SavedCustomizationPreset>> = preferences.savedCustomizationPresets
+    fun saveCurrentAsPreset(name: String) = preferences.saveCurrentAsPreset(name)
+    fun deleteSavedPreset(id: String) = preferences.deleteSavedPreset(id)
+    fun exportCustomizationPresetJson(): String = preferences.exportCustomizationPresetJson()
+    fun importCustomizationPresetJson(raw: String) = preferences.importCustomizationPresetJson(raw)
+    fun applyCustomizationPayload(payload: com.example.core.preferences.CustomizationPresetPayload) = preferences.applyCustomizationPayload(payload)
+    fun resetAllCustomizations() = preferences.resetAllCustomizations()
+    val customThemeOverrides: StateFlow<com.example.core.preferences.CustomThemeOverrides> = preferences.customThemeOverrides
+    fun setCustomThemeOverrides(value: com.example.core.preferences.CustomThemeOverrides) = preferences.setCustomThemeOverrides(value)
+    val navChromeConfig: StateFlow<com.example.core.preferences.NavChromeConfig> = preferences.navChromeConfig
+    fun setNavChromeConfig(value: com.example.core.preferences.NavChromeConfig) = preferences.setNavChromeConfig(value)
+    val screenCustomization: StateFlow<com.example.core.preferences.ScreenCustomizationConfig> = preferences.screenCustomization
+    fun setScreenCustomization(value: com.example.core.preferences.ScreenCustomizationConfig) = preferences.setScreenCustomization(value)
+
     // --- Room v9 Features ---
     val activeLedgerBooks: StateFlow<List<com.example.data.model.LedgerBookEntity>> =
         runner.stateInSafe(repository.activeLedgerBooks, emptyList(), "ledger books")
@@ -763,7 +814,7 @@ class HisaabViewModel(application: Application) : AndroidViewModel(application) 
         ledger.clearUndoCaches()
         goals.clearUndoCaches()
         runner.clearBanner()
-        repository.reloadPreferencesFromStorage()
+        repository.reloadAllPreferences()
         runner.launchSafe("Unable to re-initialize local ledger") {
             repository.seedInitialDataIfNeeded()
         }

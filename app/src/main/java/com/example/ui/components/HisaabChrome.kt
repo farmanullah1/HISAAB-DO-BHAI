@@ -26,6 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,10 +57,15 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.preferences.HeaderStyle
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalNavChromeConfig
 import com.example.ui.theme.LocalReduceMotion
+import com.example.ui.theme.LocalScreenCustomization
+import com.example.ui.theme.LocalStudioNav
 import com.example.ui.theme.Motion
 import com.example.ui.theme.Radius
 import com.example.ui.theme.Sizes
@@ -70,63 +78,125 @@ fun GlassTopBar(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     backTestTag: String? = null,
+    showSettingsFallback: Boolean = true,
+    customizeStudioTab: String? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
     val bannerHost = LocalHisaabBanner.current
+    val screenConfig = LocalScreenCustomization.current
+    val navChrome = LocalNavChromeConfig.current
+    val studioNav = LocalStudioNav.current
+    val showSubtitle = !subtitle.isNullOrBlank() && screenConfig.showHeaderSubtitle && screenConfig.headerStyle != HeaderStyle.COMPACT
+    val effectiveActions: @Composable RowScope.() -> Unit = {
+        actions()
+        if (customizeStudioTab != null) {
+            IconButton(
+                onClick = { studioNav.onOpenStudioTab(customizeStudioTab) },
+                modifier = Modifier
+                    .size(Sizes.minTouch)
+                    .testTag("topbar_customize_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Tune,
+                    contentDescription = "Customize this screen",
+                    tint = colors.inkSecondary
+                )
+            }
+        }
+        if (showSettingsFallback && navChrome.isSettingsHiddenFromBar) {
+            IconButton(
+                onClick = studioNav.onOpenSettings,
+                modifier = Modifier
+                    .size(Sizes.minTouch)
+                    .testTag("topbar_settings_fallback_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = "Open Settings",
+                    tint = colors.ink
+                )
+            }
+        }
+    }
+    val barColors = TopAppBarDefaults.topAppBarColors(
+        containerColor = Color.Transparent,
+        titleContentColor = colors.ink,
+        navigationIconContentColor = colors.ink,
+        actionIconContentColor = colors.ink
+    )
+    val titleSlot: @Composable () -> Unit = {
+        Column(
+            horizontalAlignment = if (screenConfig.headerStyle == HeaderStyle.CENTERED) {
+                Alignment.CenterHorizontally
+            } else {
+                Alignment.Start
+            }
+        ) {
+            Text(
+                text = title,
+                style = if (screenConfig.headerStyle == HeaderStyle.COMPACT) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.titleLarge
+                },
+                fontWeight = FontWeight.Bold,
+                color = colors.ink,
+                textAlign = if (screenConfig.headerStyle == HeaderStyle.CENTERED) TextAlign.Center else TextAlign.Start,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (showSubtitle) {
+                Text(
+                    text = subtitle.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.inkSecondary,
+                    textAlign = if (screenConfig.headerStyle == HeaderStyle.CENTERED) TextAlign.Center else TextAlign.Start,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+    val navIconSlot: @Composable () -> Unit = {
+        if (onBack != null) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(Sizes.minTouch)
+                    .then(if (backTestTag != null) Modifier.testTag(backTestTag) else Modifier)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = colors.ink
+                )
+            }
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(glass.chromeFill)
     ) {
-        TopAppBar(
-            title = {
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.inkSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            },
-            navigationIcon = {
-                if (onBack != null) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .size(Sizes.minTouch)
-                            .then(if (backTestTag != null) Modifier.testTag(backTestTag) else Modifier)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.ink
-                        )
-                    }
-                }
-            },
-            actions = actions,
-            windowInsets = WindowInsets.statusBars,
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = Color.Transparent,
-                titleContentColor = colors.ink,
-                navigationIconContentColor = colors.ink,
-                actionIconContentColor = colors.ink
+        if (screenConfig.headerStyle == HeaderStyle.CENTERED) {
+            CenterAlignedTopAppBar(
+                title = titleSlot,
+                navigationIcon = navIconSlot,
+                actions = effectiveActions,
+                windowInsets = WindowInsets.statusBars,
+                colors = barColors
             )
-        )
+        } else {
+            TopAppBar(
+                title = titleSlot,
+                navigationIcon = navIconSlot,
+                actions = effectiveActions,
+                windowInsets = WindowInsets.statusBars,
+                colors = barColors
+            )
+        }
         HorizontalDivider(
             thickness = 0.75.dp,
             color = glass.borderEdge.copy(alpha = 0.65f)
@@ -148,12 +218,16 @@ fun HisaabTopBar(
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     backTestTag: String? = null,
+    showSettingsFallback: Boolean = true,
+    customizeStudioTab: String? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) = GlassTopBar(
     title = title,
     subtitle = subtitle,
     onBack = onBack,
     backTestTag = backTestTag,
+    showSettingsFallback = showSettingsFallback,
+    customizeStudioTab = customizeStudioTab,
     actions = actions
 )
 

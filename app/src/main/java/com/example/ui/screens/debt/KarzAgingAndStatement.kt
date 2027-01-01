@@ -86,7 +86,10 @@ fun PartyStatementPreviewDialog(
     val scope = rememberCoroutineScope()
     val colors = HisaabTheme.colors
 
-    var hidePrivateDetails by remember { mutableStateOf(defaultHidePrivateDetails) }
+    val privacyExtras = com.example.ui.theme.LocalPrivacyExtras.current
+    var hidePrivateDetails by remember(defaultHidePrivateDetails, privacyExtras.defaultShareHideDetails) {
+        mutableStateOf(defaultHidePrivateDetails || privacyExtras.defaultShareHideDetails)
+    }
     var isExportingPng by remember { mutableStateOf(false) }
     var isExportingPdf by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }

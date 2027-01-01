@@ -115,6 +115,8 @@ sealed class NavScreen(
             return route == Home.route ||
                 route == Karz.route ||
                 route == Plans.route ||
+                route == Zakat.route ||
+                route?.startsWith("ledger") == true ||
                 route == Settings.route ||
                 route?.startsWith("settings?") == true
         }

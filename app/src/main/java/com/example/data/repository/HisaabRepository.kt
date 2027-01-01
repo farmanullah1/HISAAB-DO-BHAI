@@ -63,11 +63,31 @@ class HisaabRepository(
     }
 
     private val preferencesStore = AppPreferencesStore(this.context)
+    private val customizationStore = CustomizationPreferencesStore(this.context, preferencesStore)
     private val transactionLedgerRepository = TransactionLedgerRepository(this.context, dao) { db }
     private val karzLedgerRepository = KarzLedgerRepository(dao) { db }
     private val kametiZakatRepository = KametiZakatRepository(dao) { db }
     private val goalsNeedsRepository = GoalsNeedsRepository(dao) { db }
-    private val hisaabBackupRepository = HisaabBackupRepository(this.context, dao, { db }) { markBackupCompleted() }
+    private val hisaabBackupRepository = HisaabBackupRepository(
+        context = this.context,
+        dao = dao,
+        dbProvider = { db },
+        onExportPreferences = {
+            val prefs = this.context.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("studio_include_prefs_in_backup", true)) {
+                com.example.core.preferences.PreferencesPresetCodec.toJsonObject(
+                    customizationStore.buildCurrentPayload()
+                )
+            } else null
+        },
+        onRestorePreferences = { prefsObj ->
+            val payload = com.example.core.preferences.PreferencesPresetCodec.fromJsonObject(prefsObj)
+            customizationStore.applyPayload(payload)
+            reloadAllPreferences()
+        },
+        onPreferencesReloadNeeded = { reloadAllPreferences() },
+        onBackupExported = { markBackupCompleted() }
+    )
     private val v9FeaturesRepository = V9FeaturesRepository(dao) { db }
     private val seedMutex = Mutex()
     private val accountManagementRepository = AccountManagementRepository(dao, { db }, seedMutex)
@@ -142,6 +162,82 @@ class HisaabRepository(
 
     val quietHoursBypassPrayer: Flow<Boolean> = preferencesStore.quietHoursBypassPrayer
     fun setQuietHoursBypassPrayer(bypass: Boolean) = preferencesStore.setQuietHoursBypassPrayer(bypass)
+
+    // --- Customization Studio ---
+    val cornerRadius: Flow<com.example.core.preferences.CornerRadiusPreset> = customizationStore.cornerRadius
+    fun setCornerRadius(preset: com.example.core.preferences.CornerRadiusPreset) = customizationStore.setCornerRadius(preset)
+
+    val cardSurfaceStyle: Flow<com.example.core.preferences.CardSurfaceStyle> = customizationStore.cardSurfaceStyle
+    fun setCardSurfaceStyle(style: com.example.core.preferences.CardSurfaceStyle) = customizationStore.setCardSurfaceStyle(style)
+
+    val backdropStyle: Flow<com.example.core.preferences.BackdropStyle> = customizationStore.backdropStyle
+    fun setBackdropStyle(style: com.example.core.preferences.BackdropStyle) = customizationStore.setBackdropStyle(style)
+
+    val fontPreset: Flow<com.example.core.preferences.AppFontPreset> = customizationStore.fontPreset
+    fun setFontPreset(preset: com.example.core.preferences.AppFontPreset) = customizationStore.setFontPreset(preset)
+
+    val monoNumerals: Flow<Boolean> = customizationStore.monoNumerals
+    fun setMonoNumerals(enabled: Boolean) = customizationStore.setMonoNumerals(enabled)
+
+    val startupTab: Flow<com.example.core.preferences.StartupTabPreset> = customizationStore.startupTab
+    fun setStartupTab(preset: com.example.core.preferences.StartupTabPreset) = customizationStore.setStartupTab(preset)
+
+    val lastVisitedTab: Flow<String> = customizationStore.lastVisitedTab
+    fun recordVisitedTab(tabKey: String) = customizationStore.recordVisitedTab(tabKey)
+
+    val navBarStyle: Flow<com.example.core.preferences.NavBarStyle> = customizationStore.navBarStyle
+    fun setNavBarStyle(style: com.example.core.preferences.NavBarStyle) = customizationStore.setNavBarStyle(style)
+
+    val heroCardStyle: Flow<com.example.core.preferences.HeroCardStyle> = customizationStore.heroCardStyle
+    fun setHeroCardStyle(style: com.example.core.preferences.HeroCardStyle) = customizationStore.setHeroCardStyle(style)
+
+    val greetingStyle: Flow<com.example.core.preferences.GreetingStyle> = customizationStore.greetingStyle
+    fun setGreetingStyle(style: com.example.core.preferences.GreetingStyle) = customizationStore.setGreetingStyle(style)
+
+    val hapticStrength: Flow<com.example.core.preferences.HapticStrengthPreset> = customizationStore.hapticStrength
+    fun setHapticStrength(preset: com.example.core.preferences.HapticStrengthPreset) = customizationStore.setHapticStrength(preset)
+
+    val confirmSoundsEnabled: Flow<Boolean> = customizationStore.confirmSoundsEnabled
+    fun setConfirmSoundsEnabled(enabled: Boolean) = customizationStore.setConfirmSoundsEnabled(enabled)
+
+    val entryWorkflowPrefs: Flow<com.example.core.preferences.EntryWorkflowPrefs> = customizationStore.entryWorkflowPrefs
+    fun setEntryWorkflowPrefs(value: com.example.core.preferences.EntryWorkflowPrefs) = customizationStore.setEntryWorkflowPrefs(value)
+
+    val ledgerRowPrefs: Flow<com.example.core.preferences.LedgerRowDisplayPrefs> = customizationStore.ledgerRowPrefs
+    fun setLedgerRowPrefs(value: com.example.core.preferences.LedgerRowDisplayPrefs) = customizationStore.setLedgerRowPrefs(value)
+
+    val alertCategoryPrefs: Flow<com.example.core.preferences.AlertCategoryPrefs> = customizationStore.alertCategoryPrefs
+    fun setAlertCategoryPrefs(value: com.example.core.preferences.AlertCategoryPrefs) = customizationStore.setAlertCategoryPrefs(value)
+
+    val zakatDefaults: Flow<com.example.core.preferences.ZakatDefaultsPrefs> = customizationStore.zakatDefaults
+    fun setZakatDefaults(value: com.example.core.preferences.ZakatDefaultsPrefs) = customizationStore.setZakatDefaults(value)
+
+    val privacyExtras: Flow<com.example.core.preferences.PrivacyExtrasPrefs> = customizationStore.privacyExtras
+    fun setPrivacyExtras(value: com.example.core.preferences.PrivacyExtrasPrefs) = customizationStore.setPrivacyExtras(value)
+
+    val includePrefsInBackup: Flow<Boolean> = customizationStore.includePrefsInBackup
+    fun setIncludePrefsInBackup(enabled: Boolean) = customizationStore.setIncludePrefsInBackup(enabled)
+
+    val savedCustomizationPresets: Flow<List<com.example.core.preferences.SavedCustomizationPreset>> = customizationStore.savedPresets
+    fun saveCurrentAsPreset(name: String) = customizationStore.saveCurrentAsPreset(name)
+    fun deleteSavedPreset(id: String) = customizationStore.deleteSavedPreset(id)
+    fun exportCustomizationPresetJson(): String =
+        com.example.core.preferences.PreferencesPresetCodec.encodePayload(customizationStore.buildCurrentPayload())
+    fun importCustomizationPresetJson(raw: String): Result<com.example.core.preferences.CustomizationPresetPayload> =
+        com.example.core.preferences.PreferencesPresetCodec.decodePayload(raw).onSuccess { customizationStore.applyPayload(it) }
+    fun applyCustomizationPayload(payload: com.example.core.preferences.CustomizationPresetPayload) =
+        customizationStore.applyPayload(payload)
+    fun resetAllCustomizations() = customizationStore.resetAllCustomizations()
+    val customThemeOverrides: Flow<com.example.core.preferences.CustomThemeOverrides> = customizationStore.customThemeOverrides
+    fun setCustomThemeOverrides(value: com.example.core.preferences.CustomThemeOverrides) = customizationStore.setCustomThemeOverrides(value)
+    val navChromeConfig: Flow<com.example.core.preferences.NavChromeConfig> = customizationStore.navChromeConfig
+    fun setNavChromeConfig(value: com.example.core.preferences.NavChromeConfig) = customizationStore.setNavChromeConfig(value)
+    val screenCustomization: Flow<com.example.core.preferences.ScreenCustomizationConfig> = customizationStore.screenCustomization
+    fun setScreenCustomization(value: com.example.core.preferences.ScreenCustomizationConfig) = customizationStore.setScreenCustomization(value)
+    fun reloadAllPreferences() {
+        preferencesStore.reloadPreferencesFromStorage()
+        customizationStore.reloadFromStorage()
+    }
 
     val activeLedgerBooks = v9FeaturesRepository.activeLedgerBooks
     val allLedgerBooks = v9FeaturesRepository.allLedgerBooks

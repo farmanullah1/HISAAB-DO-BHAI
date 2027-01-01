@@ -29,7 +29,8 @@ data class BackupManifest(
 data class BackupRestoreSummary(
     val createdAtEpochMs: Long,
     val tableCounts: Map<String, Int>,
-    val receiptCount: Int
+    val receiptCount: Int,
+    val restoredPreferences: Boolean = false
 )
 
 object BackupManager {
@@ -64,6 +65,15 @@ object BackupManager {
     suspend fun createEncryptedBackup(context: Context, passphrase: CharArray): ByteArray = withContext(Dispatchers.IO) {
         val db = HisaabDatabase.getInstance(context)
         val dataJson = db.exportAllDataAsJson()
+        val prefs = context.applicationContext.getSharedPreferences("hisaab_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("studio_include_prefs_in_backup", true)) {
+            val appStore = com.example.data.repository.AppPreferencesStore(context)
+            val studioStore = com.example.data.repository.CustomizationPreferencesStore(context, appStore)
+            val prefsObj = com.example.core.preferences.PreferencesPresetCodec.toJsonObject(
+                studioStore.buildCurrentPayload()
+            )
+            dataJson.put("preferences", prefsObj)
+        }
         val dataBytes = dataJson.toString().toByteArray(Charsets.UTF_8)
         val dataHash = sha256(dataBytes)
 
@@ -288,10 +298,23 @@ object BackupManager {
                 }
             }
 
+            val prefsObj = dataJson.optJSONObject("preferences")
+            var restoredPreferences = false
+            if (prefsObj != null) {
+                runCatching {
+                    val payload = com.example.core.preferences.PreferencesPresetCodec.fromJsonObject(prefsObj)
+                    val appStore = com.example.data.repository.AppPreferencesStore(context)
+                    val studioStore = com.example.data.repository.CustomizationPreferencesStore(context, appStore)
+                    studioStore.applyPayload(payload)
+                    restoredPreferences = true
+                }
+            }
+
             BackupRestoreSummary(
                 createdAtEpochMs = manifestObj.optLong("createdAtEpochMs", System.currentTimeMillis()),
                 tableCounts = countsMap,
-                receiptCount = restoredReceipts.size
+                receiptCount = restoredReceipts.size,
+                restoredPreferences = restoredPreferences
             )
         }
     }

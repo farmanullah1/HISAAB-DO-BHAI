@@ -5,6 +5,8 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.material.icons.Icons
@@ -87,25 +89,53 @@ fun HisaabNavGraph(
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val transitionStyle = com.example.ui.theme.LocalScreenCustomization.current.transitionStyle
+    val startDestination = remember {
+        val tab = viewModel.startupTab.value
+        val resolvedKey = if (tab == com.example.core.preferences.StartupTabPreset.LAST_USED) {
+            viewModel.lastVisitedTab.value
+        } else {
+            tab.name
+        }
+        when (resolvedKey) {
+            "LEDGER" -> NavScreen.Ledger.createRoute()
+            "KARZ" -> NavScreen.Karz.route
+            "PLANS" -> NavScreen.Plans.route
+            "ZAKAT" -> NavScreen.Zakat.route
+            else -> NavScreen.Home.route
+        }
+    }
+    val useInstant = reduceMotion || transitionStyle == com.example.core.preferences.TransitionStyle.INSTANT
     NavHost(
         navController = navController,
-        startDestination = NavScreen.Home.route,
+        startDestination = startDestination,
         modifier = modifier,
         enterTransition = {
-            if (reduceMotion) EnterTransition.None
-            else fadeIn(tween(Motion.FAST)) + slideInHorizontally(tween(Motion.NORMAL)) { it / 12 }
+            if (useInstant) EnterTransition.None
+            else when (transitionStyle) {
+                com.example.core.preferences.TransitionStyle.CROSSFADE -> fadeIn(tween(Motion.FAST))
+                com.example.core.preferences.TransitionStyle.SCALE -> fadeIn(tween(Motion.FAST)) + scaleIn(tween(Motion.NORMAL), initialScale = 0.94f)
+                else -> fadeIn(tween(Motion.FAST)) + slideInHorizontally(tween(Motion.NORMAL)) { it / 12 }
+            }
         },
         exitTransition = {
-            if (reduceMotion) ExitTransition.None
-            else fadeOut(tween(Motion.FAST))
+            if (useInstant) ExitTransition.None
+            else when (transitionStyle) {
+                com.example.core.preferences.TransitionStyle.SCALE -> fadeOut(tween(Motion.FAST)) + scaleOut(tween(Motion.FAST), targetScale = 1.03f)
+                else -> fadeOut(tween(Motion.FAST))
+            }
         },
         popEnterTransition = {
-            if (reduceMotion) EnterTransition.None
+            if (useInstant) EnterTransition.None
             else fadeIn(tween(Motion.FAST))
         },
         popExitTransition = {
-            if (reduceMotion) ExitTransition.None
-            else fadeOut(tween(Motion.FAST)) + slideOutHorizontally(tween(Motion.NORMAL)) { it / 12 }
+            if (useInstant) ExitTransition.None
+            else when (transitionStyle) {
+                com.example.core.preferences.TransitionStyle.CROSSFADE -> fadeOut(tween(Motion.FAST))
+                com.example.core.preferences.TransitionStyle.SCALE -> fadeOut(tween(Motion.FAST)) + scaleOut(tween(Motion.NORMAL), targetScale = 0.94f)
+                else -> fadeOut(tween(Motion.FAST)) + slideOutHorizontally(tween(Motion.NORMAL)) { it / 12 }
+            }
         }
     ) {
         homeAndOverviewRoutes(

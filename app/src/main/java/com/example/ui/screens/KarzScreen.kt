@@ -105,7 +105,15 @@ fun KarzScreen(
     onError: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableStateOf(KarzFilterTab.OWES_YOU) }
+    val screenConfig = com.example.ui.theme.LocalScreenCustomization.current
+    val initialTab = remember(screenConfig.karzDefaultView, screenConfig.karzDefaultDirection) {
+        when {
+            screenConfig.karzDefaultView == com.example.core.preferences.KarzViewPreset.BY_PERSON -> KarzFilterTab.BY_PERSON
+            screenConfig.karzDefaultDirection == "I_TOOK" || screenConfig.karzDefaultDirection == "YOU_OWE" -> KarzFilterTab.YOU_OWE
+            else -> KarzFilterTab.OWES_YOU
+        }
+    }
+    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
     var selectedKindFilter by remember { mutableStateOf(KarzKindFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var isSearchVisible by remember { mutableStateOf(false) }
@@ -178,8 +186,13 @@ fun KarzScreen(
     }
 
     val colors = HisaabTheme.colors
-    val tabOptions = remember(debts, allPeople) {
-        KarzFilterTab.entries.map { tab ->
+    if (!screenConfig.karzShowSettledSection && selectedTab == KarzFilterTab.SETTLED) {
+        selectedTab = KarzFilterTab.OWES_YOU
+    }
+    val tabOptions = remember(debts, allPeople, screenConfig.karzShowSettledSection) {
+        KarzFilterTab.entries
+            .filter { screenConfig.karzShowSettledSection || it != KarzFilterTab.SETTLED }
+            .map { tab ->
             val count = when (tab) {
                 KarzFilterTab.OWES_YOU -> debts.count {
                     it.debt.direction == DebtDirection.I_GAVE &&
@@ -219,6 +232,7 @@ fun KarzScreen(
             GlassTopBar(
                 title = "Loans & Debts",
                 subtitle = "Cash loans & item/service credit",
+                customizeStudioTab = "Screens",
                 actions = {
                     IconButton(
                         onClick = { isSearchVisible = !isSearchVisible },

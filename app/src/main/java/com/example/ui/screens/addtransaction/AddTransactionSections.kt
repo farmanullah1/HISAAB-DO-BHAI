@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.core.graphics.toColorInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
@@ -529,12 +532,21 @@ internal fun DateReceiptNoteTagsSection(
     state: AddTransactionStateHolder,
     dateFormatter: SimpleDateFormat,
     onPickDate: () -> Unit,
-    onPickReceiptPhoto: () -> Unit
+    onPickReceiptPhoto: () -> Unit,
+    autoFocusNote: Boolean = false,
+    showReceiptsSection: Boolean = true,
+    showTagsSection: Boolean = true
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
     val focusManager = LocalFocusManager.current
     val haptics = LocalHaptics.current
+    val noteFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(autoFocusNote) {
+        if (autoFocusNote) {
+            runCatching { noteFocusRequester.requestFocus() }
+        }
+    }
 
     Row(
         modifier = Modifier
@@ -570,90 +582,92 @@ internal fun DateReceiptNoteTagsSection(
         )
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+    if (showReceiptsSection) {
+        Spacer(modifier = Modifier.height(12.dp))
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Space.xs)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = Sizes.minTouch)
-                .clip(RoundedCornerShape(12.dp))
-                .background(glass.subtleFill)
-                .border(1.dp, glass.borderEdge, RoundedCornerShape(12.dp))
-                .clickable(enabled = state.receiptFilePaths.size < 5, onClick = onPickReceiptPhoto)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .testTag("attach_receipt_button"),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Space.xs)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.AddPhotoAlternate,
-                    contentDescription = "Attach receipt",
-                    tint = colors.inkSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(12.dp))
+                    .clickable(enabled = state.receiptFilePaths.size < 5, onClick = onPickReceiptPhoto)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("attach_receipt_button"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.AddPhotoAlternate,
+                        contentDescription = "Attach receipt",
+                        tint = colors.inkSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = if (state.receiptFilePaths.isEmpty()) {
+                            "Attach Receipt Photos (Local)"
+                        } else {
+                            "${state.receiptFilePaths.size}/5 Receipt${if (state.receiptFilePaths.size > 1) "s" else ""} Attached"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.ink
+                    )
+                }
                 Text(
-                    text = if (state.receiptFilePaths.isEmpty()) {
-                        "Attach Receipt Photos (Local)"
-                    } else {
-                        "${state.receiptFilePaths.size}/5 Receipt${if (state.receiptFilePaths.size > 1) "s" else ""} Attached"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.ink
+                    text = if (state.receiptFilePaths.size < 5) "+ Photo" else "Max 5",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (state.receiptFilePaths.size < 5) colors.primary else colors.inkSecondary
                 )
             }
-            Text(
-                text = if (state.receiptFilePaths.size < 5) "+ Photo" else "Max 5",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (state.receiptFilePaths.size < 5) colors.primary else colors.inkSecondary
-            )
-        }
 
-        if (state.receiptFilePaths.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                state.receiptFilePaths.forEachIndexed { idx, path ->
-                    Row(
-                        modifier = Modifier
-                            .heightIn(min = Sizes.minTouch)
-                            .clip(RoundedCornerShape(Radius.pill))
-                            .background(colors.primaryContainer)
-                            .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(Radius.pill))
-                            .padding(start = 12.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
-                            contentDescription = null,
-                            tint = colors.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Receipt ${idx + 1}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onPrimaryContainer,
-                            fontWeight = FontWeight.Medium
-                        )
-                        IconButton(
-                            onClick = { state.removeReceiptPath(path) },
+            if (state.receiptFilePaths.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    state.receiptFilePaths.forEachIndexed { idx, path ->
+                        Row(
                             modifier = Modifier
-                                .size(Sizes.minTouch)
-                                .testTag("remove_receipt_$idx")
+                                .heightIn(min = Sizes.minTouch)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(colors.primaryContainer)
+                                .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(Radius.pill))
+                                .padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Remove receipt ${idx + 1}",
-                                tint = colors.error,
-                                modifier = Modifier.size(16.dp)
+                                imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                contentDescription = null,
+                                tint = colors.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp)
                             )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Receipt ${idx + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onPrimaryContainer,
+                                fontWeight = FontWeight.Medium
+                            )
+                            IconButton(
+                                onClick = { state.removeReceiptPath(path) },
+                                modifier = Modifier
+                                    .size(Sizes.minTouch)
+                                    .testTag("remove_receipt_$idx")
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Remove receipt ${idx + 1}",
+                                    tint = colors.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -679,80 +693,83 @@ internal fun DateReceiptNoteTagsSection(
         colors = hisaabOutlinedTextFieldColors(),
         modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(noteFocusRequester)
             .testTag("transaction_note_input")
     )
 
-    Spacer(modifier = Modifier.height(12.dp))
+    if (showTagsSection) {
+        Spacer(modifier = Modifier.height(12.dp))
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Tags (optional)",
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.inkSecondary,
-            modifier = Modifier.padding(bottom = 6.dp)
-        )
-        val tagOptions = remember(state.selectedTags) {
-            (TransactionTagCodec.PRESET_TAGS + state.selectedTags).distinct()
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            tagOptions.forEach { tag ->
-                val isSelected = tag in state.selectedTags
-                HisaabFilterChip(
-                    label = "#$tag",
-                    selected = isSelected,
-                    onClick = {
-                        state.selectedTags = if (isSelected) state.selectedTags - tag else state.selectedTags + tag
-                    },
-                    modifier = Modifier.testTag("tx_tag_chip_$tag")
-                )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "Tags (optional)",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkSecondary,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            val tagOptions = remember(state.selectedTags) {
+                (TransactionTagCodec.PRESET_TAGS + state.selectedTags).distinct()
             }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = state.customTagInput,
-                onValueChange = { if (it.length <= 25) state.customTagInput = it },
-                label = { Text("Add custom tag") },
-                placeholder = { Text("e.g. groceries") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(
-                    onDone = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                tagOptions.forEach { tag ->
+                    val isSelected = tag in state.selectedTags
+                    HisaabFilterChip(
+                        label = "#$tag",
+                        selected = isSelected,
+                        onClick = {
+                            state.selectedTags = if (isSelected) state.selectedTags - tag else state.selectedTags + tag
+                        },
+                        modifier = Modifier.testTag("tx_tag_chip_$tag")
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = state.customTagInput,
+                    onValueChange = { if (it.length <= 25) state.customTagInput = it },
+                    label = { Text("Add custom tag") },
+                    placeholder = { Text("e.g. groceries") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (state.addCustomTag(state.customTagInput)) {
+                                haptics?.tick()
+                            }
+                            focusManager.clearFocus()
+                        }
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = hisaabOutlinedTextFieldColors(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("custom_tag_input")
+                )
+                OutlinedButton(
+                    onClick = {
                         if (state.addCustomTag(state.customTagInput)) {
                             haptics?.tick()
                         }
-                        focusManager.clearFocus()
-                    }
-                ),
-                shape = RoundedCornerShape(12.dp),
-                colors = hisaabOutlinedTextFieldColors(),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("custom_tag_input")
-            )
-            OutlinedButton(
-                onClick = {
-                    if (state.addCustomTag(state.customTagInput)) {
-                        haptics?.tick()
-                    }
-                },
-                enabled = TransactionTagCodec.normalizeTag(state.customTagInput).isNotEmpty(),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.outline),
-                modifier = Modifier
-                    .heightIn(min = Sizes.minTouch)
-                    .testTag("add_custom_tag_button")
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Add", color = colors.ink)
+                    },
+                    enabled = TransactionTagCodec.normalizeTag(state.customTagInput).isNotEmpty(),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    modifier = Modifier
+                        .heightIn(min = Sizes.minTouch)
+                        .testTag("add_custom_tag_button")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add", color = colors.ink)
+                }
             }
         }
     }

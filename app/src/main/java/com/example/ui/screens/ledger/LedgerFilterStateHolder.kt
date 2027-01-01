@@ -38,11 +38,12 @@ class LedgerFilterStateHolder(
     initialTag: String?,
     initialOnlyUncategorized: Boolean = false,
     initialDateWindow: DateWindowFilter = DateWindowFilter.ALL,
-    initialAccountId: Long? = null
+    initialAccountId: Long? = null,
+    initialTypeFilter: TransactionType? = null
 ) {
     var searchQuery by mutableStateOf(initialSearch)
     var debouncedSearchQuery by mutableStateOf(initialSearch)
-    var selectedTypeFilter by mutableStateOf<TransactionType?>(null)
+    var selectedTypeFilter by mutableStateOf<TransactionType?>(initialTypeFilter)
     var selectedCategoryFilter by mutableStateOf(initialCategoryFilter)
     var selectedAccountId by mutableStateOf<Long?>(initialAccountId)
     var selectedDateWindow by mutableStateOf(initialDateWindow)
@@ -125,7 +126,8 @@ fun rememberLedgerFilterState(
     initialSearchQuery: String,
     initialOnlyUncategorized: Boolean = false,
     initialDateWindow: DateWindowFilter = DateWindowFilter.ALL,
-    initialAccountId: Long? = null
+    initialAccountId: Long? = null,
+    initialTypeFilter: TransactionType? = null
 ): LedgerFilterStateHolder {
     val cleanInitialTag = remember(initialSearchQuery) {
         if (initialSearchQuery.startsWith("#") && initialSearchQuery.length > 1) {
@@ -136,14 +138,15 @@ fun rememberLedgerFilterState(
     }
     val initialSearch = if (cleanInitialTag == null) initialSearchQuery else ""
 
-    val holder = remember(initialCategoryFilter, initialSearchQuery, cleanInitialTag, initialOnlyUncategorized) {
+    val holder = remember(initialCategoryFilter, initialSearchQuery, cleanInitialTag, initialOnlyUncategorized, initialTypeFilter) {
         LedgerFilterStateHolder(
             initialSearch = initialSearch,
             initialCategoryFilter = initialCategoryFilter?.takeIf { it.isNotBlank() },
             initialTag = cleanInitialTag,
             initialOnlyUncategorized = initialOnlyUncategorized,
             initialDateWindow = initialDateWindow,
-            initialAccountId = initialAccountId
+            initialAccountId = initialAccountId,
+            initialTypeFilter = initialTypeFilter
         )
     }
 

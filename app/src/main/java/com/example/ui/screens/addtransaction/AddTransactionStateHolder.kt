@@ -82,13 +82,14 @@ class AddTransactionStateHolder(
     fun selectType(
         type: TransactionType,
         expenseCategories: List<CategoryEntity>,
-        incomeCategories: List<CategoryEntity>
+        incomeCategories: List<CategoryEntity>,
+        requireCategory: Boolean = false
     ) {
         selectedType = type
         if (type == TransactionType.EXPENSE) {
-            selectedCategoryId = expenseCategories.firstOrNull()?.id
+            selectedCategoryId = if (requireCategory) null else expenseCategories.firstOrNull()?.id
         } else if (type == TransactionType.INCOME) {
-            selectedCategoryId = incomeCategories.firstOrNull()?.id
+            selectedCategoryId = if (requireCategory) null else incomeCategories.firstOrNull()?.id
         }
     }
 
@@ -164,7 +165,8 @@ fun rememberAddTransactionState(
     initialNote: String,
     initialAccountId: Long?,
     initialCategoryId: Long?,
-    initialReceiptPaths: List<String>
+    initialReceiptPaths: List<String>,
+    requireCategory: Boolean = false
 ): AddTransactionStateHolder {
     val isEditMode = editingTransaction != null
     val startingType = editingTransaction?.type?.takeIf {
@@ -202,10 +204,10 @@ fun rememberAddTransactionState(
             editingTransaction.categoryId
         } else if (startingType == TransactionType.EXPENSE) {
             initialCategoryId?.takeIf { id -> expenseCategories.any { it.id == id } }
-                ?: expenseCategories.firstOrNull()?.id
+                ?: if (requireCategory) null else expenseCategories.firstOrNull()?.id
         } else if (startingType == TransactionType.INCOME) {
             initialCategoryId?.takeIf { id -> incomeCategories.any { it.id == id } }
-                ?: incomeCategories.firstOrNull()?.id
+                ?: if (requireCategory) null else incomeCategories.firstOrNull()?.id
         } else {
             null
         }

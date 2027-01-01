@@ -76,7 +76,8 @@ data class NavItem(
     val route: String,
     @param:StringRes val label: Int,
     val icon: ImageVector,
-    val selectedIcon: ImageVector
+    val selectedIcon: ImageVector,
+    val customLabel: String = ""
 )
 
 @Composable
@@ -107,10 +108,20 @@ fun AdaptiveScaffold(
                 content(PaddingValues(bottom = barSpace))
 
                 if (showNavigationChrome) {
+                    val fabPosition = com.example.ui.theme.LocalNavChromeConfig.current.fabPosition
+                    val fabAlignment = when (fabPosition) {
+                        com.example.core.preferences.FabPosition.START -> Alignment.BottomStart
+                        com.example.core.preferences.FabPosition.CENTER -> Alignment.BottomCenter
+                        com.example.core.preferences.FabPosition.END -> Alignment.BottomEnd
+                    }
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = Space.l, bottom = barSpace + Space.s)
+                            .align(fabAlignment)
+                            .padding(
+                                start = if (fabPosition == com.example.core.preferences.FabPosition.START) Space.l else 0.dp,
+                                end = if (fabPosition == com.example.core.preferences.FabPosition.END) Space.l else 0.dp,
+                                bottom = barSpace + Space.s
+                            )
                     ) {
                         fab()
                     }
@@ -168,6 +179,7 @@ fun GlassNavigationBar(
     val glass = HisaabTheme.glass
     val reduceMotion = LocalReduceMotion.current
     val haptics = LocalHaptics.current
+    val navBarStyle = com.example.ui.theme.LocalNavBarStyle.current
 
     val rimBrush = remember(glass.borderHighlight, glass.borderEdge, glass.borderShadow) {
         Brush.linearGradient(
@@ -181,7 +193,7 @@ fun GlassNavigationBar(
             .padding(horizontal = Space.xl, vertical = Space.s)
             .widthIn(max = 460.dp)
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = if (navBarStyle == com.example.core.preferences.NavBarStyle.COMPACT_ICONS) 52.dp else 60.dp)
             .testTag("glass_navigation_bar"),
         shape = RoundedCornerShape(Radius.pill),
         color = glass.chromeFill,
@@ -191,23 +203,38 @@ fun GlassNavigationBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
+                .heightIn(min = if (navBarStyle == com.example.core.preferences.NavBarStyle.COMPACT_ICONS) 52.dp else 60.dp)
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val indicatorStyle = com.example.ui.theme.LocalNavChromeConfig.current.indicatorStyle
             items.forEach { item ->
                 val selected = isRouteSelected(current, item.route)
+                val resolvedLabel = item.customLabel.trim().ifBlank { stringResource(item.label) }
                 val bg by animateColorAsState(
-                    targetValue = if (selected) {
-                        c.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.90f else 1f)
-                    } else {
-                        Color.Transparent
+                    targetValue = when {
+                        !selected -> Color.Transparent
+                        indicatorStyle == com.example.core.preferences.NavIndicatorStyle.PILL ->
+                            c.primaryContainer.copy(alpha = if (glass.isTranslucent) 0.90f else 1f)
+                        indicatorStyle == com.example.core.preferences.NavIndicatorStyle.GLOW ->
+                            c.primary.copy(alpha = 0.16f)
+                        else -> Color.Transparent
                     },
                     animationSpec = tween(if (reduceMotion) 0 else Motion.FAST),
                     label = "navBg"
                 )
-                val tint = if (selected) c.onPrimaryContainer else c.inkSecondary
+                val tint = if (selected) {
+                    if (indicatorStyle == com.example.core.preferences.NavIndicatorStyle.PILL) c.onPrimaryContainer else c.primary
+                } else c.inkSecondary
+                val showLabel = when (navBarStyle) {
+                    com.example.core.preferences.NavBarStyle.LABELS -> true
+                    com.example.core.preferences.NavBarStyle.COMPACT_ICONS -> false
+                    com.example.core.preferences.NavBarStyle.ACTIVE_ONLY -> selected
+                }
+                val outlineModifier = if (selected && indicatorStyle == com.example.core.preferences.NavIndicatorStyle.OUTLINE) {
+                    Modifier.background(c.primary.copy(alpha = 0.06f), RoundedCornerShape(Radius.pill))
+                } else Modifier
 
                 Column(
                     modifier = Modifier
@@ -215,6 +242,12 @@ fun GlassNavigationBar(
                         .heightIn(min = Sizes.minTouch)
                         .clip(RoundedCornerShape(Radius.pill))
                         .background(bg)
+                        .then(outlineModifier)
+                        .then(
+                            if (selected && indicatorStyle == com.example.core.preferences.NavIndicatorStyle.OUTLINE) {
+                                Modifier.padding(1.dp)
+                            } else Modifier
+                        )
                         .clickable(role = Role.Tab) {
                             haptics?.tick()
                             onNavigate(item.route)
@@ -225,21 +258,42 @@ fun GlassNavigationBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
+                    if (selected && indicatorStyle == com.example.core.preferences.NavIndicatorStyle.DOT) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(c.primary)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                    }
                     Icon(
                         imageVector = if (selected) item.selectedIcon else item.icon,
-                        contentDescription = null,
+                        contentDescription = if (showLabel) null else resolvedLabel,
                         tint = tint,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(if (showLabel) 20.dp else 22.dp)
                     )
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        text = stringResource(item.label),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = tint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (showLabel) {
+                        Spacer(Modifier.height(1.dp))
+                        Text(
+                            text = resolvedLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = tint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (selected && indicatorStyle == com.example.core.preferences.NavIndicatorStyle.UNDERLINE) {
+                        Spacer(Modifier.height(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(20.dp)
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(Radius.pill))
+                                .background(c.primary)
+                        )
+                    }
                 }
             }
         }
@@ -279,6 +333,7 @@ fun GlassNavigationRail(
             Spacer(Modifier.height(Space.m))
             items.forEach { item ->
                 val selected = isRouteSelected(currentRoute, item.route)
+                val resolvedLabel = item.customLabel.trim().ifBlank { stringResource(item.label) }
                 NavigationRailItem(
                     selected = selected,
                     onClick = { onNavigate(item.route) },
@@ -286,12 +341,12 @@ fun GlassNavigationRail(
                     icon = {
                         Icon(
                             imageVector = if (selected) item.selectedIcon else item.icon,
-                            contentDescription = stringResource(item.label)
+                            contentDescription = resolvedLabel
                         )
                     },
                     label = {
                         Text(
-                            text = stringResource(item.label),
+                            text = resolvedLabel,
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1
                         )

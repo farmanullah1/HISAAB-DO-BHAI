@@ -3,8 +3,10 @@
 
     <!-- Navigation Labels -->
     <string name="nav_home">Home</string>
+    <string name="nav_ledger">Ledger</string>
     <string name="nav_karz">Debts</string>
     <string name="nav_plans">Plans</string>
+    <string name="nav_zakat">Zakat</string>
     <string name="nav_settings">Settings</string>
 
     <!-- Home Screen Strings -->

@@ -131,9 +131,10 @@ class HomeDashboardDelegate(
                 allKametis,
                 transactions,
                 repository.dismissedAlertIds,
-                repository.lastBackupEpochMs
-            ) { kametis, txList, dismissed, lastBackup ->
-                SmartAlertContextInputs(kametis, txList, dismissed, lastBackup)
+                repository.lastBackupEpochMs,
+                repository.screenCustomization
+            ) { kametis, txList, dismissed, lastBackup, screenConfig ->
+                SmartAlertContextInputs(kametis, txList, dismissed, lastBackup, screenConfig.budgetAlertThresholdPct)
             }
         ) { core, extra ->
             SmartAlertEngine.evaluate(
@@ -144,7 +145,8 @@ class HomeDashboardDelegate(
                 kametis = extra.kametis,
                 transactions = extra.transactions,
                 lastBackupEpochMs = extra.lastBackupEpochMs,
-                includeBackupCheck = true
+                includeBackupCheck = true,
+                budgetAlertThresholdPct = extra.budgetAlertThresholdPct
             ).filterNot { it.id in extra.dismissedIds }
         }.flowOn(Dispatchers.Default),
         emptyList(),
@@ -162,7 +164,8 @@ class HomeDashboardDelegate(
         val kametis: List<KametiEntity>,
         val transactions: List<TransactionItem>,
         val dismissedIds: Set<String>,
-        val lastBackupEpochMs: Long?
+        val lastBackupEpochMs: Long?,
+        val budgetAlertThresholdPct: Int
     )
 }
 

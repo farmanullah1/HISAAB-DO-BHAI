@@ -22,6 +22,21 @@ val UrduFontFamily = FontFamily(
     Font(R.font.noto_naskh_arabic)
 )
 
+val OutfitFontFamily = FontFamily(Font(R.font.outfit))
+val SpaceGroteskFontFamily = FontFamily(Font(R.font.space_grotesk))
+val PlayfairDisplayFontFamily = FontFamily(Font(R.font.playfair_display))
+val OpenSansFontFamily = FontFamily(Font(R.font.open_sans))
+val JetBrainsMonoFontFamily = FontFamily(Font(R.font.jetbrains_mono))
+
+data class FontPairing(val display: FontFamily, val body: FontFamily)
+
+fun fontPairingFor(preset: com.example.core.preferences.AppFontPreset): FontPairing = when (preset) {
+    com.example.core.preferences.AppFontPreset.JAKARTA_INTER -> FontPairing(DisplayFontFamily, BodyFontFamily)
+    com.example.core.preferences.AppFontPreset.OUTFIT_INTER -> FontPairing(OutfitFontFamily, BodyFontFamily)
+    com.example.core.preferences.AppFontPreset.SPACE_INTER -> FontPairing(SpaceGroteskFontFamily, BodyFontFamily)
+    com.example.core.preferences.AppFontPreset.PLAYFAIR_OPENSANS -> FontPairing(PlayfairDisplayFontFamily, OpenSansFontFamily)
+}
+
 private const val TNUM = "tnum"               // tabular figures so amounts align cleanly
 
 val HisaabTypography = Typography(
@@ -158,23 +173,49 @@ object AmountStyle {
     )
 }
 
-/** Returns Urdu-script typography with extra vertical breathing room when Urdu is active. */
-fun typographyFor(language: AppLanguage): Typography {
-    if (language != AppLanguage.URDU) return HisaabTypography
+/** Returns typography tailored to language, font pairing, and optional monospace numerals. */
+fun typographyFor(
+    language: AppLanguage,
+    fontPreset: com.example.core.preferences.AppFontPreset = com.example.core.preferences.AppFontPreset.JAKARTA_INTER,
+    monoNumerals: Boolean = false
+): Typography {
+    if (language == AppLanguage.URDU) {
+        return HisaabTypography.copy(
+            displayLarge = HisaabTypography.displayLarge.copy(fontFamily = UrduFontFamily, lineHeight = 60.sp),
+            displayMedium = HisaabTypography.displayMedium.copy(fontFamily = UrduFontFamily, lineHeight = 50.sp),
+            headlineLarge = HisaabTypography.headlineLarge.copy(fontFamily = UrduFontFamily, lineHeight = 46.sp),
+            headlineMedium = HisaabTypography.headlineMedium.copy(fontFamily = UrduFontFamily, lineHeight = 42.sp),
+            headlineSmall = HisaabTypography.headlineSmall.copy(fontFamily = UrduFontFamily, lineHeight = 36.sp),
+            titleLarge = HisaabTypography.titleLarge.copy(fontFamily = UrduFontFamily, lineHeight = 34.sp),
+            titleMedium = HisaabTypography.titleMedium.copy(fontFamily = UrduFontFamily, lineHeight = 28.sp),
+            titleSmall = HisaabTypography.titleSmall.copy(fontFamily = UrduFontFamily, lineHeight = 24.sp),
+            bodyLarge = HisaabTypography.bodyLarge.copy(fontFamily = UrduFontFamily, lineHeight = 30.sp),
+            bodyMedium = HisaabTypography.bodyMedium.copy(fontFamily = UrduFontFamily, lineHeight = 26.sp),
+            bodySmall = HisaabTypography.bodySmall.copy(fontFamily = UrduFontFamily, lineHeight = 22.sp),
+            labelLarge = HisaabTypography.labelLarge.copy(fontFamily = UrduFontFamily, lineHeight = 24.sp),
+            labelMedium = HisaabTypography.labelMedium.copy(fontFamily = UrduFontFamily, lineHeight = 20.sp),
+            labelSmall = HisaabTypography.labelSmall.copy(fontFamily = UrduFontFamily, lineHeight = 18.sp)
+        )
+    }
+    if (fontPreset == com.example.core.preferences.AppFontPreset.JAKARTA_INTER && !monoNumerals) {
+        return HisaabTypography
+    }
+    val pairing = fontPairingFor(fontPreset)
+    val numeralFamily = if (monoNumerals) JetBrainsMonoFontFamily else pairing.display
     return HisaabTypography.copy(
-        displayLarge = HisaabTypography.displayLarge.copy(fontFamily = UrduFontFamily, lineHeight = 60.sp),
-        displayMedium = HisaabTypography.displayMedium.copy(fontFamily = UrduFontFamily, lineHeight = 50.sp),
-        headlineLarge = HisaabTypography.headlineLarge.copy(fontFamily = UrduFontFamily, lineHeight = 46.sp),
-        headlineMedium = HisaabTypography.headlineMedium.copy(fontFamily = UrduFontFamily, lineHeight = 42.sp),
-        headlineSmall = HisaabTypography.headlineSmall.copy(fontFamily = UrduFontFamily, lineHeight = 36.sp),
-        titleLarge = HisaabTypography.titleLarge.copy(fontFamily = UrduFontFamily, lineHeight = 34.sp),
-        titleMedium = HisaabTypography.titleMedium.copy(fontFamily = UrduFontFamily, lineHeight = 28.sp),
-        titleSmall = HisaabTypography.titleSmall.copy(fontFamily = UrduFontFamily, lineHeight = 24.sp),
-        bodyLarge = HisaabTypography.bodyLarge.copy(fontFamily = UrduFontFamily, lineHeight = 30.sp),
-        bodyMedium = HisaabTypography.bodyMedium.copy(fontFamily = UrduFontFamily, lineHeight = 26.sp),
-        bodySmall = HisaabTypography.bodySmall.copy(fontFamily = UrduFontFamily, lineHeight = 22.sp),
-        labelLarge = HisaabTypography.labelLarge.copy(fontFamily = UrduFontFamily, lineHeight = 24.sp),
-        labelMedium = HisaabTypography.labelMedium.copy(fontFamily = UrduFontFamily, lineHeight = 20.sp),
-        labelSmall = HisaabTypography.labelSmall.copy(fontFamily = UrduFontFamily, lineHeight = 18.sp)
+        displayLarge = HisaabTypography.displayLarge.copy(fontFamily = numeralFamily),
+        displayMedium = HisaabTypography.displayMedium.copy(fontFamily = numeralFamily),
+        headlineLarge = HisaabTypography.headlineLarge.copy(fontFamily = pairing.display),
+        headlineMedium = HisaabTypography.headlineMedium.copy(fontFamily = pairing.display),
+        headlineSmall = HisaabTypography.headlineSmall.copy(fontFamily = pairing.display),
+        titleLarge = HisaabTypography.titleLarge.copy(fontFamily = pairing.display),
+        titleMedium = HisaabTypography.titleMedium.copy(fontFamily = pairing.display),
+        titleSmall = HisaabTypography.titleSmall.copy(fontFamily = pairing.display),
+        bodyLarge = HisaabTypography.bodyLarge.copy(fontFamily = pairing.body),
+        bodyMedium = HisaabTypography.bodyMedium.copy(fontFamily = pairing.body),
+        bodySmall = HisaabTypography.bodySmall.copy(fontFamily = pairing.body),
+        labelLarge = HisaabTypography.labelLarge.copy(fontFamily = pairing.body),
+        labelMedium = HisaabTypography.labelMedium.copy(fontFamily = pairing.body),
+        labelSmall = HisaabTypography.labelSmall.copy(fontFamily = pairing.body)
     )
 }

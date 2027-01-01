@@ -54,7 +54,8 @@ object SmartAlertEngine {
         kametis: List<KametiEntity> = emptyList(),
         transactions: List<TransactionItem> = emptyList(),
         lastBackupEpochMs: Long? = null,
-        includeBackupCheck: Boolean = false
+        includeBackupCheck: Boolean = false,
+        budgetAlertThresholdPct: Int = 80
     ): List<SmartAlertItem> {
         val alerts = mutableListOf<SmartAlertItem>()
 
@@ -117,8 +118,12 @@ object SmartAlertEngine {
             )
         }
 
-        // 3. Budget pace alerts (>= 80% / >= 100%)
-        val paceSummary = BudgetPaceCalculator.calculate(budgets, today)
+        // 3. Budget pace alerts (>= threshold% / >= 100%)
+        val paceSummary = BudgetPaceCalculator.calculate(
+            budgets = budgets,
+            today = today,
+            approachingThresholdPct = budgetAlertThresholdPct
+        )
         paceSummary.alerts
             .filter { it.status != BudgetAlertStatus.ON_TRACK }
             .take(3)

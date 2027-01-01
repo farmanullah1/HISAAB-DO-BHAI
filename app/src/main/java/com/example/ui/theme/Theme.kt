@@ -5,6 +5,19 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.DateDisplayPrefs
 import com.example.core.money.MoneyFormatConfig
 
+import com.example.core.preferences.AlertCategoryPrefs
+import com.example.core.preferences.CustomThemeOverrides
+import com.example.core.preferences.EntryWorkflowPrefs
+import com.example.core.preferences.GreetingStyle
+import com.example.core.preferences.HapticStrengthPreset
+import com.example.core.preferences.HeroCardStyle
+import com.example.core.preferences.LedgerRowDisplayPrefs
+import com.example.core.preferences.NavBarStyle
+import com.example.core.preferences.NavChromeConfig
+import com.example.core.preferences.PrivacyExtrasPrefs
+import com.example.core.preferences.ScreenCustomizationConfig
+import com.example.core.preferences.ZakatDefaultsPrefs
+
 @Composable
 fun HisaabTheme(
     mode: ThemeMode = ThemeMode.LIGHT,
@@ -19,6 +32,19 @@ fun HisaabTheme(
     datePrefs: DateDisplayPrefs = DateDisplayPrefs(),
     maskedWalletIds: Set<Long> = emptySet(),
     budgetCycleStartDay: Int = 1,
+    hapticStrength: HapticStrengthPreset = HapticStrengthPreset.SUBTLE,
+    confirmSoundsEnabled: Boolean = false,
+    navBarStyle: NavBarStyle = NavBarStyle.LABELS,
+    heroCardStyle: HeroCardStyle = HeroCardStyle.BALANCE_PACE,
+    greetingStyle: GreetingStyle = GreetingStyle.SALAM,
+    ledgerRowPrefs: LedgerRowDisplayPrefs = LedgerRowDisplayPrefs(),
+    alertCategoryPrefs: AlertCategoryPrefs = AlertCategoryPrefs(),
+    zakatDefaults: ZakatDefaultsPrefs = ZakatDefaultsPrefs(),
+    privacyExtras: PrivacyExtrasPrefs = PrivacyExtrasPrefs(),
+    entryWorkflowPrefs: EntryWorkflowPrefs = EntryWorkflowPrefs(),
+    customThemeOverrides: CustomThemeOverrides = CustomThemeOverrides(),
+    navChromeConfig: NavChromeConfig = NavChromeConfig(),
+    screenCustomization: ScreenCustomizationConfig = ScreenCustomizationConfig(),
     content: @Composable () -> Unit
 ) {
     HisaabAppTheme(
@@ -34,6 +60,19 @@ fun HisaabTheme(
         datePrefs = datePrefs,
         maskedWalletIds = maskedWalletIds,
         budgetCycleStartDay = budgetCycleStartDay,
+        hapticStrength = hapticStrength,
+        confirmSoundsEnabled = confirmSoundsEnabled,
+        navBarStyle = navBarStyle,
+        heroCardStyle = heroCardStyle,
+        greetingStyle = greetingStyle,
+        ledgerRowPrefs = ledgerRowPrefs,
+        alertCategoryPrefs = alertCategoryPrefs,
+        zakatDefaults = zakatDefaults,
+        privacyExtras = privacyExtras,
+        entryWorkflowPrefs = entryWorkflowPrefs,
+        customThemeOverrides = customThemeOverrides,
+        navChromeConfig = navChromeConfig,
+        screenCustomization = screenCustomization,
         content = content
     )
 }
@@ -52,6 +91,19 @@ fun HisaabTheme(
     datePrefs: DateDisplayPrefs = DateDisplayPrefs(),
     maskedWalletIds: Set<Long> = emptySet(),
     budgetCycleStartDay: Int = 1,
+    hapticStrength: HapticStrengthPreset = HapticStrengthPreset.SUBTLE,
+    confirmSoundsEnabled: Boolean = false,
+    navBarStyle: NavBarStyle = NavBarStyle.LABELS,
+    heroCardStyle: HeroCardStyle = HeroCardStyle.BALANCE_PACE,
+    greetingStyle: GreetingStyle = GreetingStyle.SALAM,
+    ledgerRowPrefs: LedgerRowDisplayPrefs = LedgerRowDisplayPrefs(),
+    alertCategoryPrefs: AlertCategoryPrefs = AlertCategoryPrefs(),
+    zakatDefaults: ZakatDefaultsPrefs = ZakatDefaultsPrefs(),
+    privacyExtras: PrivacyExtrasPrefs = PrivacyExtrasPrefs(),
+    entryWorkflowPrefs: EntryWorkflowPrefs = EntryWorkflowPrefs(),
+    customThemeOverrides: CustomThemeOverrides = CustomThemeOverrides(),
+    navChromeConfig: NavChromeConfig = NavChromeConfig(),
+    screenCustomization: ScreenCustomizationConfig = ScreenCustomizationConfig(),
     content: @Composable () -> Unit
 ) {
     HisaabAppTheme(
@@ -67,6 +119,19 @@ fun HisaabTheme(
         datePrefs = datePrefs,
         maskedWalletIds = maskedWalletIds,
         budgetCycleStartDay = budgetCycleStartDay,
+        hapticStrength = hapticStrength,
+        confirmSoundsEnabled = confirmSoundsEnabled,
+        navBarStyle = navBarStyle,
+        heroCardStyle = heroCardStyle,
+        greetingStyle = greetingStyle,
+        ledgerRowPrefs = ledgerRowPrefs,
+        alertCategoryPrefs = alertCategoryPrefs,
+        zakatDefaults = zakatDefaults,
+        privacyExtras = privacyExtras,
+        entryWorkflowPrefs = entryWorkflowPrefs,
+        customThemeOverrides = customThemeOverrides,
+        navChromeConfig = navChromeConfig,
+        screenCustomization = screenCustomization,
         content = content
     )
 }

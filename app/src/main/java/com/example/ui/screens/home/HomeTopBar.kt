@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,11 +51,16 @@ fun HomeTopBar(
     onOpenPrayer: () -> Unit,
     onOpenSearch: () -> Unit = {},
     onOpenCustomize: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     activeBookName: String? = null,
     onOpenBooks: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = HisaabTheme.colors
+    val greetingStyle = com.example.ui.theme.LocalGreetingStyle.current
+    val screenConfig = com.example.ui.theme.LocalScreenCustomization.current
+    val navChrome = com.example.ui.theme.LocalNavChromeConfig.current
+    val customSubtitle = screenConfig.bookSubtitle.trim()
 
     Row(
         modifier = modifier
@@ -69,42 +75,94 @@ fun HomeTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s)
             ) {
-                if (activeBookName != null && onOpenBooks != null) {
-                    com.example.ui.components.BookSwitcherChip(
-                        activeBookName = activeBookName,
-                        onClick = onOpenBooks
+                when (greetingStyle) {
+                    com.example.core.preferences.GreetingStyle.SALAM -> {
+                        Text(
+                            text = "Assalamu Alaikum",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    com.example.core.preferences.GreetingStyle.DATE_HIJRI -> {
+                        Text(
+                            text = if (hijriDate.isNotBlank()) hijriDate else gregorianDate,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    com.example.core.preferences.GreetingStyle.MINIMAL -> {
+                        val customName = com.example.ui.theme.LocalScreenCustomization.current.bookName
+                        Text(
+                            text = customName.ifBlank { "Hisaab" },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    com.example.core.preferences.GreetingStyle.LEDGER_BOOK -> {
+                        if (activeBookName != null && onOpenBooks != null) {
+                            com.example.ui.components.BookSwitcherChip(
+                                activeBookName = activeBookName,
+                                onClick = onOpenBooks
+                            )
+                        } else {
+                            Text(
+                                text = "Welcome back",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+            if (greetingStyle != com.example.core.preferences.GreetingStyle.MINIMAL) {
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .clickable(role = Role.Button, onClick = onOpenPrayer)
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Mosque,
+                        contentDescription = "Open prayer timings",
+                        tint = colors.primary,
+                        modifier = Modifier.size(13.dp)
                     )
-                } else {
+                    val datePart = when {
+                        greetingStyle == com.example.core.preferences.GreetingStyle.DATE_HIJRI -> gregorianDate
+                        hijriDate.isNotBlank() -> "$gregorianDate · $hijriDate"
+                        else -> gregorianDate
+                    }
+                    val subtitleText = if (customSubtitle.isNotBlank()) "$customSubtitle · $datePart" else datePart
                     Text(
-                        text = "Welcome back",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.ink,
-                        maxLines = 1,
+                        text = subtitleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            Spacer(Modifier.height(3.dp))
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Radius.pill))
-                    .clickable(role = Role.Button, onClick = onOpenPrayer)
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Mosque,
-                    contentDescription = "Open prayer timings",
-                    tint = colors.primary,
-                    modifier = Modifier.size(13.dp)
-                )
+            } else if (customSubtitle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (hijriDate.isNotBlank()) "$gregorianDate · $hijriDate" else gregorianDate,
+                    text = customSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -160,6 +218,22 @@ fun HomeTopBar(
                         tint = if (privacyMode) colors.primary else colors.inkSecondary,
                         modifier = Modifier.size(20.dp)
                     )
+                }
+
+                if (navChrome.isSettingsHiddenFromBar) {
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier
+                            .size(Sizes.minTouch)
+                            .testTag("home_settings_fallback_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Open Settings",
+                            tint = colors.ink,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }

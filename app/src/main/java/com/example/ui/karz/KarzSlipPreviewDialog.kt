@@ -109,8 +109,10 @@ fun KarzSlipPreviewDialog(
         }
     }
 
-    val reminderText = remember(debtDetails, selectedTone, selectedMode) {
-        KarzSlipGenerator.generateReminderText(debtDetails, selectedTone, selectedMode)
+    val reminderPrefix = com.example.ui.theme.LocalScreenCustomization.current.karzReminderPrefix.trim()
+    val reminderText = remember(debtDetails, selectedTone, selectedMode, reminderPrefix) {
+        val base = KarzSlipGenerator.generateReminderText(debtDetails, selectedTone, selectedMode)
+        if (reminderPrefix.isNotBlank()) "$reminderPrefix\n\n$base" else base
     }
 
     val modeOptions = remember {

@@ -69,6 +69,11 @@ fun SettingsAppearanceSectionCard(
     glassIntensity: GlassIntensityPreset = if (reduceTransparency) GlassIntensityPreset.SOLID else GlassIntensityPreset.RICH,
     uiDensity: UiDensityPreset = UiDensityPreset.DEFAULT,
     fontScalePreset: FontScalePreset = FontScalePreset.DEFAULT,
+    cornerRadius: com.example.core.preferences.CornerRadiusPreset = com.example.core.preferences.CornerRadiusPreset.BALANCED,
+    cardSurfaceStyle: com.example.core.preferences.CardSurfaceStyle = com.example.core.preferences.CardSurfaceStyle.HAIRLINE_GLASS,
+    backdropStyle: com.example.core.preferences.BackdropStyle = com.example.core.preferences.BackdropStyle.AMBIENT_GLOW,
+    fontPreset: com.example.core.preferences.AppFontPreset = com.example.core.preferences.AppFontPreset.JAKARTA_INTER,
+    monoNumerals: Boolean = false,
     onThemeModeChange: (ThemeMode) -> Unit,
     onAmoledModeChange: (Boolean) -> Unit,
     onAccentPresetChange: (AccentPreset) -> Unit,
@@ -80,7 +85,12 @@ fun SettingsAppearanceSectionCard(
         onReduceTransparencyChange(it == GlassIntensityPreset.SOLID)
     },
     onUiDensityChange: (UiDensityPreset) -> Unit = {},
-    onFontScalePresetChange: (FontScalePreset) -> Unit = {}
+    onFontScalePresetChange: (FontScalePreset) -> Unit = {},
+    onCornerRadiusChange: (com.example.core.preferences.CornerRadiusPreset) -> Unit = {},
+    onCardSurfaceStyleChange: (com.example.core.preferences.CardSurfaceStyle) -> Unit = {},
+    onBackdropStyleChange: (com.example.core.preferences.BackdropStyle) -> Unit = {},
+    onFontPresetChange: (com.example.core.preferences.AppFontPreset) -> Unit = {},
+    onMonoNumeralsChange: (Boolean) -> Unit = {}
 ) {
     val colors = HisaabTheme.colors
     val glass = HisaabTheme.glass
@@ -193,7 +203,10 @@ fun SettingsAppearanceSectionCard(
                             Text(
                                 text = buildString {
                                     append(if (colors.isDark) (if (amoledMode) "AMOLED" else "Dark") else "Light")
-                                    append(if (reduceTransparency) " · Solid" else " · Glass")
+                                    append(" · ")
+                                    append(cardSurfaceStyle.label)
+                                    append(" · ")
+                                    append(fontPreset.label)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -202,10 +215,23 @@ fun SettingsAppearanceSectionCard(
                             )
                         }
                     }
+                    val previewShape = RoundedCornerShape(cornerRadius.mediumDp.dp)
+                    val previewBorderWidth = if (cardSurfaceStyle == com.example.core.preferences.CardSurfaceStyle.HIGH_CONTRAST) 1.5.dp else 1.dp
+                    val previewBorderColor = if (cardSurfaceStyle == com.example.core.preferences.CardSurfaceStyle.HIGH_CONTRAST) colors.outlineStrong else HisaabTheme.glass.borderEdge
+                    val previewFill = when (cardSurfaceStyle) {
+                        com.example.core.preferences.CardSurfaceStyle.FLAT_MINIMAL,
+                        com.example.core.preferences.CardSurfaceStyle.HIGH_CONTRAST -> colors.surfaceRaised
+                        else -> HisaabTheme.glass.cardFill
+                    }
+                    val previewNumFont = if (monoNumerals) {
+                        com.example.ui.theme.JetBrainsMonoFontFamily
+                    } else {
+                        com.example.ui.theme.fontPairingFor(fontPreset).display
+                    }
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = HisaabTheme.glass.cardFill,
-                        border = BorderStroke(1.dp, HisaabTheme.glass.borderEdge),
+                        shape = previewShape,
+                        color = previewFill,
+                        border = BorderStroke(previewBorderWidth, previewBorderColor),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -222,7 +248,7 @@ fun SettingsAppearanceSectionCard(
                                     color = colors.ink
                                 )
                                 Text(
-                                    text = "Sample card contrast check",
+                                    text = "${cornerRadius.label} · ${backdropStyle.label} · ${if (monoNumerals) "Mono" else "Tabular"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.inkSecondary
                                 )
@@ -230,13 +256,13 @@ fun SettingsAppearanceSectionCard(
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = "+Rs. 12,500",
-                                    style = AmountStyle.small,
+                                    style = AmountStyle.small.copy(fontFamily = previewNumFont),
                                     fontWeight = FontWeight.Bold,
                                     color = colors.income
                                 )
                                 Text(
                                     text = "−Rs. 1,450",
-                                    style = AmountStyle.small,
+                                    style = AmountStyle.small.copy(fontFamily = previewNumFont),
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.expense
                                 )
@@ -299,10 +325,10 @@ fun SettingsAppearanceSectionCard(
                 }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val rows = if (maxWidth < 340.dp) {
+                    val rows = if (maxWidth < 300.dp) {
                         AccentPreset.entries.chunked(2)
                     } else {
-                        listOf(AccentPreset.entries)
+                        AccentPreset.entries.chunked(3)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         rows.forEach { rowPresets ->
@@ -526,6 +552,170 @@ fun SettingsAppearanceSectionCard(
                         )
                     }
                 }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Corner Radius",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.example.core.preferences.CornerRadiusPreset.entries.forEach { preset ->
+                        PresetChip(
+                            label = preset.label,
+                            selected = cornerRadius == preset,
+                            onClick = { onCornerRadiusChange(preset) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("corner_radius_${preset.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Card Surface Style",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.example.core.preferences.CardSurfaceStyle.entries.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { style ->
+                                PresetChip(
+                                    label = style.label,
+                                    selected = cardSurfaceStyle == style,
+                                    onClick = { onCardSurfaceStyleChange(style) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("card_style_${style.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Backdrop Atmosphere",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.example.core.preferences.BackdropStyle.entries.forEach { style ->
+                        PresetChip(
+                            label = style.label,
+                            selected = backdropStyle == style,
+                            onClick = { onBackdropStyleChange(style) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("backdrop_style_${style.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Typography Pairing",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.ink
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.example.core.preferences.AppFontPreset.entries.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pair.forEach { preset ->
+                                val isSelected = fontPreset == preset
+                                val pairing = com.example.ui.theme.fontPairingFor(preset)
+                                Surface(
+                                    shape = RoundedCornerShape(Radius.m),
+                                    color = if (isSelected) colors.primaryContainer else glass.subtleFill,
+                                    border = BorderStroke(
+                                        if (isSelected) 2.dp else 1.dp,
+                                        if (isSelected) colors.primary else glass.borderEdge
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = Sizes.minTouch)
+                                        .clip(RoundedCornerShape(Radius.m))
+                                        .clickable { onFontPresetChange(preset) }
+                                        .testTag("font_preset_${preset.name.lowercase()}")
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = preset.label,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = pairing.display),
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) colors.onPrimaryContainer else colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = preset.subtitle,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = pairing.body),
+                                            color = if (isSelected) colors.onPrimaryContainer else colors.inkSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Sizes.minTouch)
+                    .clip(RoundedCornerShape(Radius.m))
+                    .background(glass.subtleFill)
+                    .border(1.dp, glass.borderEdge, RoundedCornerShape(Radius.m))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Monospace Numerals",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.ink
+                    )
+                    Text(
+                        text = "Use JetBrains Mono for hero balances and amounts",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary
+                    )
+                }
+                Switch(
+                    checked = monoNumerals,
+                    onCheckedChange = onMonoNumeralsChange,
+                    colors = hisaabSwitchColors(),
+                    modifier = Modifier.testTag("mono_numerals_switch")
+                )
             }
 
             if (Build.VERSION.SDK_INT >= 31) {

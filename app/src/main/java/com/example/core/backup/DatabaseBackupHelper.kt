@@ -66,7 +66,7 @@ object BackupJsonValidator {
     )
 
     val ALLOWED_TOP_LEVEL_KEYS: Set<String> = setOf(
-        "app", "schemaVersion", "exportedAtEpochMs", "accounts", "categories"
+        "app", "schemaVersion", "exportedAtEpochMs", "accounts", "categories", "preferences"
     ) + OPTIONAL_TABLES
 
     fun validate(root: JSONObject) {

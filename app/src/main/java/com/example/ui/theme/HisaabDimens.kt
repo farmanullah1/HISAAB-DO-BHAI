@@ -49,6 +49,14 @@ val HisaabShapes = Shapes(
     extraLarge = RoundedCornerShape(30.dp)
 )
 
+fun shapesFor(preset: com.example.core.preferences.CornerRadiusPreset): Shapes = Shapes(
+    extraSmall = RoundedCornerShape((preset.smallDp - 4).coerceAtLeast(2).dp),
+    small = RoundedCornerShape(preset.smallDp.dp),
+    medium = RoundedCornerShape(preset.mediumDp.dp),
+    large = RoundedCornerShape(preset.largeDp.dp),
+    extraLarge = RoundedCornerShape(preset.extraLargeDp.dp)
+)
+
 object Motion {
     const val FAST = 120
     const val NORMAL = 220

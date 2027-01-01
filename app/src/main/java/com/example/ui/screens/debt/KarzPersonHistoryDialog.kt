@@ -231,10 +231,12 @@ fun KarzPersonHistoryDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val reminderPrefix = com.example.ui.theme.LocalScreenCustomization.current.karzReminderPrefix.trim()
                     GlassButton(
                         onClick = {
                             runCatching {
-                                val text = KarzCalculator.buildPersonStatementText(person)
+                                val baseText = KarzCalculator.buildPersonStatementText(person)
+                                val text = if (reminderPrefix.isNotBlank()) "$reminderPrefix\n\n$baseText" else baseText
                                 KarzSlipGenerator.shareViaWhatsApp(context, text, null)
                             }.onFailure { err ->
                                 val msg = err.message ?: "Unable to share person summary"

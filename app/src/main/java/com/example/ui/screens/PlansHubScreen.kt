@@ -226,10 +226,23 @@ fun PlansHubScreen(
     var searchQuery by remember { mutableStateOf("") }
     var pinnedOnlyFilter by remember { mutableStateOf(false) }
 
-    val columns = when (windowClass) {
-        WindowClass.Expanded -> 4
-        WindowClass.Medium -> 3
-        else -> 2
+    val screenConfig = com.example.ui.theme.LocalScreenCustomization.current
+    val columns = when (screenConfig.plansGridLayout) {
+        com.example.core.preferences.PlansLayoutPreset.LIST -> when (windowClass) {
+            WindowClass.Expanded -> 2
+            WindowClass.Medium -> 2
+            else -> 1
+        }
+        com.example.core.preferences.PlansLayoutPreset.GRID_2 -> when (windowClass) {
+            WindowClass.Expanded -> 4
+            WindowClass.Medium -> 3
+            else -> 2
+        }
+        com.example.core.preferences.PlansLayoutPreset.COMPACT_TILES -> when (windowClass) {
+            WindowClass.Expanded -> 5
+            WindowClass.Medium -> 4
+            else -> 3
+        }
     }
 
     fun openTool(key: String, action: () -> Unit) {
@@ -623,6 +636,7 @@ fun PlansHubScreen(
             GlassTopBar(
                 title = "Plans & Tools",
                 subtitle = "Goals, net worth, splits & schedules",
+                customizeStudioTab = "Screens",
                 actions = {
                     IconButton(onClick = onNavigateToSearch, modifier = Modifier.size(Sizes.minTouch)) {
                         Icon(Icons.Default.Search, contentDescription = "Global Search", tint = colors.ink)
@@ -821,17 +835,19 @@ fun PlansHubScreen(
                 }
             }
 
-            if (normalizedQuery.isBlank() && !pinnedOnlyFilter && (pinnedTools.isNotEmpty() || recentTools.isNotEmpty())) {
+            val showPinned = screenConfig.plansShowPinnedStrip && pinnedTools.isNotEmpty()
+            val showRecent = screenConfig.plansShowRecentStrip && recentTools.isNotEmpty()
+            if (normalizedQuery.isBlank() && !pinnedOnlyFilter && (showPinned || showRecent)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                        if (pinnedTools.isNotEmpty()) {
+                        if (showPinned) {
                             ShortcutStripRow(
                                 label = "Pinned Favorites",
                                 icon = Icons.Default.PushPin,
                                 tools = pinnedTools
                             )
                         }
-                        if (recentTools.isNotEmpty()) {
+                        if (showRecent) {
                             ShortcutStripRow(
                                 label = "Recently Used",
                                 icon = Icons.Default.History,

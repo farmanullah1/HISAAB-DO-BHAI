@@ -47,13 +47,16 @@ import com.example.data.model.TransactionItem
 import com.example.data.model.TransactionType
 import com.example.core.money.PkrFormatter
 import com.example.ui.theme.HisaabTheme
+import com.example.ui.theme.LocalLedgerRowPrefs
 import com.example.ui.theme.Sizes
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val ROW_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd MMM, hh:mm a", Locale.US)
+private val ROW_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -66,9 +69,21 @@ fun TransactionRow(
     onTagClick: ((String) -> Unit)? = null
 ) {
     val colors = HisaabTheme.colors
+    val ledgerRowPrefs = LocalLedgerRowPrefs.current
     val tx = item.transaction
-    val formattedDate = remember(tx.dateEpochMs) {
-        Instant.ofEpochMilli(tx.dateEpochMs).atZone(ZoneId.systemDefault()).format(ROW_DATE_FMT)
+    val formattedDate = remember(tx.dateEpochMs, ledgerRowPrefs.showRelativeDates) {
+        val zoned = Instant.ofEpochMilli(tx.dateEpochMs).atZone(ZoneId.systemDefault())
+        if (ledgerRowPrefs.showRelativeDates) {
+            val today = LocalDate.now()
+            val txDate = zoned.toLocalDate()
+            when (txDate) {
+                today -> "Today, ${zoned.format(ROW_TIME_FMT)}"
+                today.minusDays(1) -> "Yesterday, ${zoned.format(ROW_TIME_FMT)}"
+                else -> zoned.format(ROW_DATE_FMT)
+            }
+        } else {
+            zoned.format(ROW_DATE_FMT)
+        }
     }
     val parsedNote = remember(tx.note) { TransactionTagCodec.parse(tx.note) }
 
@@ -140,58 +155,61 @@ fun TransactionRow(
         contentColor = colors.ink,
         shape = RoundedCornerShape(16.dp)
     ) {
+        val rowDensityDp = com.example.ui.theme.LocalScreenCustomization.current.ledgerRowDensity.verticalPaddingDp.dp
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 14.dp, vertical = rowDensityDp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Icon container
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tintBg),
-                contentAlignment = Alignment.Center
-            ) {
-                when (tx.type) {
-                    TransactionType.TRANSFER -> Icon(
-                        imageVector = Icons.Default.SwapHoriz,
-                        contentDescription = "Transfer",
-                        tint = colors.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    TransactionType.DEBT_LENT,
-                    TransactionType.DEBT_BORROWED,
-                    TransactionType.DEBT_REPAYMENT_IN,
-                    TransactionType.DEBT_REPAYMENT_OUT -> Icon(
-                        imageVector = Icons.Default.Handshake,
-                        contentDescription = "Karz",
-                        tint = amountColor,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    else -> {
-                        val customRes = CategoryIconHelper.getCustomDrawableRes(item.categoryIconKey)
-                        if (customRes != null) {
-                            Icon(
-                                painter = painterResource(id = customRes),
-                                contentDescription = title,
-                                tint = amountColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = CategoryIconHelper.getIcon(item.categoryIconKey),
-                                contentDescription = title,
-                                tint = amountColor,
-                                modifier = Modifier.size(22.dp)
-                            )
+            if (ledgerRowPrefs.showCategoryIcons) {
+                // Icon container
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tintBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when (tx.type) {
+                        TransactionType.TRANSFER -> Icon(
+                            imageVector = Icons.Default.SwapHoriz,
+                            contentDescription = "Transfer",
+                            tint = colors.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        TransactionType.DEBT_LENT,
+                        TransactionType.DEBT_BORROWED,
+                        TransactionType.DEBT_REPAYMENT_IN,
+                        TransactionType.DEBT_REPAYMENT_OUT -> Icon(
+                            imageVector = Icons.Default.Handshake,
+                            contentDescription = "Karz",
+                            tint = amountColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        else -> {
+                            val customRes = CategoryIconHelper.getCustomDrawableRes(item.categoryIconKey)
+                            if (customRes != null) {
+                                Icon(
+                                    painter = painterResource(id = customRes),
+                                    contentDescription = title,
+                                    tint = amountColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = CategoryIconHelper.getIcon(item.categoryIconKey),
+                                    contentDescription = title,
+                                    tint = amountColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+            }
 
             // Details
             Column(
@@ -235,15 +253,17 @@ fun TransactionRow(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                if (ledgerRowPrefs.showWalletBadge) {
+                    Spacer(modifier = Modifier.height(2.dp))
 
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 if (parsedNote.cleanNote.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))

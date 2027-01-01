@@ -503,6 +503,29 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
         val zakatAutoSyncAssets by viewModel.zakatAutoSyncAssets.collectAsStateWithLifecycle()
         val rememberLedgerFilters by viewModel.rememberLedgerFilters.collectAsStateWithLifecycle()
         val csvDriftThresholdPercent by viewModel.csvDriftThresholdPercent.collectAsStateWithLifecycle()
+        val cornerRadius by viewModel.cornerRadius.collectAsStateWithLifecycle()
+        val cardSurfaceStyle by viewModel.cardSurfaceStyle.collectAsStateWithLifecycle()
+        val backdropStyle by viewModel.backdropStyle.collectAsStateWithLifecycle()
+        val fontPreset by viewModel.fontPreset.collectAsStateWithLifecycle()
+        val monoNumerals by viewModel.monoNumerals.collectAsStateWithLifecycle()
+        val startupTab by viewModel.startupTab.collectAsStateWithLifecycle()
+        val navBarStyle by viewModel.navBarStyle.collectAsStateWithLifecycle()
+        val heroCardStyle by viewModel.heroCardStyle.collectAsStateWithLifecycle()
+        val greetingStyle by viewModel.greetingStyle.collectAsStateWithLifecycle()
+        val hapticStrength by viewModel.hapticStrength.collectAsStateWithLifecycle()
+        val confirmSoundsEnabled by viewModel.confirmSoundsEnabled.collectAsStateWithLifecycle()
+        val entryWorkflowPrefs by viewModel.entryWorkflowPrefs.collectAsStateWithLifecycle()
+        val ledgerRowPrefs by viewModel.ledgerRowPrefs.collectAsStateWithLifecycle()
+        val alertCategoryPrefs by viewModel.alertCategoryPrefs.collectAsStateWithLifecycle()
+        val zakatDefaults by viewModel.zakatDefaults.collectAsStateWithLifecycle()
+        val privacyExtras by viewModel.privacyExtras.collectAsStateWithLifecycle()
+        val includePrefsInBackup by viewModel.includePrefsInBackup.collectAsStateWithLifecycle()
+        val savedPresets by viewModel.savedCustomizationPresets.collectAsStateWithLifecycle()
+        val customThemeOverrides by viewModel.customThemeOverrides.collectAsStateWithLifecycle()
+        val navChromeConfig by viewModel.navChromeConfig.collectAsStateWithLifecycle()
+        val screenCustomization by viewModel.screenCustomization.collectAsStateWithLifecycle()
+        val homeLayoutConfig by viewModel.homeLayoutConfig.collectAsStateWithLifecycle()
+        val dismissedAlertCount by viewModel.dismissedAlertCount.collectAsStateWithLifecycle()
 
         SettingsScreen(
             accounts = accountsWithBalances,
@@ -556,6 +579,58 @@ internal fun NavGraphBuilder.planningAndUtilityRoutes(
             onToggleMaskedWallet = { viewModel.toggleMaskedWallet(it) },
             onQuietHoursChange = { viewModel.setQuietHoursPreset(it) },
             onQuietHoursBypassPrayerChange = { viewModel.setQuietHoursBypassPrayer(it) },
+            cornerRadius = cornerRadius,
+            cardSurfaceStyle = cardSurfaceStyle,
+            backdropStyle = backdropStyle,
+            fontPreset = fontPreset,
+            monoNumerals = monoNumerals,
+            startupTab = startupTab,
+            navBarStyle = navBarStyle,
+            heroCardStyle = heroCardStyle,
+            greetingStyle = greetingStyle,
+            hapticStrength = hapticStrength,
+            confirmSoundsEnabled = confirmSoundsEnabled,
+            entryWorkflowPrefs = entryWorkflowPrefs,
+            ledgerRowPrefs = ledgerRowPrefs,
+            alertCategoryPrefs = alertCategoryPrefs,
+            zakatDefaults = zakatDefaults,
+            privacyExtras = privacyExtras,
+            includePrefsInBackup = includePrefsInBackup,
+            savedCustomizationPresets = savedPresets,
+            homeLayoutConfig = homeLayoutConfig,
+            dismissedAlertCount = dismissedAlertCount,
+            onCornerRadiusChange = { viewModel.setCornerRadius(it) },
+            onCardSurfaceStyleChange = { viewModel.setCardSurfaceStyle(it) },
+            onBackdropStyleChange = { viewModel.setBackdropStyle(it) },
+            onFontPresetChange = { viewModel.setFontPreset(it) },
+            onMonoNumeralsChange = { viewModel.setMonoNumerals(it) },
+            onStartupTabChange = { viewModel.setStartupTab(it) },
+            onNavBarStyleChange = { viewModel.setNavBarStyle(it) },
+            onHeroCardStyleChange = { viewModel.setHeroCardStyle(it) },
+            onGreetingStyleChange = { viewModel.setGreetingStyle(it) },
+            onHapticStrengthChange = { viewModel.setHapticStrength(it) },
+            onConfirmSoundsChange = { viewModel.setConfirmSoundsEnabled(it) },
+            onEntryWorkflowChange = { viewModel.setEntryWorkflowPrefs(it) },
+            onLedgerRowPrefsChange = { viewModel.setLedgerRowPrefs(it) },
+            onAlertCategoryPrefsChange = { viewModel.setAlertCategoryPrefs(it) },
+            onZakatDefaultsChange = { viewModel.setZakatDefaults(it) },
+            onPrivacyExtrasChange = { viewModel.setPrivacyExtras(it) },
+            onIncludePrefsInBackupChange = { viewModel.setIncludePrefsInBackup(it) },
+            onSaveCurrentPreset = { viewModel.saveCurrentAsPreset(it) },
+            onDeletePreset = { viewModel.deleteSavedPreset(it) },
+            onExportPresetJson = { viewModel.exportCustomizationPresetJson() },
+            onImportPresetJson = { viewModel.importCustomizationPresetJson(it) },
+            onApplyPresetPayload = { viewModel.applyCustomizationPayload(it) },
+            onResetAllCustomizations = { viewModel.resetAllCustomizations() },
+            customThemeOverrides = customThemeOverrides,
+            navChromeConfig = navChromeConfig,
+            screenCustomization = screenCustomization,
+            onCustomThemeOverridesChange = { viewModel.setCustomThemeOverrides(it) },
+            onNavChromeConfigChange = { viewModel.setNavChromeConfig(it) },
+            onScreenCustomizationChange = { viewModel.setScreenCustomization(it) },
+            onUpdateHomeLayoutConfig = { viewModel.updateHomeLayoutConfig(it) },
+            onResetHomeLayoutConfig = { viewModel.resetHomeLayoutConfig() },
+            onResetDismissedAlerts = { viewModel.resetDismissedAlerts() },
             onAddAccount = { name, type, opening, color, allowOverdraft ->
                 viewModel.addAccount(name, type, opening, color, allowOverdraft)
             },
